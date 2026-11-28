@@ -85,7 +85,7 @@ Accepted by the owner on 2026-11-27 and 2026-11-28. Q numbers identify the owner
 | Q-49 | What counts for Gate 2? | An answer, check or search 28 or more days after first use, reported against all who started |
 | Q-50 | Is Hypothesis accepted as the generator library? | Only if an early prototype shows that one seed gives identical cases, in two processes, after an unrelated source edit and driven from the judge side; otherwise the tool has its own generator |
 | Q-51 | Does AGENTS.md name the configuration file? | Yes, as a kept file |
-| Q-52 | What user evidence is needed before the build starts? | Interviews with about 8 target users and a count of the clauses the tool can handle, against a bar the owner sets first |
+| Q-52 | What user evidence is needed before the build starts? | Interviews with about 8 target users and a count of the clauses the tool can handle, against a bar the owner sets first. Q-87 fixes the number at 8 |
 | Q-53 | Does the build order change so users see questions sooner? | Yes: a throwaway test in weeks 1 and 2 with a written stop bar, then estimates and the build order |
 | Q-54 | How is it ensured that the code that ran is the code that was hashed? | Every module under the source roots must load from the run copy, else "error" |
 | Q-55 | How are candidate bugs kept out of the share judged real? | A "spec already says this" answer writes the example, is not counted as real and stays in the total |
@@ -115,6 +115,10 @@ Accepted by the owner on 2026-11-27 and 2026-11-28. Q numbers identify the owner
 | Q-79 | Does a settled but unanswered question keep a clause "ambiguous"? | No |
 | Q-80 | How is it enforced that check ids are never reused? | The failures file marks a name deleted once a run sees it gone. Deleting and re-adding between runs is not seen |
 | Q-81 | Does "spec already says this" count toward "human-confirmed"? | Yes |
+| Q-85 | How is "a third of their clauses" counted? | The median participant has at least a third handled |
+| Q-86 | What is a recent costly case? | Within 3 months, and at least an hour of rework or the wrong behavior reached merged code |
+| Q-87 | What applies with fewer or more than 8 people? | Exactly 8, each sharing a spec; anyone who cannot is replaced |
+| Q-88 | Which clauses count? | Every clause is in the total, and only existing importable functions are handled |
 
 ## Scope
 
@@ -682,7 +686,7 @@ The oracle's tests here are those of the judge, outcome comparison, the checks, 
 
 None of this has been done.
 
-- **Interviews** (Q-52). Ask about 8 target users for a recent case where an agent's silent reading cost them, and count the clauses in their specs that the tool can handle. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper (Q-65). The interviews share nothing from the proposal or the design while the repository is private.
+- **Interviews** (Q-52). Ask 8 target users who each share a spec, replacing anyone who cannot (Q-87), for a recent case where an agent's silent reading cost them, and count the clauses in their specs that the tool can handle. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper (Q-65). Recent means within 3 months, and costly means at least an hour of rework or wrong behavior that reached merged code (Q-86). The median participant must have at least a third handled (Q-85), counted over every clause, with only existing importable functions handled (Q-88). The [interview guide](interview-guide.md) gives the steps. The interviews share nothing from the proposal or the design while the repository is private.
 - **Side-by-side** (Q-59). On three real specs, run both a prompt that asks an agent for ambiguities and a hand-run comparison of candidates on each. The [`researcher` agent](../.claude/agents/researcher.md) reads the Spec Kit and Kiro clarification docs. Then the comparison baseline is chosen.
 - **Testers** (Q-62). Name testers or a recruiting channel and date their first access before approval. Both are still to be supplied. The same people may serve in the early look, Gate 1 and the comparison (Q-64).
 
@@ -808,7 +812,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Float precision. Arithmetic mixing a float and a decimal now makes an invariant "error", and a function that rightly returns infinity cannot be verified.
 - Asynchronous functions and methods; Python versions and operating systems.
 - "Spec already says this" when no shown reading is what the spec says.
-- The interview bar: whether "a third of their clauses" is counted across everyone asked, and what applies if fewer or more than 8 are asked.
+- The interviews: what to count when a shared spec yields no clause, or a participant shares more than one.
 - The stop bar: whether the 20 disagreements are in total or for each user.
 - How the event log tells an action a person started from an automated one, and when a second search counts as unasked.
 - Whether an early look at a tester's own spec counts as using the tool on it (Q-68), and whether the owner's test approval (Q-36) covers throwaway code.

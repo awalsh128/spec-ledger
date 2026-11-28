@@ -29,7 +29,7 @@ If the owner defers a decision, open a GitHub issue titled `Decision: <question>
 
 ## Confidentiality
 
-The repository is private until the owner publishes it. Until then, requests to anything outside it (web search, page fetches, any external service) name only the public tool, paper or technique being looked up, and nothing from the proposal is posted elsewhere.
+The repository is private until the owner publishes it. Until then, requests to anything outside it (web search, page fetches, any external service) name only the public tool, paper or technique being looked up, and nothing from the proposal or the design is posted elsewhere.
 
 ## Research
 

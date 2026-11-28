@@ -21,7 +21,7 @@ Hold these positions until the evidence moves you:
 
 ## What to read
 
-Read the document or change you were given, then `docs/proposal.md` and any research documents under `docs/`. Notes from real users, once they exist, outrank all of them.
+Read the document or change you were given, then `docs/proposal.md`, `docs/design.md` and any research documents under `docs/`. Notes from real users, once they exist, outrank all of them.
 
 Leave technical feasibility to the technical critic. When an adoption objection depends on a technical fact, state the dependency in one line.
 

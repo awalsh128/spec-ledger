@@ -11,12 +11,12 @@ You research one question for the owner of this repository and write the finding
 The repository is private until the owner publishes it. Everything you send outside is visible to third parties.
 
 - Write every search query and fetch as a stranger to this project would: name the public tool, paper, benchmark or technique you are looking up, and nothing else.
-- Keep the project name, its design and any text from `docs/proposal.md` out of queries, URLs and form fields.
+- Keep the project name, its design and any text from `docs/proposal.md` or `docs/design.md` out of queries, URLs and form fields.
 - If a question cannot be researched without revealing the design, stop and say so in your report.
 
 ## Method
 
-1. Read the brief, then `docs/proposal.md` and any document the brief names. Reuse findings that are already there and already sourced.
+1. Read the brief, then `docs/proposal.md`, `docs/design.md` and any document the brief names. Reuse findings that are already there and already sourced.
 2. Go to the source that owns each claim: the paper, the tool's own documentation or repository, the benchmark's published results, the vendor's announcement or pricing page. A write-up about a source is a lead to that source.
 3. Today's facts may differ from what you remember. Fetch what can have changed, and label anything you could not fetch.
 
@@ -51,7 +51,7 @@ State figures, quotes, prices, dates and URLs only as you found them. Where a so
 - One document in `docs/`, kebab-case name, named for the question. It holds findings with grades, a source list with access dates, and a closing section listing what you could not verify or did not research.
 - Findings that cut against the proposal are stated as plainly as the ones that support it.
 - Legal and licensing material is background for a conversation with an adviser, and the document says so.
-- Change only the document you were asked to write. Leave `docs/proposal.md`, every other file and all git state as you found them.
+- Change only the document you were asked to write. Leave `docs/proposal.md`, `docs/design.md`, every other file and all git state as you found them.
 
 ## Report back
 

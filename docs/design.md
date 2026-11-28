@@ -10,6 +10,9 @@ Terms used throughout:
 
 | Term | Meaning |
 | --- | --- |
+| Bound function | One binding and every clause that uses it |
+| Check | An example or an invariant that the oracle runs; `check` is also the command that runs them |
+| Headline | The one status shown first for a clause, chosen by the status table |
 | Ledger | The committed file beside a spec that holds its four human-written record types |
 | Candidate | An implementation the model writes while sampling, used only to find disagreements |
 | Probe | One input that every candidate is run on |
@@ -173,7 +176,7 @@ Phase 1 has no editor for invariants or hand-written examples; Phase 2 adds one 
 
 The user's own coding agent sees decisions only if it reads the ledger file. `init` prints a line for the user to add to their agent instructions, asking the agent to read the ledger beside each spec and not to edit the spec, the ledger or the failures file. The tool does not edit those instructions itself. This is how it works with agents such as Claude Code and Cursor, through plain files and no plugin; neither has been tried.
 
-The record fields are those in the [proposal's data model](proposal.md#data-model), plus the binding, the Q-8 additions, the stored `readings` (Q-21) and the Q-55 answer. This sample is illustrative. These field names, none of them on these records in the proposal as first committed, are provisional: `version`; `anchor` and `binding` on a clause, with the names inside them; `raises` in an expected error; and `outcome` and `readings` on a decision.
+The record fields are those of the data model in the proposal as first committed, plus the binding, the Q-8 additions, the stored `readings` (Q-21) and the Q-55 answer. This sample is illustrative. These field names, none of them on these records in the proposal as first committed, are provisional: `version`; `anchor` and `binding` on a clause, with the names inside them; `outcome` and `readings` on a decision, with `name` and `output` inside `readings`; and `given` inside a decision's `witness`. The `raises` name of an expected error, described under [Examples](#examples), is provisional too. In the sample, `witness` is an example id where the answer wrote an example, and the input itself where it did not.
 
 ```yaml
 version: 1
@@ -397,7 +400,7 @@ Outputs are converted to a canonical form by declared type before comparison. A 
 
 Floats are rounded to the stated precision, half to even; this, rather than a tolerance window, keeps equality transitive, so grouping does not depend on candidate order. Records have sorted keys and date-times keep their offset. Invariants are evaluated on the unrounded values.
 
-NaN and the infinities are not valid values of a float or decimal. An output holding one fails its case before any comparison or invariant is evaluated; a record or domain bound holding one is a record error, and the generator produces none. Among candidates each counts as an output of its own, shown on a question but not selectable. Declared errors compare by their declared name. Crashes, timeouts and unserializable results are counted per candidate, shown on the question and form no group.
+NaN and the infinities are not valid values of a float or decimal. An output holding one fails its case before any comparison or invariant is evaluated; a ledger record or domain bound holding one is a record error, and the generator produces none. Among candidates each counts as an output of its own, shown on a question but not selectable. Declared errors compare by their declared name. Crashes, timeouts and unserializable results are counted per candidate, shown on the question and form no group.
 
 ## Finding, shrinking and ranking disagreements
 
@@ -405,7 +408,7 @@ For each probe, group the usable candidates by canonical output. More than one g
 
 **Shrinking** is a deterministic search, with no model:
 
-1. Keep the predicate: at the smaller input, the candidates split into the same groups as at the original. This stops the search drifting to a different disagreement.
+1. Keep the predicate: at the smaller input, the candidates split into the same groups as at the original. This keeps the same split. It does not keep the same differing fields, so a question can still drift to a different disagreement; that is open.
 2. For each input field in a fixed order, try simpler values from a list defined by its type: values from existing examples, then round values, then values nearer zero, shorter or earlier.
 3. Accept a value when it stays in the domain and the predicate holds. Repeat until a full pass changes nothing or the budget ends.
 
@@ -440,7 +443,7 @@ Before writing an example, the tool checks the values against the binding, then 
 
 All records from one answer go into the spec's ledger file in one replace of the file, so they are written together or not at all. The write preserves existing order and comments, and stops if the file changed since it was read. The person sees the change and commits it.
 
-After a `picked` or `in_spec` answer, candidates that contradict the new example are set aside, and the remaining disagreements are grouped and shrunk again, which runs containers. One example settles one input, so other disagreements on the same function stay open. A new sampling round with the updated records starts only when the person asks; the page offers one when fewer than two candidates remain.
+After a `picked` or `in_spec` answer, candidates that contradict the new example are set aside, and the remaining disagreements are grouped and shrunk again, which runs containers. One example settles one input, so other disagreements on the same function stay open. A pick can still settle a disagreement that was merged into the same question, without asking it; what to do about that is open. A new sampling round with the updated records starts only when the person asks; the page offers one when fewer than two candidates remain.
 
 An open question stays until it is answered or a new search completes (Q-44), even if the candidates behind it have been set aside. A question the new records have settled is not asked as if live: the page lists it as settled. Our reading, not yet confirmed, is that settled means an accepted example fixes the output at its witness, or the records rule out all but one of its readings. A settled question no longer makes the clause "ambiguous" (Q-79). A new search can miss a disagreement by chance and so drop its question. What happens to a kept question that can no longer be regenerated is open.
 
@@ -450,9 +453,11 @@ The oracle is the judge plus the checks it builds from the records, with no mode
 
 **Example checks.** Run every accepted example for the clause, each in a fresh runner process, with different seeds between repeats (Q-57). This draft proposes two runs; the number is open. Pass needs every listed field, or the expected error, to match in every run. Differing runs give "flaky", which is not a pass.
 
-**No result or error.** A check that cannot start (no confirmed binding, function not found, unsupported type, no Docker or a container engine failure) writes no evidence, and the command says why. The headline is then the first row of the [status table](#trust-status) that applies, so a recorded failure keeps the clause failing unless its Markdown has changed, when it reads "source changed" and the failure stays visible (Q-37). An earlier pass counts only while it can be confirmed as current, which without Docker no pass can. "Error" means the check started and the code gave no outcome to judge: it failed to import, crashed, timed out, returned a value that cannot be serialized or broke the [runner protocol](#runner-protocol), or an invariant could not be evaluated.
+**No result or error.** A check that cannot start (no confirmed binding, function not found, unsupported type, no Docker or a container engine failure) writes no evidence, and the command says why. The headline is then the first row of the [status table](#trust-status) that applies, so a recorded failure keeps the clause failing unless its Markdown has changed, when it reads "source changed" and the failure stays visible (Q-37). An earlier pass counts only while it can be confirmed as current, which without Docker no pass can.
 
-**Property checks.** For each invariant, generate cases from the binding's domain with a recorded seed and run them in two orders (Q-57). Cases may share a runner process for speed; a failing case is repeated in a fresh one, and differing results give "flaky". A failure is shrunk and shown. The sequence of cases run in that process up to the failure is kept for replay (Q-40). Shared processes can hide a failure that depends on earlier calls.
+"Error" means the check started and the code gave no outcome to judge: it failed to import, crashed, timed out, returned a value that cannot be serialized or broke the [runner protocol](#runner-protocol), loaded the entry point or a source-root module from outside the run copy, or an invariant could not be evaluated.
+
+**Property checks.** For each invariant, generate cases from the binding's domain with a recorded seed and run them in two orders (Q-57). Cases may share a runner process for speed; a failing case is repeated in a fresh one, and differing results give "flaky". A failure is shrunk and shown. Whether passing cases are also compared between the two orders is open. The sequence of cases run in that process up to the failure is kept for replay (Q-40). Shared processes can hide a failure that depends on earlier calls.
 
 A property pass needs at least 100 evaluated cases for the invariant (Q-20), or every input of a domain smaller than 100 (Q-30), and states the number and whether it is the whole domain. Cases are distinct inputs, and one skipped because the function raised a listed error is not evaluated. For a small domain, the tool lists every input the binding allows, after cross-field limits, and runs each one. A domain the tool cannot list, or an empty one, cannot pass this way. It passes only when every input is evaluated, so a listed error on any of them leaves the result "too few" (Q-34). A result that is short of cases and has no failure is "too few", which is not a pass.
 
@@ -473,7 +478,7 @@ AGENTS.md requires that agents treat the spec files and the oracle as read-only 
 
 **Git check.** `report` compares the spec files, ledgers, failures files and configuration with the last commit. If any is modified, deleted or untracked, every clause it covers is flagged "records not committed". Outside a git repository the flag reads "record changes cannot be checked". The flag does not change the status. It cannot tell a person's answer from an agent's edit, so the person reviews the diff.
 
-**Stored evidence** sits in the ignored state directory, where a process running as the user could write a false pass. `report --fresh` ignores stored evidence and runs the oracle again; it calls no model. Anyone who needs more than "this machine recorded a pass" should use it, and CI uses it (Q-56).
+**Stored evidence** sits in the ignored state directory, where a process running as the user could write a false pass. `report --fresh` ignores stored evidence and runs the oracle again; it calls no model. Anyone who needs more than "this machine recorded a pass" should use it, and CI uses it (Q-56). Whether it exits non-zero when a check cannot start is open.
 
 **Where records came from** (Q-56). An agent running as the user can write examples marked `source: human`, add a weak invariant and commit them, after which the clause can read verified with no flag. Phase 1 discloses this and does not prevent it. The status rules are unchanged, and every verified status line says how many examples are marked as from an answer and how many as human, that invariants are as written in the ledger, and that authorship is not established. A forged `source` field reads as genuine.
 
@@ -517,7 +522,7 @@ Status is computed on each read and never stored. The headline is the first row 
 
 | Status | Condition | Evidence tier shown |
 | --- | --- | --- |
-| Source changed | The Markdown no longer matches the clause's anchor | none |
+| Source changed | The Markdown no longer matches the clause's anchor. This row does not cover an orphaned clause, whose headline is open | none |
 | Failing | A check failed, was flaky or gave an error, and the failure has been neither cleared as described below nor had its removal confirmed, even if the evidence is now out of date; or a record error | the failing kind; none for a record error |
 | Ambiguous | An open question that the records have not settled exists | any current tier, listed under it |
 | Property-checked | At least one invariant exists, every invariant has a current pass on at least 100 evaluated cases or on every input of a smaller domain, and every accepted example has a current pass | property, with case and example counts, including zero examples |
@@ -529,14 +534,14 @@ Status is computed on each read and never stored. The headline is the first row 
 
 **A failure stays until it is cleared** (Q-19). A change to code, records or environment makes the failure out of date but does not remove it. The failure names the checks that did not pass, and a name is cleared when that check later passes, including after an edit to it (Q-32), within the limits below. A check that cannot start, or ends "too few", leaves its name.
 
-Deleting a named check does not clear it: the clause stays failing until the person confirms on the review page that the check was meant to go (Q-31, Q-32). A check counts as deleted when the clause no longer uses it, which includes moving it to another clause and marking an example `source: generated`, and its id is not used again (Q-41). Once a `check` sees it gone, the name is marked deleted, and only that confirmation clears it, whatever is later added under the same id (Q-80). The failure is cleared when no name is left, and the status then falls to the first row that applies.
+Deleting a named check does not clear it: the clause stays failing until the person confirms on the review page that the check was meant to go (Q-31, Q-32). A check counts as deleted when the clause no longer uses it, which includes moving it to another clause and marking an example `source: generated`. Its id is not used again (Q-41). Once a `check` sees it gone, the name is marked deleted, and only that confirmation clears it, whatever is later added under the same id (Q-80). The failure is cleared when no name is left, and the status then falls to the first row that applies.
 
 What a clearing pass needs:
 
 - **A current run** (Q-43). Nothing is cleared while the clause is source changed or orphaned, or by a run that started before the failure was recorded. A run on uncommitted code may clear a failure, so a fresh clone can show none while the committed code still fails.
 - **An unchanged or confirmed binding** (Q-41). While the binding differs from the one the failure was recorded with, nothing is cleared until the person confirms the change on the review page.
 - **Replay** (Q-40). A property failure clears only when every stored case sequence passes again, in order and with its recorded seeds, and a full property pass follows in the same run. Whether a stored case that now raises a listed error passes, and whether replay is required for each name or for the whole entry, are open.
-- **Repeats for flaky checks** (Q-40). A flaky failure needs twenty passing runs in a row (Q-75). In our judgment that is still not proof: if runs were independent, a check failing one run in ten would pass twenty in a row about 12% of the time.
+- **Repeats for flaky checks** (Q-40). A flaky failure needs twenty passing runs in a row (Q-75). In our judgment that is still not proof: if runs were independent, a check failing one run in ten would pass twenty in a row about 12% of the time. Whether a flaky example failure also reruns its stored seeds is open.
 
 A stored case that no longer fits the binding does not clear the failure on its own. When the person confirms the binding change, such cases are dropped, and the failure clears once the remaining cases and a full property pass succeed (Q-76).
 
@@ -627,7 +632,7 @@ The tool writes an event log to a local file. The tool sends it nowhere; whether
 | Whether the ledger changed review or merging | Ask testers | [Proposal, open questions](proposal.md#risks-and-open-questions) |
 | Unprompted requests for sharing | Interview notes | Same |
 | Outside users who answer, check or search 28 or more days after first use, against all who started and all who reached a first question | Dates in the event logs users hand over | [Proposal, roadmap](proposal.md#roadmap) (Q-49, Q-63) |
-| Time per answer, third behaviors, "spec already says this" answers | Event log | Our addition |
+| Time per answer and third behaviors (our addition); "spec already says this" answers | Event log | Our addition; Q-55 for the last |
 | Setup effort: clauses edited, bindings corrected | Event log | Our addition |
 | Search health: unusable candidates, sessions with tool calls, probe sources that found disagreements, sessions, usage if reported, duration | Search records | Our addition |
 | Stability: share of questions found again by a fresh sample | Repeated search on the same records; how a fresh sample is requested, given the cache, is open | Our addition |
@@ -638,7 +643,9 @@ The share of questions judged real decides whether Phase 1 passed, and the compa
 
 A question is **real** when the person picks a reading or describes a third behavior. The share is real answers divided by all answered questions: real, "either is fine", "not a real question" and "spec already says this". The last three do not count as real and are each reported on their own (Q-18, Q-55). Skips are reported separately and are not answered questions.
 
-Gate 1 passes when at least 50% of answered questions are real, counted together over at least 6 testers and 60 answers on their own specs (Q-25). With fewer testers or answers it has not passed. Answers on the prepared comparison specs do not count, so the event log records which spec each answer belongs to. No one working on the tool counts, and no tester supplies more than a third of the counted answers (Q-48). A tester over the cap has their latest answers dropped first (Q-70). A tester with fewer than five answers counts toward neither the six testers nor the 60 answers (Q-69). The report gives skips, started installs, time to first real question and a use measure beside the share, none of which changes the gate (Q-61).
+Gate 1 passes when at least 50% of answered questions are real, counted together over at least 6 testers and 60 answers on their own specs (Q-25). With fewer testers or answers it has not passed. Answers on the prepared comparison specs do not count, so the event log records which spec each answer belongs to.
+
+No one working on the tool counts, and no tester supplies more than a third of the counted answers (Q-48). A tester over the cap has their latest answers dropped first (Q-70). A tester with fewer than five answers counts toward neither the six testers nor the 60 answers (Q-69). The report gives skips, started installs, time to first real question and a use measure beside the share, none of which changes the gate (Q-61).
 
 The early-look, Gate 1 and comparison testers may be the same people (Q-64). Their names or a recruiting channel, and the date of first access, are still to be supplied before approval (Q-62). Reuse can bias results: someone who has already seen the tool's questions may do differently in either arm of the comparison, and someone who stayed on from the early look may be readier to call a question real. To limit this, the comparison specs are shown to no tester beforehand, each tester does the comparison before using the tool on their own specs, and results are split by earlier exposure (Q-68). This does not remove the bias.
 
@@ -675,7 +682,7 @@ The oracle's tests here are those of the judge, outcome comparison, the checks, 
 
 None of this has been done.
 
-- **Interviews** (Q-52). Ask about 8 target users for a recent case where an agent's silent reading cost them, and count the clauses in their specs that the tool can handle. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper (Q-65). The interviews share nothing from the proposal while the repository is private.
+- **Interviews** (Q-52). Ask about 8 target users for a recent case where an agent's silent reading cost them, and count the clauses in their specs that the tool can handle. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper (Q-65). The interviews share nothing from the proposal or the design while the repository is private.
 - **Side-by-side** (Q-59). On three real specs, run both a prompt that asks an agent for ambiguities and a hand-run comparison of candidates on each. The [`researcher` agent](../.claude/agents/researcher.md) reads the Spec Kit and Kiro clarification docs. Then the comparison baseline is chosen.
 - **Testers** (Q-62). Name testers or a recruiting channel and date their first access before approval. Both are still to be supplied. The same people may serve in the early look, Gate 1 and the comparison (Q-64).
 
@@ -770,6 +777,20 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Whether replay is required for each failed name or for the whole entry.
 - Whether `check`, like `report`, reads every failures file in the repository.
 
+- A pick on a merged question sets aside a group of candidates and can settle another disagreement merged into it, unasked; the clause can then read verified or "human-confirmed". Where unmatched disagreements are kept if regrouping cannot run is also unstated.
+- Confirming a deleted check also removes the failure or flaky mark of a check since restored or added again under that id.
+- Which records a finishing run is judged against: those it started with or the current ones. It could clear a name marked deleted, or attach an old pass to new records.
+- `report --fresh` can exit zero when no check can start, for instance after a failed image build; a failed image build is classed neither as "cannot start" nor as "error".
+- A flaky example failure can clear after twenty runs with new seeds without rerunning the seeds that failed.
+- Whether discarded blocks count as unmatched, which decides "source changed" or "orphaned" and can differ in a fresh clone.
+- Shrinking keeps the candidate split but not the differing fields, so a question can move to another disagreement; whether merging and suppression act before or after shrinking.
+- Whether passing property cases are compared between the two orders; if not, an order effect can read "property-checked".
+- Removing the decision behind a suppressed question regroups nothing, so the clause can read verified until a new search.
+- After a text change, old accepted examples and invariants still set candidates aside and enter the prompt, which can hide a disagreement.
+- Two clauses sharing a binding can hold contradicting examples; whether that is a record error.
+- "Human-confirmed" does not require the decision's example to stay on the same clause or keep its `given`.
+- Clause ids are never reused, but nothing enforces it, and failures are stored by clause id.
+
 ### Other points
 
 - The speed claim (Q-47): whether a failed comparison also leaves the completeness claim unsupported.
@@ -798,6 +819,11 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - A kept open question may become impossible to answer once its candidates are set aside, and regrouping may duplicate it.
 - The stability measure repeats a search, but a repeated search reuses the cache; how a fresh sample is requested.
 - Whether status shows unchecked output fields as a count, by name or both.
+- "Failing" is read from both stored evidence and the failures file, so stored evidence can show a failure that has nothing left to confirm.
+- A stored case recorded under a binding that is then reverted cannot be dropped, so the failure may never clear normally.
+- Whether moving a clause under another heading marks its search as made before a change.
+- Whether the sampling prompt includes output names, listed error names and the input domain.
+- A repeated search reuses the cache, so a search that did not complete may never complete without a fresh sample.
 - AGENTS.md calls everything but the records and two kept files derived and disposable, but the event log and the discarded blocks cannot be rebuilt.
 
 ## Gaps and contradictions in the proposal

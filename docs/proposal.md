@@ -74,13 +74,14 @@ Only four record types are written by humans: clauses, examples, invariants, and
 A clause that can be run also carries a binding: the function it describes, with that function's input and output types, input domain and valid errors. The tool drafts it and a person confirms it. Each clause also keeps an anchor to its Markdown text, an example may expect an error instead of outputs, and a decision records which kind of answer was given. The [Phase 1 design](design.md#record-formats) gives the formats.
 
 ```yaml
-# shortened sample: hashes are cut short and some fields omitted; see design.md
+# shortened sample: hashes are cut short and some fields omitted
+# which field names are provisional is listed in design.md
 version: 1
 
 clauses:
   - id: c2
     text: Gold members get 10% off, and coupons apply on top.
-    anchor: { file: pricing.md, headings: [Pricing], hash: 4be1 }   # field names are provisional
+    anchor: { file: pricing.md, headings: [Pricing], hash: 4be1 }
     binding:   # shortened: domain and errors omitted; see design.md
       call: pricing:price
       inputs:  { tier: enum, subtotal: decimal, coupon_pct: int }
@@ -117,7 +118,7 @@ decisions:
     at: 2026-11-26
 ```
 
-The working state is machine-written and disposable:
+The working state is machine-written and disposable. This sample is shortened and illustrative:
 
 ```yaml
 ambiguities:
@@ -126,7 +127,7 @@ ambiguities:
     readings:
       - { name: customer-local, output: { discount: 20.00 } }
       - { name: server-utc,     output: { discount: 0.00 } }
-    impact: 3                  # count of differing sampled inputs, also shown as a share of probes
+    impact: 3                  # count of differing sampled inputs; ranking uses it as a share of probes
 
 evidence:
   - clause: c2
@@ -139,9 +140,9 @@ evidence:
     oracle_version: 0.1.0
 ```
 
-The trust status of a clause is computed, never stored. The first that applies is shown: source changed (the Markdown no longer matches the clause), failing, ambiguous, property-checked, example-verified, human-confirmed (a decision that picked a behavior, or said the spec already states it, whose example is still accepted, ticked again if the clause's text changed, with no recorded evidence) and unchecked. Only the oracle's results produce the two verified statuses, property-checked and example-verified, and property-checked needs, for each invariant, at least 100 evaluated cases or every input of a domain smaller than 100, each one evaluated, with every accepted example passing too. The 100 here and the twenty runs below are the owner's choices, recorded in the [design's decisions table](design.md#owner-decisions).
+The trust status of a clause is computed, never stored. The first that applies is shown: source changed (the Markdown no longer matches the clause; the headline for a clause that has lost its text altogether is not yet decided), failing, ambiguous, property-checked, example-verified, human-confirmed (a decision that picked a behavior, or said the spec already states it, whose example is still accepted, ticked again if the clause's text changed, with no recorded evidence) and unchecked. Only the oracle's results produce the two verified statuses, property-checked and example-verified, and property-checked needs, for each invariant, at least 100 evaluated cases or every input of a domain smaller than 100, each one evaluated, with every accepted example passing too. Property-checked needs at least one invariant, and example-verified needs at least one accepted example, with all of them passing. The 100 here and the twenty runs below are the owner's choices, recorded in the [design's decisions table](design.md#owner-decisions).
 
-Evidence of a pass counts only while all four of its keys match, so when the code, the records, the environment or the oracle changes, the pass stops counting: unless a status listed earlier applies, the clause reads unchecked, with the evidence shown as out of date, until it is rechecked. `code_hash` covers every file under the configured source roots and the dependency files.
+Evidence of a pass counts only while all four of its keys match, so when the code, the clause's text, anchor, binding, accepted examples or invariants, the environment or the oracle changes, the pass stops counting: unless a status listed earlier applies, the clause reads unchecked, with the evidence shown as out of date, until it is rechecked. `code_hash` covers every file under the configured source roots and the dependency files.
 
 A failure does not drop away when something changes: the clause stays failing until each check that failed passes or, where one has been deleted, the person confirms on the review page that it was meant to go. Removing the clause does not hide the failure: the report lists it and exits non-zero until the person confirms. A clause whose Markdown has changed reads "source changed", and a recorded failure stays visible there too, with a non-zero exit. A clause that has lost its text altogether is treated like a removed one.
 
@@ -199,11 +200,11 @@ Development of the tool will use an AI workflow for code generation. In our judg
 
 **Before the build.** About 8 target users are asked for a recent case where an agent's silent reading cost them, and the clauses in their specs that the tool can handle are counted. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper.
 
-The interviews share nothing from this proposal while the repository is private. A prompt asking an agent for ambiguities and a hand-run comparison of candidates are both tried on three real specs, the Spec Kit and Kiro clarification docs are read, and the comparison baseline is then chosen. Testers or a recruiting channel are to be named, and their first access dated, before approval; neither is supplied yet. All of this comes before week 1: the six weeks start after the interview bar is passed. The same people may take part in the throwaway test (the early look at the questions), Gate 1 and the comparison.
+The interviews share nothing from this proposal or the design while the repository is private. A prompt asking an agent for ambiguities and a hand-run comparison of candidates are both tried on three real specs, the Spec Kit and Kiro clarification docs are read, and the comparison baseline is then chosen. Testers or a recruiting channel are to be named, and their first access dated, before approval; neither is supplied yet. All of this comes before week 1: the six weeks start after the interview bar is passed. The same people may take part in the throwaway test (the early look at the questions), Gate 1 and the comparison.
 
 **Weeks 1 and 2.** A throwaway test checks the container sign-in, uses hand-written bindings, samples candidates, runs probes in a container with no network and shows printed disagreements to named users. Work continues if at least 3 users judge at least 20 disagreements and half or more are worth asking. This is the early look at whether the questions are worth asking. Each build step is then estimated and the build order set.
 
-**Gate 1.** Phase 1 passes or fails on the share of answered questions judged real: the person picked a reading or described a third behavior. "Either is fine" and "the spec already says this" are reported on their own, are not counted as real and stay in the total, as does "not a real question".
+**Gate 1.** Phase 1 passes or fails on the share of answered questions judged real: the person picked a reading or described a third behavior. "Either is fine", "not a real question" and "the spec already says this" are each reported on their own, are not counted as real and stay in the total.
 
 Answers on the prepared comparison specs do not count. No one working on the tool counts, no tester supplies more than a third of counted answers, with that tester's latest answers dropped first, and a tester with fewer than five answers counts toward neither the six testers nor the 60 answers. Skips, every started install and where it stopped, time to the first real question against a target of 30 minutes including the image build and sampling, and whether a tester runs a second search unasked are reported beside the share without changing the gate.
 

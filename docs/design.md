@@ -824,6 +824,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Whether moving a clause under another heading marks its search as made before a change.
 - Whether the sampling prompt includes output names, listed error names and the input domain.
 - A repeated search reuses the cache, so a search that did not complete may never complete without a fresh sample.
+- The oracle rule in AGENTS.md does not say what the judge is or which tests are the oracle's; only [Build order](#build-order) does.
 - AGENTS.md calls everything but the records and two kept files derived and disposable, but the event log and the discarded blocks cannot be rebuilt.
 
 ## Gaps and contradictions in the proposal

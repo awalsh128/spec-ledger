@@ -173,7 +173,7 @@ Phase 1 has no editor for invariants or hand-written examples; Phase 2 adds one 
 
 The user's own coding agent sees decisions only if it reads the ledger file. `init` prints a line for the user to add to their agent instructions, asking the agent to read the ledger beside each spec and not to edit the spec, the ledger or the failures file. The tool does not edit those instructions itself. This is how it works with agents such as Claude Code and Cursor, through plain files and no plugin; neither has been tried.
 
-The record fields are those in the [proposal's data model](proposal.md#data-model), plus the binding, the Q-8 additions, the stored `readings` (Q-21) and the Q-55 answer. This sample is illustrative, and its field names are provisional:
+The record fields are those in the [proposal's data model](proposal.md#data-model), plus the binding, the Q-8 additions, the stored `readings` (Q-21) and the Q-55 answer. This sample is illustrative, and the field names added to the proposal's first data model, such as `anchor`, `binding`, `outcome` and `readings`, are provisional:
 
 ```yaml
 version: 1
@@ -372,7 +372,7 @@ Candidates and repository code are untrusted. Both run in Docker containers (Q-7
 - **Image.** Built from a Python base image and the project's dependency files. It installs dependencies only, never the project itself. The build has network access, and its context holds no spec, ledger or failures file.
 - **Run.** No network, no host environment variables, an unprivileged user, a memory limit and a time limit.
 - **Files.** A read-only copy of the source roots, taken for this run, with ledgers, failures files, bytecode caches, the state directory and `.git` left out, and a scratch directory that is emptied between processes.
-- **Right code.** The runner reports where each module was loaded from. A module belongs to the source roots if its name matches a module or package found under them. Every such module must load from the run copy, or the result is "error" (Q-54). This covers a helper installed as a local-path dependency, or an older release that another dependency pulls in. A load that the runner misses or misreports is not caught.
+- **Right code.** The runner reports where each module was loaded from. A module belongs to the source roots if its name matches a module or package found under them. Every such module, and the entry point in any case, must load from the run copy, or the result is "error" (Q-54). This covers a helper installed as a local-path dependency, or an older release that another dependency pulls in. A load that the runner misses or misreports is not caught.
 - **Inputs.** The runner receives inputs only, never expected values, and returns serialized outcomes. Each runner process starts with a random seed and a Python hash seed, which differ between repeats and are recorded, and a fixed locale and time zone (Q-57).
 - **Outcomes** are one of: value, declared error, crash, timeout, unserializable.
 - **No container, no run.** Without Docker, searches and checks do not run. There is no unisolated fallback.
@@ -450,7 +450,7 @@ The oracle is the judge plus the checks it builds from the records, with no mode
 
 **Example checks.** Run every accepted example for the clause, each in a fresh runner process, with different seeds between repeats (Q-57). This draft proposes two runs; the number is open. Pass needs every listed field, or the expected error, to match in every run. Differing runs give "flaky", which is not a pass.
 
-**No result or error.** A check that cannot start (no confirmed binding, function not found, unsupported type, no Docker or a container engine failure) writes no evidence, and the command says why. The [status table](#trust-status) then decides the headline: a recorded failure keeps the clause failing, and otherwise it can read source changed, ambiguous, verified from an earlier pass that is still current, human-confirmed or unchecked. "Error" means the check started and the code gave no outcome to judge: it failed to import, crashed, timed out, returned a value that cannot be serialized or broke the [runner protocol](#runner-protocol), or an invariant could not be evaluated.
+**No result or error.** A check that cannot start (no confirmed binding, function not found, unsupported type, no Docker or a container engine failure) writes no evidence, and the command says why. The headline is then the first row of the [status table](#trust-status) that applies, so a recorded failure keeps the clause failing unless its Markdown has changed, when it reads "source changed" and the failure stays visible (Q-37). An earlier pass counts only while it can be confirmed as current, which without Docker no pass can. "Error" means the check started and the code gave no outcome to judge: it failed to import, crashed, timed out, returned a value that cannot be serialized or broke the [runner protocol](#runner-protocol), or an invariant could not be evaluated.
 
 **Property checks.** For each invariant, generate cases from the binding's domain with a recorded seed and run them in two orders (Q-57). Cases may share a runner process for speed; a failing case is repeated in a fresh one, and differing results give "flaky". A failure is shrunk and shown. The sequence of cases run in that process up to the failure is kept for replay (Q-40). Shared processes can hide a failure that depends on earlier calls.
 
@@ -581,7 +581,7 @@ Each status line shows:
 - for out-of-date evidence, the old result, the old hash and which key changed;
 - for a failure that names a deleted check, or a changed binding, that it waits for the person's confirmation;
 - a recorded failure under a "source changed" headline (Q-37);
-- how many output fields the examples leave unchecked, (as counts, by name or both is open), how many cases an invariant skipped and each domain's size, or "not counted" where the tool cannot list it (Q-45);
+- how many output fields the examples leave unchecked (as counts, by name or both is open), how many cases an invariant skipped and each domain's size, or "not counted" where the tool cannot list it (Q-45);
 - on a verified headline, where its records came from and that authorship is not established (Q-56), and what the checks do not detect, the clock included (Q-57);
 - the git flag, when it applies;
 - the state of the ambiguity search: "searched" at the current records, "searched before records changed", "not completed" or "not searched". A search lists the CLI, model, candidate and probe counts, discarded and suppressed counts, and the sampling labels. Records "changed" when the function's clause texts, binding, examples, invariants or decisions differ from those the search last used.

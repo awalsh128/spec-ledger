@@ -173,7 +173,7 @@ Phase 1 has no editor for invariants or hand-written examples; Phase 2 adds one 
 
 The user's own coding agent sees decisions only if it reads the ledger file. `init` prints a line for the user to add to their agent instructions, asking the agent to read the ledger beside each spec and not to edit the spec, the ledger or the failures file. The tool does not edit those instructions itself. This is how it works with agents such as Claude Code and Cursor, through plain files and no plugin; neither has been tried.
 
-The record fields are those in the [proposal's data model](proposal.md#data-model), plus the binding, the Q-8 additions, the stored `readings` (Q-21) and the Q-55 answer. This sample is illustrative, and the field names added to the proposal's first data model, such as `anchor`, `binding`, `outcome` and `readings`, are provisional:
+The record fields are those in the [proposal's data model](proposal.md#data-model), plus the binding, the Q-8 additions, the stored `readings` (Q-21) and the Q-55 answer. This sample is illustrative. These field names, none of them on these records in the proposal as first committed, are provisional: `version`; `anchor` and `binding` on a clause, with the names inside them; `raises` in an expected error; and `outcome` and `readings` on a decision.
 
 ```yaml
 version: 1

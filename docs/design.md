@@ -1,6 +1,6 @@
 # Phase 1 design
 
-Status: draft, 2026-11-28. Nothing here has been built or tested.
+Status: draft, 2026-11-30. Nothing here has been built or tested.
 
 This document takes the [proposal](proposal.md) down to a Phase 1 design. Statements about how the tool should behave are design proposals and our judgment unless they cite the proposal, [AGENTS.md](../AGENTS.md) or a decision below. Statements about third-party tools and libraries are our judgment, from memory and unchecked, except where a source is named.
 
@@ -33,7 +33,7 @@ Terms used throughout:
 
 ## Owner decisions
 
-Accepted by the owner from 2026-11-27 to 2026-11-30. Q numbers identify the owner's questions. Numbers not listed are not design decisions, and Q-24 replaced Q-23. Q-65 to Q-81 were accepted together, with the instruction to raise no further detail questions for now: what is still unsettled is listed under [Open until the build needs them](#open-until-the-build-needs-them).
+Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify the owner's questions. Numbers not listed are not design decisions, and Q-24 replaced Q-23. Q-65 to Q-81 were accepted together, with the instruction to raise no further detail questions for now: what is still unsettled is listed under [Open until the build needs them](#open-until-the-build-needs-them).
 
 | Id | Question | Decision |
 | --- | --- | --- |
@@ -126,7 +126,18 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q numbers identify the owne
 | Q-97 | The owner was unsure judging the loan findings. What is judged? | A fourth, simpler spec related to the United States is added; the loan marks are kept as low confidence |
 | Q-98 | Which baseline does the comparison measure the tool against? | A plain prompt asking an agent for ambiguities, in place of prose review (Q-9) |
 | Q-104 | May public specs be sent to a model without asking their authors? | For the side-by-side trial only. Authors are asked before any further use |
-| Q-105 | Are the invoice findings that only the candidate comparison raised judged? | No. A page mixing them with prompt-only findings was built (Q-105), and the owner then skipped marking it (Q-107) |
+| Q-105 | Are the invoice findings that only the candidate comparison raised judged? | No. A page mixing them with prompt-only findings was built, and the owner then skipped marking it (the owner's answer Q-107, not a design decision) |
+| Q-113 | Which channels recruit the interviews? | Direct messages to people the owner knows, and their referrals; authors of public spec files are added if too few qualify by the check date (Q-118) |
+| Q-114 | Is any incentive offered to interviewees? | None |
+| Q-115 | When do invitations go out and interviews finish? | Invite from 2026-12-07, check the count on 2026-12-18, aim to finish by 2027-01-22. Recruiting time is not estimated |
+| Q-116 | Where do testers come from? | From interviewees. At the close of an interview, about later contact or testing, ask only whether they may be contacted again; invitations mention no testing. Tester names and the first-access date are supplied before approval, so naming a channel alone (Q-62, Q-64) no longer does |
+| F-2 | Does the longer invitation ask for a copy of the spec files? | It asks for a readable copy without requiring one; showing on screen is still possible |
+| F-3 | Must interviewees both write specs in files and have more agent-written code than they can read? | Both are required, and screening adds a question on role |
+| F-4 | Do invitations say what happens to counts and notes? | Both say that notes and files stay private and anything written up from them is only unnamed counts and percentages |
+| F-5 | Does that line keep "only counts and percentages"? | Yes |
+| Q-117 | Does someone who only shows their spec on screen count toward the 8? | Yes, if every clause can be counted while it is visible |
+| Q-118 | What on the check date adds authors of public spec files? | Fewer than 8 people have passed screening |
+| Q-119 | Do invitations say what happens to someone who cannot show their spec? | Both say it ends there: such a person is not interviewed |
 
 ## Scope
 
@@ -659,7 +670,7 @@ Gate 1 passes when at least 50% of answered questions are real, counted together
 
 No one working on the tool counts, and no tester supplies more than a third of the counted answers (Q-48). A tester over the cap has their latest answers dropped first (Q-70). A tester with fewer than five answers counts toward neither the six testers nor the 60 answers (Q-69). The report gives skips, started installs, time to first real question and a use measure beside the share, none of which changes the gate (Q-61).
 
-The early-look, Gate 1 and comparison testers may be the same people (Q-64). Their names or a recruiting channel, and the date of first access, are still to be supplied before approval (Q-62). Reuse can bias results: someone who has already seen the tool's questions may do differently in either arm of the comparison, and someone who stayed on from the early look may be readier to call a question real. To limit this, the comparison specs are shown to no tester beforehand, each tester does the comparison before using the tool on their own specs, and results are split by earlier exposure (Q-68). This does not remove the bias.
+The early-look, Gate 1 and comparison testers may be the same people (Q-64). Testers are drawn from interviewees (Q-116). Their names and the date of first access are still to be supplied before approval (Q-62, Q-116). Reuse can bias results: someone who has already seen the tool's questions may do differently in either arm of the comparison, and someone who stayed on from the early look may be readier to call a question real. To limit this, the comparison specs are shown to no tester beforehand, each tester does the comparison before using the tool on their own specs, and results are split by earlier exposure (Q-68). This does not remove the bias.
 
 The [proposal's roadmap](proposal.md#roadmap) is a new one, replacing a diagram that is not available (Q-24). Phase 2 runs in weeks 7 to 14 (Q-26), and its contents are confirmed at Gate 1 against where testers dropped off (Q-63). Gate 2, into Phase 3, passes when at least 5 outside users answer, check or search 28 or more days after first use (Q-27, Q-49), reported against all who started and all who reached a first question (Q-63). An outside user is anyone not working on the tool, recruited or not, and only actions a person starts count (Q-71). Phase 3 is unscheduled until then (Q-28).
 
@@ -692,11 +703,12 @@ The oracle's tests here are those of the judge, outcome comparison, the checks, 
 
 ### Before the build
 
-The Spec Kit and Kiro docs have been read, and the side-by-side has been run and [partly judged](side-by-side-results.md), and the comparison baseline is chosen (Q-98). Nothing else here has been done.
+The Spec Kit and Kiro docs have been read. The side-by-side has been run and [partly judged](side-by-side-results.md). The comparison baseline is chosen (Q-98), and the [recruiting plan](recruiting.md) is drafted. Nothing else here has been done.
 
-- **Interviews** (Q-52). Ask 8 target users who each share a spec, replacing anyone who cannot (Q-87), for a recent case where an agent's silent reading cost them, and count the clauses in their specs that the tool can handle. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper (Q-65). Recent means within 3 months, and costly means at least an hour of rework or wrong behavior that reached merged code (Q-86). The median participant must have at least a third handled (Q-85), counted over every clause, with only existing importable functions handled (Q-88). The [interview guide](interview-guide.md) gives the steps. The interviews share nothing from the proposal or the design while the repository is private.
+- **Interviews** (Q-52). Ask 8 target users who each share a spec, replacing anyone who cannot (Q-87), for a recent case where an agent's silent reading cost them, and count the clauses in their specs that the tool can handle. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper (Q-65). Recent means within 3 months, and costly means at least an hour of rework or wrong behavior that reached merged code (Q-86). The median participant must have at least a third handled (Q-85), counted over every clause, with only existing importable functions handled (Q-88). A spec shown only on screen counts as shared if every clause can be counted while it is visible (Q-117). The [interview guide](interview-guide.md) gives the steps. The interviews share nothing from the proposal or the design while the repository is private.
+- **Recruiting** (Q-113 to Q-115, Q-118, Q-119, F-2 to F-5). Send direct messages to people the owner knows and ask for referrals, adding authors of public spec files if fewer than 8 people have passed screening by 2026-12-18 (Q-113, Q-118). Offer no incentive (Q-114). Invite from 2026-12-07 and aim to finish the interviews by 2027-01-22 (Q-115). A participant must both write specs in files and have more agent-written code than they can read (F-3). The longer invitation asks for a readable copy of the files without requiring one (F-2), and both invitations say that notes and files stay private and anything written up from them is only unnamed counts and percentages (F-4, F-5). Both also say that it ends there for someone who cannot show the files, who is not interviewed (Q-119). The [recruiting plan](recruiting.md) gives the messages, screening and tracking. Nothing has been sent.
 - **Side-by-side** (Q-59, Q-91, Q-92). On three specs from public repositories, run a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidates, and have the owner judge the findings. A fourth, simpler spec was added (Q-97). A throwaway script may run the candidates before Phase 1 is approved (Q-93). The [`researcher` agent's reading of the Spec Kit and Kiro clarification docs](clarification-features.md) is done. The owner then chose the comparison baseline (Q-98). The [trial plan](side-by-side-trial.md) gives the steps.
-- **Testers** (Q-62). Name testers or a recruiting channel and date their first access before approval. Both are still to be supplied. The same people may serve in the early look, Gate 1 and the comparison (Q-64).
+- **Testers** (Q-62, Q-116). Testers are drawn from interviewees. Their names and the date of their first access are still to be supplied before approval. The same people may serve in the early look, Gate 1 and the comparison (Q-64).
 
 This work comes before week 1: the six weeks start after the interview bar is passed (Q-67). How long it takes is not estimated.
 
@@ -788,7 +800,6 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Editing a lead-in line or parent list item leaves the items under it matched, with their evidence.
 - Whether replay is required for each failed name or for the whole entry.
 - Whether `check`, like `report`, reads every failures file in the repository.
-
 - A pick on a merged question sets aside a group of candidates and can settle another disagreement merged into it, unasked; the clause can then read verified or "human-confirmed". Where unmatched disagreements are kept if regrouping cannot run is also unstated.
 - Confirming a deleted check also removes the failure or flaky mark of a check since restored or added again under that id.
 - Which records a finishing run is judged against: those it started with or the current ones. It could clear a name marked deleted, or attach an old pass to new records.
@@ -815,7 +826,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Whether candidate counts and code on the Question view steer answers.
 - Whether testers must hand over their event logs, which the gate counts depend on.
 - Container engines other than Docker.
-- Approval: staffing, cost, when the work before the build starts and how testers get a tool from a private repository.
+- Approval: staffing, cost and how testers get a tool from a private repository.
 - AGENTS.md asks for an issue with a default and a deadline when the owner defers a decision; none is open for the points here.
 - AGENTS.md says every status names its tier and code hash; statuses without evidence say "not checked".
 - File formats: configuration, state directory, event log, cross-field limits, lists, records, optionals, anchors of merged and split clauses, readings that raise an error, per-invariant counts, and how a ledger records which earlier decisions count after a text change.
@@ -823,11 +834,11 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Float precision. Arithmetic mixing a float and a decimal now makes an invariant "error", and a function that rightly returns infinity cannot be verified.
 - Asynchronous functions and methods; Python versions and operating systems.
 - "Spec already says this" when no shown reading is what the spec says.
-- The interviews: what to count when a shared spec yields no clause, or a participant shares more than one.
+- The interviews: what to count when a shared spec yields no clause. For a participant who shares more than one spec, the [interview guide](interview-guide.md#interview-30-minutes) counts the first one they choose, which it labels our judgment.
 - The stop bar: whether the 20 disagreements are in total or for each user.
 - How the event log tells an action a person started from an automated one, and when a second search counts as unasked.
 - Whether an early look at a tester's own spec counts as using the tool on it (Q-68), and whether the owner's test approval (Q-36) covers throwaway code.
-- Comparison: recruiting, what testers must install, and who assesses and matches answers. Our reading that a tester with nothing resolved with the prompt and something with the tool counts (Q-14) is unconfirmed.
+- Comparison: what to do if too few interviewees agree to test, what testers must install, and who assesses and matches answers. Our reading that a tester with nothing resolved with the prompt and something with the tool counts (Q-14) is unconfirmed.
 - The baseline arm (Q-98): which agent and model answer the prompt, whether a tester may run it again or ask more, whether its list replaces the spec or sits beside it, whether all testers get one fixed list, what else they may do in that arm, and whether waiting for its answer counts as review time.
 - Probe inputs: the trial's parking splits came from hand-written padded and unusual-character strings. How strings are probed for these, and how an enumerated input is probed outside its allowed values.
 - Question yield: comparing candidates raised 1, 12, 2 and 2 findings on the [trial's](side-by-side-results.md) four specs, from three chosen functions each. Whether the interview or stop bar needs a minimum yield, and how many bound functions the Gate 1 counts need.
@@ -839,7 +850,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - A first run that shows few or no questions is not among the proposal's risks.
 - Not estimated: every build step, and gathering testers and answers inside six weeks.
 - Not checked: container sign-in, the CLI's install terms, the session log, generator determinism and the Spec Kit layout.
-- Tester names or a recruiting channel, and the first-access date, are to be supplied before approval.
+- Testers are drawn from interviewees (Q-116). Their names and the first-access date are still to be supplied before approval.
 - A kept open question may become impossible to answer once its candidates are set aside, and regrouping may duplicate it.
 - The stability measure repeats a search, but a repeated search reuses the cache; how a fresh sample is requested.
 - Whether status shows unchecked output fields as a count, by name or both.

@@ -11,7 +11,7 @@ Fixed before the first interview (Q-52). Work continues only if both hold (Q-65)
 1. **Cases.** At least 5 of the 8 participants describe a silent reading that is recent and costly. Recent means within the 3 months before the interview. Costly means at least an hour of rework, or the wrong behavior reached merged code (Q-86).
 2. **Fit.** The median participant has at least a third of their clauses handled without a wrapper (Q-85). With eight shares, the median is the average of the fourth and fifth when sorted. Every clause is in the total, and only existing importable functions count as handled (Q-88).
 
-Interview until 8 people have each taken part and shared a spec. Replace anyone who cannot share one; they count toward neither measure (Q-87). Do not change the bar after the first interview.
+Interview until 8 people have each taken part and shared a spec. Replace anyone who cannot share one; they count toward neither measure (Q-87). A spec shown only on screen counts as shared if every clause can be counted while it is visible (Q-117). Do not change the bar after the first interview.
 
 ## Rules for every contact
 
@@ -31,11 +31,13 @@ Screening questions:
 3. In the last few weeks, has there been more agent-written code than you could read closely?
 4. Can you let me look at one spec file and the code it describes? I won't share them.
 
-Question 4 decides whether someone can be one of the 8 (Q-87). Record the answer to question 2 even when it is not Python: the clause count depends on it.
+Question 4 decides whether someone can be one of the 8 (Q-87). Record the answer to question 2 even when it is not Python: the clause count depends on it. The [recruiting plan](recruiting.md#screening) adds a role question first and says who goes ahead (F-3); its questions 2 to 5 are 1 to 4 here.
 
 ## Invitation
 
-> I'm researching how people work from written specs with coding agents, and I'd like 30 minutes to hear about your recent experience. There is nothing to buy or install. I'd also need to look at one spec file and the code it describes, which I won't share. If you can't show those, that's completely fine; just let me know.
+This is the short direct message, for someone who knows you. The [recruiting plan](recruiting.md#messages) repeats it and adds a longer one for referrals and people who don't know you.
+
+> Hi [name], I'm researching how people work from written specs with coding agents. Could I have 30 minutes to hear about your recent experience? There's nothing to buy or install. I'd also need to look at one spec file and the code it describes. If you can't show those, that's completely fine and we'll leave it there. Just let me know. My notes and your files stay private, and anything I write up from them is only counts and percentages, under a number instead of your name.
 
 ## Interview (30 minutes)
 
@@ -87,7 +89,7 @@ A case is a **silent reading** when the instruction allowed more than one readin
 
 ## Counting clauses
 
-Count by hand, privately, after the call. Do not tell the participant the criteria.
+Count by hand, privately, after the call. If the spec is only shown on screen, count it while it is visible, during the call or in a second sitting (Q-117). Do not tell the participant the criteria.
 
 1. Split the spec as the [reader would](design.md#reading-a-spec-into-clauses): each list item and each paragraph is one clause. Skip headings, code blocks, tables, block quotes and front matter, and note how much was skipped.
 2. Give each clause one class:
@@ -107,7 +109,7 @@ A participant's share is **Handled ÷ all clauses** (Q-88). Every other class st
 
 ```text
 Participant: P_
-Screening: specs in files (y/n, how often) | main language | more code than read (y/n)
+Screening: role fits (y/n) | specs in files (y/n, how often) | main language | more code than read (y/n)
 Case: when | silent (y/n) | cost | evidence | counts (y/n)
 Spec shared: y/n
 Clauses: total | handled | planned | wrapper | other language | not behavior | unsure
@@ -125,4 +127,4 @@ Notes:
 | Median share of clauses handled (needed: at least a third) | |
 | Bar met? (both measures) | |
 
-Report each participant's counts and share beside the result, and the cases of replaced people separately.
+Report each participant's counts and share beside the result, and the cases of replaced people separately, as counts only.

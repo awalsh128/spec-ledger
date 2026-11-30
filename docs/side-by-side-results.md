@@ -1,6 +1,6 @@
 # Side-by-side trial: results
 
-Status: the three methods were run on three specs on 2026-11-28, and on a [fourth, simpler spec](#a-fourth-spec-parking-permits) on 2026-11-30 (Q-97). The owner judged 15 of the 16 sampled [parking findings](#what-the-owner-judged) (Q-97); one is unjudged. The first three specs are **not scored**: the owner marked 13 of the 16 sampled loan findings, with low confidence, and none of the others. Which method found which finding is shown for the parking spec only.
+Status: the three methods were run on three specs on 2026-11-28, and on a [fourth, simpler spec](#a-fourth-spec-parking-permits) on 2026-11-30 (Q-97). The owner judged all 16 sampled [parking findings](#what-the-owner-judged) (Q-97), one of them later (Q-99). The first three specs are **not scored**: the owner marked 13 of the 16 sampled loan findings, with low confidence, and none of the others. Which method found which finding is shown for the parking spec only.
 
 The steps are in the [trial plan](side-by-side-trial.md). The figures below come from one agent's run; the raw outputs are kept outside this repository.
 
@@ -97,18 +97,18 @@ The owner was not familiar enough with the loan spec to judge it with confidence
 
 ### What the owner judged
 
-15 marks on the 16 sampled findings. One finding got no mark and is recorded as unjudged.
+All 16 sampled findings are marked: 15 together (Q-97), and one that first got no mark afterwards (Q-99). That last mark was given after the other results had been shown, so it is not as blind as the rest.
 
 | Measure | A: prompt | B: comparison | C: clarify |
 | --- | --- | --- | --- |
-| Judged / all findings | 12 / 19 | 2 / 2 | 5 / 5 |
-| Marked worth asking | 7 | 1 | 2 |
+| Judged / all findings | 13 / 19 | 2 / 2 | 5 / 5 |
+| Marked worth asking | 8 | 1 | 2 |
 | Marked already answered by the spec | 4 | 1 | 2 |
 | Marked not real | 1 | 0 | 1 |
-| Worth asking, scaled to all findings | about 11.7 (estimate) | 1 | 2 |
-| Worth asking and found by this method only | about 10.7 (estimate; 6 of 9 judged) | 0 | 1 |
+| Worth asking, scaled to all findings | about 12.2 (estimate) | 1 | 2 |
+| Worth asking and found by this method only | about 11.2 (estimate; 7 of 10 sampled) | 0 | 1 |
 
-Only A's figures are estimates, scaled as [below](#judging) from 9 judged A-only findings in place of the planned 10. A mark of any kind on the unjudged finding would keep A's total worth asking between about 10.6 and 12.2.
+Only A's figures are estimates, scaled as [below](#judging) from the 10 sampled A-only findings.
 
 | Judged finding | Found by | Mark |
 | --- | --- | --- |
@@ -118,6 +118,7 @@ Only A's figures are estimates, scaled as [below](#judging) from 9 judged A-only
 | When a permit counts as active | A | worth asking |
 | Whether `pay()` must return the very same payment object | A | worth asking |
 | Plate shown on the timeline as typed or cleaned | A | worth asking |
+| Whether a name or address of only spaces is blank | A | worth asking (Q-99) |
 | How many lines the timeline has with several reasons | A | worth asking |
 | Anyone may choose the free employee permit | C | worth asking |
 | When the payment is recorded | A, C | already answered |
@@ -131,7 +132,8 @@ Only A's figures are estimates, scaled as [below](#judging) from 9 judged A-only
 What these marks suggest, in our judgment:
 
 - Comparing candidates added nothing the owner found worth asking that the other methods missed. It raised 2 findings; the one marked worth asking was also raised by both others.
-- The 6 findings marked worth asking that only the prompt raised were all outside what method B could show as we set it up: wording and code layout, repeated payment calls, the meaning of "active" (our signature took the active permits as given) and the timeline, which no chosen function covered.
+- Of the 7 findings marked worth asking that only the prompt raised, 6 were outside what method B could show as we set it up: wording and code layout, repeated payment calls, the meaning of "active" (our signature took the active permits as given) and the timeline, which no chosen function covered.
+- The seventh, blank names and addresses, was within a chosen function and its probes. All 8 candidates treated a value of only spaces as blank, so no disagreement showed: comparison misses a question that every candidate answers the same way.
 - The prompt raised the most findings marked worth asking, at the lowest reported cost.
 
 This is one run, one judge and one small demo spec chosen after the first results, and comparison raised only 2 findings. It does not show which method is better in general. The invoice spec holds most of the first run's comparison-only findings, and they are unjudged.
@@ -150,6 +152,6 @@ The owner judges (Q-92) a sample of 59 of the 152 findings (Q-95): every finding
 
 The sample gives full counts for B and C, and for the findings A shares with them. For the findings only A raised, each mark's count will be estimated per spec, as its share among the 10 sampled times that spec's number of A-only findings, then summed. This estimate is our method, written down before any mark was seen. With 10 findings per spec it is rough.
 
-For the parking spec, the same rule gives a sample of 16 of its 22 findings, on its own page (Q-97); the [marks](#what-the-owner-judged) cover 15. The 13 loan marks are kept, flagged as low confidence, and are not scored.
+For the parking spec, the same rule gives a sample of 16 of its 22 findings, on its own page (Q-97); the [marks](#what-the-owner-judged) cover all 16. The 13 loan marks are kept, flagged as low confidence, and are not scored.
 
 The baseline for the later comparison is chosen after this (Q-59). It is not chosen yet.

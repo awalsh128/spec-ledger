@@ -1,6 +1,6 @@
 # Side-by-side trial: three ways to find ambiguity
 
-Status: the methods have been run, on a fourth spec as well. The owner has judged all but one finding of the fourth spec's sample and, with low confidence, part of the loan findings. The baseline is not yet chosen. The [results](side-by-side-results.md) give what happened.
+Status: the methods have been run, on a fourth spec as well. The owner has judged the fourth spec's sample and, with low confidence, part of the loan findings. The baseline is not yet chosen. The [results](side-by-side-results.md) give what happened.
 
 Before the build, three methods are tried on three real specs: a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidate implementations. The Spec Kit and Kiro clarification docs [have been read](clarification-features.md), and the owner then chooses the baseline for the later comparison (Q-59, [design, Before the build](design.md#before-the-build)). This work comes before week 1 (Q-67). The steps below are our proposal and judgment; only what cites a Q number is decided.
 

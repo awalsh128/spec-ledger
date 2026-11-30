@@ -126,7 +126,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q numbers identify the owne
 | Q-97 | The owner was unsure judging the loan findings. What is judged? | A fourth, simpler spec related to the United States is added; the loan marks are kept as low confidence |
 | Q-98 | Which baseline does the comparison measure the tool against? | A plain prompt asking an agent for ambiguities, in place of prose review (Q-9) |
 | Q-104 | May public specs be sent to a model without asking their authors? | For the side-by-side trial only. Authors are asked before any further use |
-| Q-105 | Are the invoice findings that only the candidate comparison raised judged? | Yes, mixed with prompt-only findings from the same spec |
+| Q-105 | Are the invoice findings that only the candidate comparison raised judged? | No. A page mixing them with prompt-only findings was built (Q-105), and the owner then skipped marking it (Q-107) |
 
 ## Scope
 

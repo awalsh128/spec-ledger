@@ -157,6 +157,6 @@ The sample gives full counts for B and C, and for the findings A shares with the
 
 For the added parking spec (Q-97) we applied the same rule, which gives a sample of 16 of its 22 findings on its own page; the [marks](#what-the-owner-judged) cover all 16. Q-99 was the owner's answer for one mark, not a design decision. The 13 loan marks are kept, flagged as low confidence, and are not scored.
 
-To test the findings that only comparison raised (Q-105), a further page holds the 9 invoice findings only B raised and 9 of the invoice spec's 10 sampled A-only findings, drawn at random and shuffled together. The count of each mark will be reported for each group, with no estimate. This is written down before any of those marks. The owner knows the mix, so the judging is not fully blind.
+A further page was built to test the findings that only comparison raised (Q-105): the 9 invoice findings only B raised and 9 of the invoice spec's 10 sampled A-only findings, drawn at random and shuffled together. The owner skipped marking it (Q-107), so those findings stay unjudged.
 
 The owner then chose the plain prompt as the [baseline for the later comparison](design.md#comparison-with-a-plain-prompt) (Q-59, Q-98), with the first three specs still not scored.

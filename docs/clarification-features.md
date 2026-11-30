@@ -233,7 +233,7 @@ The sentence reads: "none of them keeps a per-clause trust record or a durable l
 
 ## What this means for the comparison baseline
 
-Everything in this section is a recommendation or inference. The [design](design.md#comparison-with-prose-review) keeps prose review unless the owner chooses another baseline after the side-by-side run (Q-9, Q-59). That choice is the owner's.
+Everything in this section is a recommendation or inference, written before the choice. The owner has since chosen the plain prompt in place of prose review (Q-98, [design](design.md#comparison-with-a-plain-prompt)), after the side-by-side run (Q-59).
 
 | Option | For [I] | Against [I] |
 | --- | --- | --- |

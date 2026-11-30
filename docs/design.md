@@ -124,6 +124,7 @@ Accepted by the owner on 2026-11-27 and 2026-11-28. Q numbers identify the owner
 | Q-93 | May a throwaway script run candidates before Phase 1 is approved? | Yes: discarded afterwards, in a container with no network and no access to the repository, and not part of the tool |
 | Q-95 | How many of the trial's findings does the owner judge? | A sample of 59: every finding that the candidate comparison or clarify reached, and 10 random others from each spec |
 | Q-97 | The owner was unsure judging the loan findings. What is judged? | A fourth, simpler spec related to the United States is added; the loan marks are kept as low confidence |
+| Q-98 | Which baseline does the comparison measure the tool against? | A plain prompt asking an agent for ambiguities, in place of prose review (Q-9) |
 
 ## Scope
 
@@ -660,17 +661,17 @@ The early-look, Gate 1 and comparison testers may be the same people (Q-64). The
 
 The [proposal's roadmap](proposal.md#roadmap) is a new one, replacing a diagram that is not available (Q-24). Phase 2 runs in weeks 7 to 14 (Q-26), and its contents are confirmed at Gate 1 against where testers dropped off (Q-63). Gate 2, into Phase 3, passes when at least 5 outside users answer, check or search 28 or more days after first use (Q-27, Q-49), reported against all who started and all who reached a first question (Q-63). An outside user is anyone not working on the tool, recruited or not, and only actions a person starts count (Q-71). Phase 3 is unscheduled until then (Q-28).
 
-### Comparison with prose review
+### Comparison with a plain prompt
 
-The proposal's claim is that people resolve ambiguities through examples "faster and more completely than through prose review". Phase 1 tests it with a small comparison (Q-9).
+The proposal's claim is that people resolve ambiguities through examples "faster and more completely than from the list an agent gives when a plain prompt asks it for ambiguities". Phase 1 tests it with a small comparison (Q-9, Q-98).
 
-- **Baseline.** Prose review (Q-9), unless the owner chooses another after the side-by-side run before the build (Q-59).
+- **Baseline.** A plain prompt asking an agent for ambiguities (Q-98), chosen after the side-by-side run (Q-59). Our proposal is to use the [prompt the trial used](side-by-side-trial.md#method-a-one-prompt).
 - **Material.** Two prepared specs of similar size, each with seeded ambiguities and a Python signature for each function.
-- **Method.** Each tester reviews one spec with the tool and the other as they review specs today, without the tool. Rotate which spec gets which method, and which comes first. In either arm a tester may write down an ambiguity they notice themselves.
+- **Method.** Each tester reviews one spec with the tool and the other with the list an agent gives for the prompt, without the tool. Rotate which spec gets which method, and which comes first. In either arm a tester may write down an ambiguity they notice themselves.
 - **Ground truth** (our proposal, like the scoring rules below that no decision names). The seeded ambiguities plus any other found by any tester with either method. Results from both arms are rewritten in one common form, and an assessor who is not told the method decides which count.
 - **Completeness.** The share of that list a tester resolves. Resolved means the intended behavior is recorded in one written sentence, which in the tool's arm goes with the answer (Q-74).
 - **Time.** Review minutes per resolved ambiguity. Setup and sampling time are reported apart and do not count toward the bar, which favors the tool. Total and attended time on testers' own specs are reported as well, and each resolution takes the same recording effort in both arms, one written sentence (Q-60, Q-74).
-- **Pass bar (Q-14).** Six testers. The comparison passes if at least 4 of them, with the tool, both resolve more of the list and use fewer review minutes per resolved ambiguity. A tie on either measure does not count for that tester. A tester who resolves nothing with the tool does not count. Our reading, not yet confirmed, is that a tester who resolves nothing in prose review and something with the tool does count, because there are no prose minutes per resolved ambiguity to compare.
+- **Pass bar (Q-14).** Six testers. The comparison passes if at least 4 of them, with the tool, both resolve more of the list and use fewer review minutes per resolved ambiguity. A tie on either measure does not count for that tester. A tester who resolves nothing with the tool does not count. Our reading, not yet confirmed, is that a tester who resolves nothing with the prompt and something with the tool does count, because there are no prompt-arm minutes per resolved ambiguity to compare.
 - **Limits.** The sample is small, six testers cannot balance four spec and order combinations evenly, the specs are prepared and the testers know which method they are using. The result is a signal, not proof.
 
 ## Build order
@@ -689,10 +690,10 @@ The oracle's tests here are those of the judge, outcome comparison, the checks, 
 
 ### Before the build
 
-The Spec Kit and Kiro docs have been read, and the side-by-side has been run and [partly judged](side-by-side-results.md); the comparison baseline is not yet chosen. Nothing else here has been done.
+The Spec Kit and Kiro docs have been read, and the side-by-side has been run and [partly judged](side-by-side-results.md), and the comparison baseline is chosen (Q-98). Nothing else here has been done.
 
 - **Interviews** (Q-52). Ask 8 target users who each share a spec, replacing anyone who cannot (Q-87), for a recent case where an agent's silent reading cost them, and count the clauses in their specs that the tool can handle. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper (Q-65). Recent means within 3 months, and costly means at least an hour of rework or wrong behavior that reached merged code (Q-86). The median participant must have at least a third handled (Q-85), counted over every clause, with only existing importable functions handled (Q-88). The [interview guide](interview-guide.md) gives the steps. The interviews share nothing from the proposal or the design while the repository is private.
-- **Side-by-side** (Q-59, Q-91, Q-92). On three specs from public repositories, run a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidates, and have the owner judge the findings. A throwaway script may run the candidates before Phase 1 is approved (Q-93). The [`researcher` agent's reading of the Spec Kit and Kiro clarification docs](clarification-features.md) is done. Then the comparison baseline is chosen. The [trial plan](side-by-side-trial.md) gives the steps.
+- **Side-by-side** (Q-59, Q-91, Q-92). On three specs from public repositories, run a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidates, and have the owner judge the findings. A throwaway script may run the candidates before Phase 1 is approved (Q-93). The [`researcher` agent's reading of the Spec Kit and Kiro clarification docs](clarification-features.md) is done. The owner then chose the comparison baseline (Q-98). The [trial plan](side-by-side-trial.md) gives the steps.
 - **Testers** (Q-62). Name testers or a recruiting channel and date their first access before approval. Both are still to be supplied. The same people may serve in the early look, Gate 1 and the comparison (Q-64).
 
 This work comes before week 1: the six weeks start after the interview bar is passed (Q-67). How long it takes is not estimated.
@@ -803,7 +804,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 ### Other points
 
 - The speed claim (Q-47): whether a failed comparison also leaves the completeness claim unsupported.
-- Time on testers' own specs (Q-60) has no prose arm to set it against.
+- Time on testers' own specs (Q-60) has no baseline arm to set it against.
 - Which bars the first review may revise: the proposal calls week ranges and gate thresholds starting values.
 - Comparison scoring beyond Q-14: the list of ambiguities, the blind assessor, ties and a tester who resolves nothing.
 - Whether candidate counts and code on the Question view steer answers.
@@ -821,7 +822,8 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - The stop bar: whether the 20 disagreements are in total or for each user.
 - How the event log tells an action a person started from an automated one, and when a second search counts as unasked.
 - Whether an early look at a tester's own spec counts as using the tool on it (Q-68), and whether the owner's test approval (Q-36) covers throwaway code.
-- Comparison: recruiting, what testers must install, and who assesses and matches answers. Our reading that a tester with nothing resolved in prose review and something with the tool counts (Q-14) is unconfirmed.
+- Comparison: recruiting, what testers must install, and who assesses and matches answers. Our reading that a tester with nothing resolved with the prompt and something with the tool counts (Q-14) is unconfirmed.
+- The baseline arm (Q-98): which agent and model answer the prompt, whether a tester may run it again or ask more, what else they may do in that arm, and whether waiting for its answer counts as review time.
 - Not estimated: every build step, and gathering testers and answers inside six weeks.
 - Not checked: container sign-in, the CLI's install terms, the session log, generator determinism and the Spec Kit layout.
 - Tester names or a recruiting channel, and the first-access date, are to be supplied before approval.

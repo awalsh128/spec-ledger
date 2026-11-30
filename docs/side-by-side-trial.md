@@ -1,8 +1,8 @@
 # Side-by-side trial: three ways to find ambiguity
 
-Status: the methods have been run, on a fourth spec as well. The owner has judged the fourth spec's sample and, with low confidence, part of the loan findings. The baseline is not yet chosen. The [results](side-by-side-results.md) give what happened.
+Status: the methods have been run, on a fourth spec as well. The owner has judged the fourth spec's sample and, with low confidence, part of the loan findings. The owner then chose the plain prompt as the comparison baseline (Q-98). The [results](side-by-side-results.md) give what happened.
 
-Before the build, three methods are tried on three real specs: a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidate implementations. The Spec Kit and Kiro clarification docs [have been read](clarification-features.md), and the owner then chooses the baseline for the later comparison (Q-59, [design, Before the build](design.md#before-the-build)). This work comes before week 1 (Q-67). The steps below are our proposal and judgment; only what cites a Q number is decided.
+Before the build, three methods are tried on three real specs: a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidate implementations. The Spec Kit and Kiro clarification docs [have been read](clarification-features.md), and the owner then chooses the baseline for the later comparison (Q-59, [design, Before the build](design.md#before-the-build)), since chosen as the plain prompt (Q-98). This work comes before week 1 (Q-67). The steps below are our proposal and judgment; only what cites a Q number is decided.
 
 ## What the trial should tell us
 
@@ -118,4 +118,4 @@ Add what each method missed, the effort method B needed that a tool would have t
 
 ## Then: the baseline
 
-The owner chooses the comparison baseline (Q-59). It stays prose review unless the owner picks another (Q-9, [comparison](design.md#comparison-with-prose-review)). No bar is set for this trial, and its result does not by itself stop or start the build.
+The owner chooses the comparison baseline (Q-59), and chose the plain prompt in place of prose review (Q-98, [comparison](design.md#comparison-with-a-plain-prompt)). No bar is set for this trial, and its result does not by itself stop or start the build.

@@ -154,4 +154,4 @@ The sample gives full counts for B and C, and for the findings A shares with the
 
 For the parking spec, the same rule gives a sample of 16 of its 22 findings, on its own page (Q-97); the [marks](#what-the-owner-judged) cover all 16. The 13 loan marks are kept, flagged as low confidence, and are not scored.
 
-The baseline for the later comparison is chosen after this (Q-59). It is not chosen yet.
+The owner then chose the plain prompt as the [baseline for the later comparison](design.md#comparison-with-a-plain-prompt) (Q-59, Q-98), with the first three specs still not scored.

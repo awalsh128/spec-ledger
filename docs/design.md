@@ -33,7 +33,7 @@ Terms used throughout:
 
 ## Owner decisions
 
-Accepted by the owner on 2026-11-27 and 2026-11-28. Q numbers identify the owner's questions. Numbers not listed are not design decisions, and Q-24 replaced Q-23. Q-65 to Q-81 were accepted together, with the instruction to raise no further detail questions for now: what is still unsettled is listed under [Open until the build needs them](#open-until-the-build-needs-them).
+Accepted by the owner from 2026-11-27 to 2026-11-30. Q numbers identify the owner's questions. Numbers not listed are not design decisions, and Q-24 replaced Q-23. Q-65 to Q-81 were accepted together, with the instruction to raise no further detail questions for now: what is still unsettled is listed under [Open until the build needs them](#open-until-the-build-needs-them).
 
 | Id | Question | Decision |
 | --- | --- | --- |
@@ -125,6 +125,8 @@ Accepted by the owner on 2026-11-27 and 2026-11-28. Q numbers identify the owner
 | Q-95 | How many of the trial's findings does the owner judge? | A sample of 59: every finding that the candidate comparison or clarify reached, and 10 random others from each spec |
 | Q-97 | The owner was unsure judging the loan findings. What is judged? | A fourth, simpler spec related to the United States is added; the loan marks are kept as low confidence |
 | Q-98 | Which baseline does the comparison measure the tool against? | A plain prompt asking an agent for ambiguities, in place of prose review (Q-9) |
+| Q-104 | May public specs be sent to a model without asking their authors? | For the side-by-side trial only. Authors are asked before any further use |
+| Q-105 | Are the invoice findings that only the candidate comparison raised judged? | Yes, mixed with prompt-only findings from the same spec |
 
 ## Scope
 
@@ -693,7 +695,7 @@ The oracle's tests here are those of the judge, outcome comparison, the checks, 
 The Spec Kit and Kiro docs have been read, and the side-by-side has been run and [partly judged](side-by-side-results.md), and the comparison baseline is chosen (Q-98). Nothing else here has been done.
 
 - **Interviews** (Q-52). Ask 8 target users who each share a spec, replacing anyone who cannot (Q-87), for a recent case where an agent's silent reading cost them, and count the clauses in their specs that the tool can handle. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper (Q-65). Recent means within 3 months, and costly means at least an hour of rework or wrong behavior that reached merged code (Q-86). The median participant must have at least a third handled (Q-85), counted over every clause, with only existing importable functions handled (Q-88). The [interview guide](interview-guide.md) gives the steps. The interviews share nothing from the proposal or the design while the repository is private.
-- **Side-by-side** (Q-59, Q-91, Q-92). On three specs from public repositories, run a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidates, and have the owner judge the findings. A throwaway script may run the candidates before Phase 1 is approved (Q-93). The [`researcher` agent's reading of the Spec Kit and Kiro clarification docs](clarification-features.md) is done. The owner then chose the comparison baseline (Q-98). The [trial plan](side-by-side-trial.md) gives the steps.
+- **Side-by-side** (Q-59, Q-91, Q-92). On three specs from public repositories, run a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidates, and have the owner judge the findings. A fourth, simpler spec was added (Q-97). A throwaway script may run the candidates before Phase 1 is approved (Q-93). The [`researcher` agent's reading of the Spec Kit and Kiro clarification docs](clarification-features.md) is done. The owner then chose the comparison baseline (Q-98). The [trial plan](side-by-side-trial.md) gives the steps.
 - **Testers** (Q-62). Name testers or a recruiting channel and date their first access before approval. Both are still to be supplied. The same people may serve in the early look, Gate 1 and the comparison (Q-64).
 
 This work comes before week 1: the six weeks start after the interview bar is passed (Q-67). How long it takes is not estimated.
@@ -800,6 +802,9 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Two clauses sharing a binding can hold contradicting examples; whether that is a record error.
 - "Human-confirmed" does not require the decision's example to stay on the same clause or keep its `given`.
 - Clause ids are never reused, but nothing enforces it, and failures are stored by clause id.
+- A pick writes every differing field into the example, along with the other inputs of its witness, so behavior the person was not asked about can read as confirmed. In the trial, one grouping of candidates covered several separate causes.
+- A question raised by a single candidate can vanish in a fresh sample that holds no such reading.
+- When candidates share a reading no question appears, so a clause can read verified beside "searched" on a point never raised; the status wording does not warn of this. The [trial](side-by-side-results.md) saw such agreement.
 
 ### Other points
 
@@ -823,7 +828,15 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - How the event log tells an action a person started from an automated one, and when a second search counts as unasked.
 - Whether an early look at a tester's own spec counts as using the tool on it (Q-68), and whether the owner's test approval (Q-36) covers throwaway code.
 - Comparison: recruiting, what testers must install, and who assesses and matches answers. Our reading that a tester with nothing resolved with the prompt and something with the tool counts (Q-14) is unconfirmed.
-- The baseline arm (Q-98): which agent and model answer the prompt, whether a tester may run it again or ask more, what else they may do in that arm, and whether waiting for its answer counts as review time.
+- The baseline arm (Q-98): which agent and model answer the prompt, whether a tester may run it again or ask more, whether its list replaces the spec or sits beside it, whether all testers get one fixed list, what else they may do in that arm, and whether waiting for its answer counts as review time.
+- Probe inputs: the trial's parking splits came from hand-written padded and unusual-character strings. How strings are probed for these, and how an enumerated input is probed outside its allowed values.
+- Question yield: comparing candidates raised 1, 12, 2 and 2 findings on the [trial's](side-by-side-results.md) four specs, from three chosen functions each. Whether the interview or stop bar needs a minimum yield, and how many bound functions the Gate 1 counts need.
+- Comparison against the plain prompt: who writes the seeded ambiguities without knowing what candidates can show, a time limit for a session, and whether the Q-14 bar still fits this baseline.
+- The claim says "through examples", and the baseline prompt gives examples too. Which difference the comparison tests (computed outputs, the choice of questions, the answering steps) is unsettled, and whether people value computed outputs over model-written ones is untested.
+- Whether cold-start setup and waiting time are reported for both arms.
+- Gate 1 has no baseline. Whether the prompt's share of worthwhile questions on testers' own specs is reported beside it.
+- Demand for kept examples and per-clause status has no evidence, and the interview guide does not record whether a prompt or a shipped clarification step would have caught a participant's case.
+- A first run that shows few or no questions is not among the proposal's risks.
 - Not estimated: every build step, and gathering testers and answers inside six weeks.
 - Not checked: container sign-in, the CLI's install terms, the session log, generator determinism and the Spec Kit layout.
 - Tester names or a recruiting channel, and the first-access date, are to be supplied before approval.
@@ -856,7 +869,7 @@ Found in the proposal as first committed. "Updated" means the proposal's text no
 | 10 | Ambiguity engine | Ranks by a severity tag that no record holds | No tag in Phase 1 (Q-8); updated |
 | 11 | Ambiguity engine | Samples "each clause", which is often not implementable alone, and does not say which clause a disagreement belongs to | Per bound function (Q-12); updated |
 | 12 | Verification layer | A separate process and read-only files do not constrain an agent running as the same user | Container and git check (Q-7); updated |
-| 13 | Summary and open questions | The claim compares with prose review; no measure does | Comparison (Q-9); updated |
+| 13 | Summary and open questions | The claim compares with prose review; no measure does | Comparison (Q-9; baseline changed by Q-98); updated |
 | 14 | Core loop | Reads "Markdown or Gherkin-style specs"; AGENTS.md and the Summary say Markdown | Markdown only (Q-17); updated |
 | 15 | Data model | The sample invariant constrains `discount` on an undefined clause, and no sample output defines it | Clause and binding added; updated |
 | 16 | Data model, Risks | No record holds "either is fine" or "not a real question", so both would be asked again | Decision outcomes (Q-8, Q-55); updated |

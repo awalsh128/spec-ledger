@@ -21,7 +21,7 @@ Two limits apply to every [V] below:
 
 ## Findings in brief
 
-1. Kiro ships ambiguity detection that samples several readings of each requirement, compares them and asks a two-option question ([Kiro blog, 2026-05-12](https://kiro.dev/blog/deep-spec-analysis/), [docs](https://kiro.dev/docs/specs/analyze-requirements/)) [V]. This contradicts parts of the proposal.
+1. Kiro ships ambiguity detection that samples several readings of each requirement, compares them and asks a two-option question ([Kiro blog, 2026-05-12](https://kiro.dev/blog/deep-spec-analysis/), [docs](https://kiro.dev/docs/specs/analyze-requirements/)) [V]. This contradicted parts, as they then stood, of the proposal.
 2. Spec Kit's `/speckit.clarify` writes each question and accepted answer, under a dated heading, into the spec file ([template](https://github.com/github/spec-kit/blob/main/templates/commands/clarify.md)) [V]. That is a durable log of resolved decisions, though a thin one.
 3. Neither tool's pages describe running implementations to find ambiguity, or showing a literal input with outputs computed from code [I].
 4. Kiro can turn requirements into property-based tests that run against the code, optionally and in the IDE only ([docs](https://kiro.dev/docs/specs/correctness/)) [V]. Spec Kit's core commands create tests only on request and assess code against requirements by model review ([tasks](https://github.com/github/spec-kit/blob/main/templates/commands/tasks.md), [converge](https://github.com/github/spec-kit/blob/main/templates/commands/converge.md)) [V].
@@ -197,7 +197,7 @@ Issue tracker. Searches returned 13 issues for "analyze requirements" and 31 for
 
 ## Check against the proposal
 
-These cut against [proposal.md](proposal.md). The proposal was not changed.
+These cut against [proposal.md](proposal.md) as it stood on 2026-11-28. It has since been corrected, so some of the wording quoted here is no longer in it.
 
 ### Market table rows
 
@@ -254,7 +254,7 @@ Everything in this section is a recommendation or inference, written before the 
 
 ## Not verified and not researched
 
-- Neither tool was run. Question quality, wording, actual question counts and file edits are unobserved.
+- Neither tool was run for this research, so it observed no question quality, wording, question counts or file edits. Spec Kit's clarify command was later run in the [trial](side-by-side-results.md).
 - Whether Kiro ever shows literal input and output values; what its question screen looks like.
 - Whether Kiro stores questions, answers or dismissals anywhere, and whether dismissed questions return.
 - Whether Kiro persists property test results per requirement or task ([M] above).

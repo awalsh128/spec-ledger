@@ -1,14 +1,14 @@
 # Trial specs: public Markdown specs written for a coding agent
 
-Research date and access date for every link: 2026-11-28. Track: technical.
+Research date and access date for every link outside [A simpler US spec](#a-simpler-us-spec): 2026-11-28. Track: technical.
 
 Grades: **[V]** opened the owning page or file, **[S]** seen only in search results, **[M]** from memory, **[I]** inference, **[R]** recommendation.
 
 ## Limits on how files were read
 
-- Pages and raw files were opened with a fetch tool that passes them through a small model. For the specs it returned headings, header metadata and paraphrases, not the full text. **[V]** below means read this way. At the time of the search nobody had read these specs line by line. The text of the three recommended that the trial used was read before it ran.
+- Pages and raw files were opened with a fetch tool that passes them through a small model. For the specs it returned headings, header metadata and paraphrases, not the full text. **[V]** below means read this way. At the time of the search nobody had read these specs line by line. Before the trial ran, the agent read the parts of the three recommended specs that were given to the methods.
 - Total line counts come from GitHub's file header. Line ranges inside a file come from the fetch tool's own count, which differed from GitHub's total by up to 7 lines. They are marked **[I]**; use the headings to find the part.
-- Licence notes are background for a conversation with an adviser, not legal advice. A licence on a repository is not the author's agreement to the use planned for these specs, and the [side-by-side plan](side-by-side-trial.md#handling-the-material), as first drafted, proposed written agreement before a spec goes to a model. The plan now asks for it for private specs only, because the owner chose public specs (Q-92). Reading them for this research already passed their text through the fetch tool's model, and no author was asked.
+- Licence notes are background for a conversation with an adviser, not legal advice. A licence on a repository is not the author's agreement to the use planned for these specs, and the [side-by-side plan](side-by-side-trial.md#handling-the-material), as first drafted, proposed written agreement before a spec goes to a model. The trial sent the public specs it used to a model without asking. The owner allows that for this trial only, and authors are to be asked before any further use (Q-104). Reading them for this research already passed their text through the fetch tool's model, and no author was asked.
 
 ## Result
 
@@ -272,7 +272,7 @@ All accessed 2026-11-28. Each claim above links its source. The owning sources a
 
 ## Not verified or not researched
 
-- No spec was read in full as raw text. No code was downloaded, imported or run, so "pure" rests on the fetch tool's reading of source files. Helper functions imported by `foir_bound` were not opened.
+- The search read no spec in full as raw text. No code was downloaded, imported or run, so "pure" rests on the fetch tool's reading of source files. Helper functions imported by `foir_bound` were not opened.
 - How closely each candidate's code matches its spec was not checked.
 - Repository histories and side files were read only as listed per candidate. Pull requests, issues and deleted files were not checked. For tombstone, the older part of the file's history was not read.
 - Whether any spec was copied from or into another repository was not searched.

@@ -2,7 +2,7 @@
 
 Status: the methods have been run, on a fourth spec as well. The owner has judged the fourth spec's sample and, with low confidence, part of the loan findings. The owner then chose the plain prompt as the comparison baseline (Q-98). The [results](side-by-side-results.md) give what happened.
 
-Before the build, three methods are tried on three real specs: a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidate implementations. The Spec Kit and Kiro clarification docs [have been read](clarification-features.md), and the owner then chooses the baseline for the later comparison (Q-59, [design, Before the build](design.md#before-the-build)), since chosen as the plain prompt (Q-98). This work comes before week 1 (Q-67). The steps below are our proposal and judgment; only what cites a Q number is decided.
+Before the build, three methods are tried on three real specs: a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidate implementations. The Spec Kit and Kiro clarification docs [have been read](clarification-features.md), after which the owner chooses the baseline for the later comparison (Q-59, [design, Before the build](design.md#before-the-build)). The owner chose the plain prompt (Q-98). This work comes before week 1 (Q-67). The steps below are our proposal and judgment; only what cites a Q number is decided.
 
 ## What the trial should tell us
 
@@ -15,6 +15,7 @@ Whether comparing candidate implementations finds questions worth asking that a 
 | Methods | The prompt and the candidate comparison (Q-59), plus Spec Kit's clarify command (Q-91). Kiro is not run |
 | Specs | Three from public repositories (Q-92) |
 | Judge | The owner (Q-92) |
+| Author consent | Public specs went to a model without asking their authors. Allowed for this trial only (Q-104) |
 | Findings judged | A sample of 59: every finding that method B or C reached and 10 random others from each spec (Q-95) |
 | Easier spec | A fourth, simpler spec related to the United States is added for judging (Q-97). The earlier loan marks are kept, flagged as low confidence |
 | Script | A throwaway script may run the candidates before Phase 1 is approved, in a container with no network and no access to the repository. It is discarded and is not part of the tool (Q-93) |
@@ -39,15 +40,15 @@ The three below are the [candidate search](trial-specs.md)'s recommendations. Al
 | [Invoice extractor](https://github.com/Ibrahim-alHindi/smart-downloads-organizer/blob/86b3291ccf227b04892480f10c6094488cf7a295/.kiro/specs/invoice-extractor/requirements.md) | Whole file, 133 lines | `detect_invoice`, `extract_date`, `extract_amount` | Spec and code may have been generated together |
 | [MemeScope](https://github.com/gaplek15/memescope/blob/2af69ed576fa35f2df25fe34a7115eef022b96d4/.kiro/specs/memescope/requirements.md): token screening | Whole file, 202 lines | `gate_sell_path`, `gate_lp_lock`, `score_and_verdict` | A hackathon entry that may describe existing code |
 
-Method B covers only the three functions picked for each spec, while methods A and C see the whole part. The picks are ours.
+Method B covers only the three functions picked for each spec, while methods A and C see the whole part. The picks are ours. Its signatures are ours too: candidates implement them from the spec text and no repository code is used, so `gate_lp_lock` takes the days to expiry as an input instead of reading a clock. The search linked earlier commits of the three specs above; each file is identical at both (compared 2026-11-30).
 
 ### The fourth spec
 
-Added at the owner's request (Q-97): [parking permits](https://github.com/jlhpacheco/kiroween-skeleton-crew/blob/0cd5462963e792ab304b128717540c69a024e008/.kiro/specs/app2-parking-permits/requirements.md), MIT license. Every method is given the file up to Requirement 5 plus its out-of-scope list, 114 lines. Method B's functions are `clean_plate`, `check_rules` and `fee_and_payment`. The [search](trial-specs.md#a-simpler-us-spec) ranked another candidate first. We picked this one for its plainer subject, although its only tie to the United States is fees in dollars, its functions had to be shaped by us, and it describes existing demo code.
+Added at the owner's request (Q-97): [parking permits](https://github.com/jlhpacheco/kiroween-skeleton-crew/blob/0cd5462963e792ab304b128717540c69a024e008/.kiro/specs/app2-parking-permits/requirements.md), MIT license. Every method is given the file through Requirement 5 plus its out-of-scope list, 114 lines. Method B's functions are `clean_plate`, `check_rules` and `fee_and_payment`. The [search](trial-specs.md#a-simpler-us-spec) ranked another candidate first. We picked this one for its plainer subject, although its only tie to the United States is fees in dollars, its functions had to be shaped by us, and it describes existing demo code.
 
 ## Handling the material
 
-- Only public specs are sent to a model, and only to the agent's own provider. Private specs would need their owner's written agreement.
+- Only public specs were sent to a model, and only to the agent's own provider; their authors were not asked. The owner allows that for this trial only, so ask the authors before any further use (Q-104). Private specs would need their owner's written agreement.
 - Keep copies of the specs, the raw outputs and the notes outside this repository's history. The report links each spec and quotes only short passages.
 - Treat spec text and candidate code as untrusted. Run candidate code only in a container with no network and no access to this repository or the user's files (Q-7, Q-93).
 
@@ -118,4 +119,4 @@ Add what each method missed, the effort method B needed that a tool would have t
 
 ## Then: the baseline
 
-The owner chooses the comparison baseline (Q-59), and chose the plain prompt in place of prose review (Q-98, [comparison](design.md#comparison-with-a-plain-prompt)). No bar is set for this trial, and its result does not by itself stop or start the build.
+The owner chose the plain prompt as the comparison baseline, in place of prose review (Q-59, Q-98, [comparison](design.md#comparison-with-a-plain-prompt)). No bar is set for this trial, and its result does not by itself stop or start the build.

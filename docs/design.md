@@ -119,6 +119,11 @@ Accepted by the owner on 2026-11-27 and 2026-11-28. Q numbers identify the owner
 | Q-86 | What is a recent costly case? | Within 3 months, and at least an hour of rework or the wrong behavior reached merged code |
 | Q-87 | What applies with fewer or more than 8 people? | Exactly 8, each sharing a spec; anyone who cannot is replaced |
 | Q-88 | Which clauses count? | Every clause is in the total, and only existing importable functions are handled |
+| Q-91 | Which methods does the three-spec trial run? | The prompt, the hand-run candidate comparison and Spec Kit's clarify command |
+| Q-92 | Which specs does the trial use, and who judges? | Three specs from public repositories, judged by the owner |
+| Q-93 | May a throwaway script run candidates before Phase 1 is approved? | Yes: discarded afterwards, in a container with no network and no access to the repository, and not part of the tool |
+| Q-95 | How many of the trial's findings does the owner judge? | A sample of 59: every finding that the candidate comparison or clarify reached, and 10 random others from each spec |
+| Q-97 | The owner was unsure judging the loan findings. What is judged? | A fourth, simpler spec related to the United States is added; the loan marks are kept as low confidence |
 
 ## Scope
 
@@ -684,10 +689,10 @@ The oracle's tests here are those of the judge, outcome comparison, the checks, 
 
 ### Before the build
 
-None of this has been done.
+The Spec Kit and Kiro docs have been read, and the side-by-side has been run and [partly judged](side-by-side-results.md); the comparison baseline is not yet chosen. Nothing else here has been done.
 
 - **Interviews** (Q-52). Ask 8 target users who each share a spec, replacing anyone who cannot (Q-87), for a recent case where an agent's silent reading cost them, and count the clauses in their specs that the tool can handle. Work continues if at least 5 of the 8 describe a recent costly case and a third of their clauses can be handled without a wrapper (Q-65). Recent means within 3 months, and costly means at least an hour of rework or wrong behavior that reached merged code (Q-86). The median participant must have at least a third handled (Q-85), counted over every clause, with only existing importable functions handled (Q-88). The [interview guide](interview-guide.md) gives the steps. The interviews share nothing from the proposal or the design while the repository is private.
-- **Side-by-side** (Q-59). On three real specs, run both a prompt that asks an agent for ambiguities and a hand-run comparison of candidates on each. The [`researcher` agent](../.claude/agents/researcher.md) reads the Spec Kit and Kiro clarification docs. Then the comparison baseline is chosen.
+- **Side-by-side** (Q-59, Q-91, Q-92). On three specs from public repositories, run a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidates, and have the owner judge the findings. A throwaway script may run the candidates before Phase 1 is approved (Q-93). The [`researcher` agent's reading of the Spec Kit and Kiro clarification docs](clarification-features.md) is done. Then the comparison baseline is chosen. The [trial plan](side-by-side-trial.md) gives the steps.
 - **Testers** (Q-62). Name testers or a recruiting channel and date their first access before approval. Both are still to be supplied. The same people may serve in the early look, Gate 1 and the comparison (Q-64).
 
 This work comes before week 1: the six weeks start after the interview bar is passed (Q-67). How long it takes is not estimated.
@@ -816,7 +821,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - The stop bar: whether the 20 disagreements are in total or for each user.
 - How the event log tells an action a person started from an automated one, and when a second search counts as unasked.
 - Whether an early look at a tester's own spec counts as using the tool on it (Q-68), and whether the owner's test approval (Q-36) covers throwaway code.
-- Comparison: recruiting, what testers must install, who assesses and matches answers, and which three specs the side-by-side uses, with their owners' consent to send them to a model. Our reading that a tester with nothing resolved in prose review and something with the tool counts (Q-14) is unconfirmed.
+- Comparison: recruiting, what testers must install, and who assesses and matches answers. Our reading that a tester with nothing resolved in prose review and something with the tool counts (Q-14) is unconfirmed.
 - Not estimated: every build step, and gathering testers and answers inside six weeks.
 - Not checked: container sign-in, the CLI's install terms, the session log, generator determinism and the Spec Kit layout.
 - Tester names or a recruiting channel, and the first-access date, are to be supplied before approval.

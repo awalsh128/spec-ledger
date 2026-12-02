@@ -2,7 +2,7 @@
 
 Status: the methods have been run, on a fourth spec as well. The owner has judged the fourth spec's sample and, with low confidence, part of the loan findings. The owner then chose the plain prompt as the comparison baseline (Q-98). The [results](side-by-side-results.md) give what happened.
 
-Before the build, three methods are tried on three real specs: a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidate implementations. The Spec Kit and Kiro clarification docs [have been read](clarification-features.md), after which the owner chooses the baseline for the later comparison (Q-59, [design, Before the build](design.md#before-the-build)). The owner chose the plain prompt (Q-98). This work comes before week 1 (Q-67). The steps below are our proposal and judgment; only what cites a Q number is decided.
+Before the build, three methods are tried on three real specs: a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidate implementations. The Spec Kit and Kiro clarification docs [have been read](clarification-features.md), after which the owner chooses the baseline for the later comparison (Q-59, [design, Before the build](design.md#before-the-build)). The owner chose the plain prompt (Q-98). This work was done before the throwaway test started (Q-67, Q-122). The steps below are our proposal and judgment; only what cites a Q number is decided.
 
 ## What the trial should tell us
 

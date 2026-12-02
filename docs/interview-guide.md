@@ -2,7 +2,7 @@
 
 Status: draft. No interview has been arranged or held.
 
-This guide serves the interviews that come before week 1 ([design, Before the build](design.md#before-the-build)). Target users are asked for a recent case where an agent's silent reading cost them, and the clauses in their specs that the tool can handle are counted (Q-52). The wording, order and timings below are our judgment and have not been tried.
+This guide serves the interviews that run alongside the throwaway test ([design, Before the build](design.md#before-the-build)). Target users are asked for a recent case where an agent's silent reading cost them, and the clauses in their specs that the tool can handle are counted (Q-52). The wording, order and timings below are our judgment and have not been tried.
 
 ## The bar
 

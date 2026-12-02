@@ -1,6 +1,6 @@
 # Phase 1 design
 
-Status: draft, 2026-11-30. Nothing here has been built or tested.
+Status: draft, 2026-12-02. Only the throwaway test has been run (see its status under Build order); nothing else here has been built or tested.
 
 This document takes the [proposal](proposal.md) down to a Phase 1 design. Statements about how the tool should behave are design proposals and our judgment unless they cite the proposal, [AGENTS.md](../AGENTS.md) or a decision below. Statements about third-party tools and libraries are our judgment, from memory and unchecked, except where a source is named.
 
@@ -100,7 +100,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-64 | May the early-look, Gate 1 and comparison testers be the same people? | Yes. Names or a channel and the first-access date are still to be supplied. Deferred on 2026-12-01 (see Q-116) |
 | Q-65 | What interview result lets the work continue? | At least 5 of 8 describe a recent costly case, and a third of their clauses can be handled without a wrapper |
 | Q-66 | What is the throwaway test's stop bar? | Continue if at least 3 users judge at least 20 disagreements and half or more are worth asking |
-| Q-67 | Does the work before the build count within Phase 1's six weeks? | No. It comes before week 1, and the six weeks start after the interview bar is passed |
+| Q-67 | Does the work before the build count within Phase 1's six weeks? | Changed by Q-122 on 2026-12-02. It first read: no, the work comes before week 1 and the six weeks start after the interview bar is passed. Now the six weeks start with the throwaway test and the interviews run alongside it; the bar (Q-65) is unchanged |
 | Q-68 | How is bias from reusing testers controlled? | Comparison specs stay unseen, the comparison runs before a tester uses the tool on their own specs, and results are split by earlier exposure |
 | Q-69 | What is the per-tester minimum for Gate 1? | Five answers. A tester below it counts toward neither the six testers nor the 60 answers |
 | Q-70 | Which answers are dropped from a tester over the one-third cap? | The latest first |
@@ -138,6 +138,8 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-117 | Does someone who only shows their spec on screen count toward the 8? | Yes, if every clause can be counted while it is visible |
 | Q-118 | What on the check date adds authors of public spec files? | Fewer than 8 people have passed screening |
 | Q-119 | Do invitations say what happens to someone who cannot show their spec? | Both say it ends there: such a person is not interviewed |
+| Q-122 | Does the throwaway test start before the interviews are done? | Yes, on 2026-12-02: the throwaway test goes first, with the interviews and recruiting in parallel. This changes Q-67 |
+| Q-123 | How does Claude Code sign in inside the sampling container? | The owner signs in once, in their own terminal, inside the sampling image. The login is kept in a named Docker volume on the owner's machine. The agent never handles the credential, and no live credential goes into a container without the owner's say |
 
 ## Scope
 
@@ -710,11 +712,13 @@ The Spec Kit and Kiro docs have been read. The side-by-side has been run and [pa
 - **Side-by-side** (Q-59, Q-91, Q-92). On three specs from public repositories, run a prompt that asks an agent for ambiguities, Spec Kit's clarify command and a hand-run comparison of candidates, and have the owner judge the findings. A fourth, simpler spec was added (Q-97). A throwaway script may run the candidates before Phase 1 is approved (Q-93). The [`researcher` agent's reading of the Spec Kit and Kiro clarification docs](clarification-features.md) is done. The owner then chose the comparison baseline (Q-98). The [trial plan](side-by-side-trial.md) gives the steps.
 - **Testers** (Q-62, Q-116). Testers are drawn from interviewees. The owner will be the first tester. The names of the others and the date of their first access were deferred on 2026-12-01 ([issue 6](https://github.com/awalsh128/spec-ledger/issues/6)). The same people may serve in the early look, Gate 1 and the comparison (Q-64).
 
-This work comes before week 1: the six weeks start after the interview bar is passed (Q-67). How long it takes is not estimated.
+The throwaway test starts first and the six weeks start with it (Q-67, Q-122). The interviews and recruiting run alongside it, and their bar (Q-65) still decides whether the work continues. How long the interviews take is not estimated.
 
 ### Throwaway test, weeks 1 and 2
 
 Check that Claude Code can sign in and answer inside a container holding only an empty directory, and check what its session log records. Then write bindings by hand, sample, run probes in a container with no network, and show the printed disagreements to named users (Q-53). Sampling depends on the sign-in and it is unproven; if it fails, Q-15 goes back to the owner. The written stop bar: continue if at least 3 users judge at least 20 disagreements and half or more are worth asking (Q-66). If the disagreements are mostly noise, that is the proposal's largest risk showing early.
+
+**Status, 2026-12-02 (one run, one user).** The owner signed in once inside the sampling image (Q-123). With the flags listed under [the sampling container](#the-sampling-container), Claude Code 2.1.334 answered inside a container holding only an empty directory, and its output stream listed no tools and showed no tool call. In a control run with a Read tool turned on, the saved session log recorded the tool call. The saved log also holds the prompt and the account's email, so it stays out of any ledger or cache. Whether the log is written at all under `--no-session-persistence` was not established, so the output stream was the check. On one of the owner's own specs (rules for a game, with the Python bindings written by hand), 11 rules were each sampled with 8 candidates. Four distinct disagreements were printed and the owner judged three: two worth asking and one noise from a candidate's arithmetic. That is one user and three judgments, far short of the bar in Q-66, and it says nothing about other specs.
 
 This is the early look of Q-22, moved earlier. The question view does not exist and answers are given only there (Q-13), so it records no decisions and adds nothing to the share that decides Phase 1. Its code is discarded and marks nothing verified.
 

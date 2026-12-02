@@ -1,6 +1,6 @@
 # Recruiting the interviews
 
-Status: draft. Nothing has been sent or posted. The owner chose the channels, incentive, dates, source of testers, screening and counting rules and the invitation wording changes on 2026-11-30 ([decisions](#decisions), also in the [design's table](design.md#owner-decisions)). Tester names and the first-access date are still to be supplied.
+Status: draft. Nothing has been sent or posted. The owner chose the channels, incentive, dates, source of testers, screening and counting rules and the invitation wording changes on 2026-11-30 ([decisions](#decisions), also in the [design's table](design.md#owner-decisions)). The owner will be the first tester. Names of other testers and the first-access date were deferred on 2026-12-01 ([issue 6](https://github.com/awalsh128/spec-ledger/issues/6)).
 
 This draft helps line up the 8 target-user interviews in the [interview guide](interview-guide.md). Interview until 8 people have each taken part and shared a spec, replacing anyone who cannot (Q-87, in the guide), so expect to invite more than 8. How many more, and how long it takes, is not estimated.
 
@@ -124,7 +124,7 @@ Testers are drawn from interviewees (Q-116):
 
 - Invitations and screening say nothing about testing.
 - At the close of the interview, about later contact or testing, ask only whether you may contact them again, as the guide already does.
-- Name the testers and date their first access before approval. Neither is supplied yet (Q-62, Q-64).
+- The owner will be the first tester. The names of other testers and the date of first access were deferred on 2026-12-01 ([issue 6](https://github.com/awalsh128/spec-ledger/issues/6)); neither is supplied yet (Q-62, Q-64).
 
 ## Tracking
 
@@ -164,7 +164,7 @@ Made by the owner on 2026-11-30.
 | Q-113: which channels? | Contacts and referrals first; authors of public spec files if too few qualify by the check date (see Q-118) |
 | Q-114: any incentive? | None |
 | Q-115: when? | Invite from 2026-12-07, check on 2026-12-18, aim to finish by 2027-01-22 |
-| Q-116: where do testers come from? | Interviewees. About later contact or testing, ask only whether you may contact them again; name testers and date first access before approval |
+| Q-116: where do testers come from? | Interviewees. About later contact or testing, ask only whether you may contact them again; the others' names and first-access date were deferred on 2026-12-01 |
 | F-2: should the longer invitation ask for a copy? | Ask for a readable copy without requiring it; showing on screen is still possible |
 | F-3: who passes screening? | Only those who both write specs in files and have more agent-written code than they can read, with the added role question |
 | F-4: what do invitations say about privacy? | Notes and files stay private, and anything written up from them is only unnamed counts and percentages |

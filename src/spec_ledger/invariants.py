@@ -150,7 +150,11 @@ def _value(node: ast.expr, source: str, scope: dict) -> object:
         case ast.Compare(left=left, ops=ops, comparators=rest):
             return _compare([left, *rest], ops, source, scope)
         case ast.Call(func=ast.Name(id=function), args=args):
-            result = FUNCTIONS[function](*(_present(_value(arg, source, scope)) for arg in args))
+            values = [_present(_value(arg, source, scope)) for arg in args]
+            # min and max compare their arguments, so the rule for a written number applies here too.
+            floating = next((value for value in values if isinstance(value, float)), None)
+            values = [_beside(value, floating, arg) for value, arg in zip(values, args)]
+            result = FUNCTIONS[function](*values)
             return _exact(result)
 
 
@@ -173,9 +177,12 @@ def _compare(sides: list[ast.expr], ops: list[ast.cmpop], source: str, scope: di
 def _beside(value: object, other: object, node: ast.expr) -> object:
     """A number written in the invariant is read as a float when compared with a float (Q-157)."""
     written = not any(isinstance(part, ast.Name) and part.id not in FUNCTIONS for part in ast.walk(node))
-    if written and isinstance(value, Decimal) and isinstance(other, float):
-        return float(value)
-    return value
+    if not (written and isinstance(value, Decimal) and isinstance(other, float)):
+        return value
+    converted = float(value)
+    if not math.isfinite(converted) or (converted == 0) != (value == 0):
+        raise InvariantError(f"{value} is outside what a float can hold")
+    return converted
 
 
 def _exact(value: object) -> object:

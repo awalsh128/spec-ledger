@@ -166,3 +166,21 @@ def test_check_properties_float_arithmetic_with_a_literal_is_still_an_error(make
     found = check(make_ledger, lambda n: 0.1, text, "{ type: float, places: 2 }")
 
     assert found.result == "error"
+
+
+@pytest.mark.parametrize(
+    ("returned", "text", "result"),
+    [
+        pytest.param(0.1, "min(out, 0.1) < out", "fail", id="min-is-not-below"),
+        pytest.param(0.1, "out == max(0, min(out, 0.1))", "pass", id="clamp"),
+        pytest.param(0.1, "out < 1e400", "error", id="too-large"),
+        pytest.param(0.0, "out >= 1e-400", "error", id="too-small"),
+        pytest.param(0.0, "out == 0", "pass", id="written-zero"),
+    ],
+)
+def test_check_properties_written_number_inside_min_max_or_out_of_range(make_ledger, returned, text, result):
+    quoted = f"'{text}'"
+
+    found = check(make_ledger, lambda n: returned, quoted, "{ type: float, places: 2 }")
+
+    assert found.result == result

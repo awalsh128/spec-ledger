@@ -148,19 +148,41 @@ def _value(node: ast.expr, source: str, scope: dict) -> object:
             second = _number(_value(right, source, scope))
             return _finite(ARITHMETIC[type(op)](first, second))
         case ast.Compare(left=left, ops=ops, comparators=rest):
-            first = _present(_value(left, source, scope))
-            for op, comparator in zip(ops, rest):
-                second = _present(_value(comparator, source, scope))
-                # Python calls unlike things unequal, which would let `!=` pass whatever was returned.
-                if _kind(first) != _kind(second):
-                    raise InvariantError("the two sides of a comparison are of different kinds")
-                if not COMPARISONS[type(op)](first, second):
-                    return False
-                first = second
-            return True
+            return _compare([left, *rest], ops, source, scope)
         case ast.Call(func=ast.Name(id=function), args=args):
-            result = FUNCTIONS[function](*(_present(_value(arg, source, scope)) for arg in args))
+            values = [_present(_value(arg, source, scope)) for arg in args]
+            # min and max compare their arguments, so the rule for a written number applies here too.
+            floating = next((value for value in values if isinstance(value, float)), None)
+            values = [_beside(value, floating, arg) for value, arg in zip(values, args)]
+            result = FUNCTIONS[function](*values)
             return _exact(result)
+
+
+def _compare(sides: list[ast.expr], ops: list[ast.cmpop], source: str, scope: dict) -> bool:
+    """A chain such as `0 <= x <= 1`, stopping at the first part that does not hold."""
+    first = _present(_value(sides[0], source, scope))
+    for position, op in enumerate(ops):
+        second = _present(_value(sides[position + 1], source, scope))
+        left = _beside(first, second, sides[position])
+        right = _beside(second, first, sides[position + 1])
+        # Python calls unlike things unequal, which would let `!=` pass whatever was returned.
+        if _kind(left) != _kind(right):
+            raise InvariantError("the two sides of a comparison are of different kinds")
+        if not COMPARISONS[type(op)](left, right):
+            return False
+        first = second
+    return True
+
+
+def _beside(value: object, other: object, node: ast.expr) -> object:
+    """A number written in the invariant is read as a float when compared with a float (Q-157)."""
+    written = not any(isinstance(part, ast.Name) and part.id not in FUNCTIONS for part in ast.walk(node))
+    if not (written and isinstance(value, Decimal) and isinstance(other, float)):
+        return value
+    converted = float(value)
+    if not math.isfinite(converted) or (converted == 0) != (value == 0):
+        raise InvariantError(f"{value} is outside what a float can hold")
+    return converted
 
 
 def _exact(value: object) -> object:

@@ -9,8 +9,8 @@ import json
 import sys
 import tempfile
 from collections import Counter
-from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from decimal import Decimal
 from pathlib import Path
 
 from spec_ledger.checks import ERROR, PASS, Run, check_clause, checkable_binding, read_reply
@@ -46,6 +46,12 @@ class Disagreement:
 
 
 @dataclass(frozen=True)
+class Failure:
+    inputs: dict[str, object]
+    failed: int  # candidates that crashed, timed out or raised an unlisted exception here
+
+
+@dataclass(frozen=True)
 class SearchResult:
     spec: str
     clause: str  # the clause that holds the binding
@@ -55,30 +61,50 @@ class SearchResult:
     discarded: tuple[tuple[str, int], ...] = ()  # (reason, candidate number)
     disagreements: tuple[Disagreement, ...] = ()
     reason: str = ""
+    compared: int = 0  # probes where at least two candidates gave an outcome
+    failures: tuple[Failure, ...] = ()
 
 
-def searchable(root: Path) -> list[tuple[str, Ledger, str]]:
-    """(spec, ledger, clause) for each bound function: the clause that holds a confirmed binding."""
+@dataclass(frozen=True)
+class Function:
+    """One bound function: the clause holding a confirmed binding, or why a spec cannot be searched."""
+
+    spec: str
+    ledger: Ledger | None
+    clause: str
+    problem: str = ""
+
+
+def searchable(root: Path) -> list[Function]:
     found = []
     for spec in load_config(root).specs:
         path = (root / spec).with_suffix(".ledger.yaml")
         if not path.exists():
             continue
         ledger = load_ledger(path)
-        if record_errors(ledger):
+        errors = record_errors(ledger)
+        if errors:
+            found.append(Function(spec, None, "-", f"record error: {'; '.join(errors)}"))
             continue
         for clause in ledger.clauses:
             if isinstance(clause.binding, Binding) and checkable_binding(ledger, clause.id)[0]:
-                found.append((spec, ledger, clause.id))
+                found.append(Function(spec, ledger, clause.id))
     return found
 
 
 def search_project(root: Path, sampler: Sampler, count: int = CANDIDATES) -> list[SearchResult]:
     limits = load_config(root).limits
-    return [
-        _search_function(root, spec, ledger, clause, sampler, count, limits)
-        for spec, ledger, clause in searchable(root)
-    ]
+    results = []
+    for function in searchable(root):
+        if function.problem:
+            results.append(SearchResult(function.spec, "-", NOT_COMPLETED, reason=function.problem))
+            continue
+        try:
+            results.append(_search_function(root, function, sampler, count, limits))
+        except (ArithmeticError, ValueError) as error:
+            reason = f"no probes can be made: {error}"
+            results.append(SearchResult(function.spec, function.clause, NOT_COMPLETED, reason=reason))
+    return results
 
 
 def source_problem(source: str, binding: Binding) -> str | None:
@@ -109,44 +135,80 @@ def source_problem(source: str, binding: Binding) -> str | None:
 
 
 def _search_function(
-    root: Path, spec: str, ledger: Ledger, clause_id: str, sampler: Sampler, count: int, limits: Limits
+    root: Path, function: Function, sampler: Sampler, count: int, limits: Limits
 ) -> SearchResult:
+    ledger, clause_id = function.ledger, function.clause
     binding = binding_of(ledger, next(c for c in ledger.clauses if c.id == clause_id))
     ids = [c.id for c in ledger.clauses if binding_of(ledger, c) == binding]
     probes = make_probes(ledger, clause_id, seed=0)
 
     discarded: list[tuple[str, int]] = []
     outcomes: list[list[Run]] = []
+    sessions_failed: list[CannotStart] = []
     for number in range(count):
-        sample = _cached_sample(root, sampler, build_prompt(ledger, clause_id, number), number)
-        if sample.tool_calls:
-            discarded.append(("its session used a tool", number))
+        try:
+            sample = _cached_sample(root, sampler, build_prompt(ledger, clause_id, number), number)
+        except CannotStart as error:
+            sessions_failed.append(error)
+            discarded.append((f"no session: {error}", number))
             continue
-        source = extract_code(sample.text)
-        problem = "no single code block" if source is None else source_problem(source, binding)
-        if problem:
-            discarded.append((problem, number))
-            continue
-        answers, problem = _run_candidate(source, binding, ledger, ids, probes, limits)
+        answers, problem = _try_candidate(sample, binding, ledger, ids, probes, limits)
         if problem:
             discarded.append((problem, number))
             continue
         outcomes.append(answers)
+    # Nothing could be sampled at all: that is a setup problem, not a result.
+    if len(sessions_failed) == count:
+        raise sessions_failed[0]
 
-    result = SearchResult(spec, clause_id, NOT_COMPLETED, len(outcomes), len(probes), tuple(discarded))
+    result = SearchResult(
+        function.spec, clause_id, NOT_COMPLETED, len(outcomes), len(probes), tuple(discarded)
+    )
     if len(outcomes) < 2:
         return result
-    found = []
+    return _grouped(result, probes, outcomes)
+
+
+def _grouped(result: SearchResult, probes: list[Probe], outcomes: list[list[Run]]) -> SearchResult:
+    disagreements, failures, compared = [], [], 0
     for position, probe in enumerate(probes):
-        readings = Counter(_shown(candidate[position]) for candidate in outcomes)
-        # Crashes and timeouts are counted but form no group.
-        groups = {shown: n for shown, n in readings.items() if shown is not None}
+        shown = [_shown(candidate[position]) for candidate in outcomes]
+        # Crashes and timeouts form no group, so they are counted apart.
+        groups = Counter(each for each in shown if each is not None)
+        failed = len(shown) - sum(groups.values())
+        if failed:
+            failures.append(Failure(probe.inputs, failed))
+        compared += sum(groups.values()) >= 2
         if len(groups) > 1:
-            ordered = tuple(Reading(shown, n) for shown, n in sorted(groups.items(), key=lambda g: -g[1]))
-            found.append(Disagreement(probe.inputs, ordered, probe.source))
-    return SearchResult(
-        spec, clause_id, COMPLETED, len(outcomes), len(probes), tuple(discarded), tuple(found)
+            ordered = tuple(Reading(text, n) for text, n in groups.most_common())
+            disagreements.append(Disagreement(probe.inputs, ordered, probe.source))
+    return replace(
+        result,
+        state=COMPLETED if compared else NOT_COMPLETED,
+        disagreements=tuple(disagreements),
+        failures=tuple(failures),
+        compared=compared,
     )
+
+
+def _try_candidate(
+    sample: Sample, binding: Binding, ledger: Ledger, ids: list[str], probes: list[Probe], limits: Limits
+) -> tuple[list[Run], str]:
+    if sample.tool_calls:
+        return [], "its session used a tool"
+    source = extract_code(sample.text)
+    if source is None:
+        return [], "no single code block"
+    problem = source_problem(source, binding)
+    if problem:
+        return [], problem
+    try:
+        return _run_candidate(source, binding, ledger, ids, probes, limits)
+    except CannotStart as error:
+        # The container itself works if Docker does; this is the candidate's function missing.
+        if "function not found" not in str(error):
+            raise
+        return [], f"does not run: {error}"
 
 
 def _run_candidate(
@@ -162,17 +224,28 @@ def _run_candidate(
         config = Config(specs=(), source_roots=("src",), limits=limits)
         with DockerRunner(Path(directory), config) as runner:
             for clause_id in ids:
-                check = check_clause(ledger, clause_id, runner)
-                if check.result not in (PASS, None):
-                    names = ", ".join(i for i, verdict in check.verdicts if verdict != PASS)
-                    return [], f"failed {names}"
-            first, second = (_answers(runner, binding, probes, seeds) for seeds in RUN_SEEDS)
+                problem = _breaks_examples(ledger, clause_id, runner)
+                if problem:
+                    return [], problem
+            first = _answers(runner, binding, probes, RUN_SEEDS[0])
+            # Reversed, so that a result depending on earlier calls shows.
+            second = _answers(runner, binding, probes[::-1], RUN_SEEDS[1])[::-1]
         if all(answer.verdict == ERROR for answer in first):
             return [], f"does not run: {first[0].reason}" if first else "no probes"
         if [a.outcome for a in first] != [a.outcome for a in second]:
             return [], "gave different results on repeated runs"
         broken = _broken_invariant(ledger, ids, binding, probes, first)
         return ([], f"failed {broken}") if broken else (first, "")
+
+
+def _breaks_examples(ledger: Ledger, clause_id: str, runner: Runner) -> str:
+    check = check_clause(ledger, clause_id, runner)
+    if check.result in (PASS, None):
+        return ""
+    if check.result == ERROR and not check.verdicts:
+        return f"does not run: {check.reason}"
+    names = ", ".join(example for example, verdict in check.verdicts if verdict != PASS)
+    return f"failed {names}"
 
 
 def _answers(runner: Runner, binding: Binding, probes: list[Probe], seeds: Seeds) -> list[Run]:
@@ -212,19 +285,28 @@ def _shown(answer: Run) -> str | None:
         return f"raises {got}"
     if kind == "invalid":
         return f"returns an invalid value: {got}"
-    return ", ".join(f"{name}={_text(value)}" for name, value in sorted(got.items()))
+    return ", ".join(f"{name}={shown_value(value)}" for name, value in sorted(got.items()))
 
 
-def _text(value: object) -> str:
-    # Equal decimals must read the same, whatever their trailing zeros.
-    normalized: Callable | None = getattr(value, "normalize", None)
-    if normalized:
-        return f"{normalized():f}"
+def shown_value(value: object) -> str:
+    if isinstance(value, Decimal):
+        return _decimal_text(value)
     if isinstance(value, list):
-        return f"[{', '.join(map(_text, value))}]"
+        return f"[{', '.join(map(shown_value, value))}]"
     if isinstance(value, dict):
-        return "{" + ", ".join(f"{k}: {_text(v)}" for k, v in sorted(value.items())) + "}"
+        return "{" + ", ".join(f"{k}: {shown_value(v)}" for k, v in sorted(value.items())) + "}"
     return repr(value) if isinstance(value, str) else str(value)
+
+
+def _decimal_text(number: Decimal) -> str:
+    """Equal decimals read the same, without rounding or writing out a huge exponent."""
+    if number == 0:
+        return "0"
+    sign, digits, exponent = number.as_tuple()
+    while digits[-1] == 0:
+        digits, exponent = digits[:-1], exponent + 1
+    trimmed = Decimal((sign, digits, exponent))
+    return f"{trimmed:f}" if abs(trimmed.adjusted()) < 40 else str(trimmed)
 
 
 def _cached_sample(root: Path, sampler: Sampler, prompt: str, number: int) -> Sample:
@@ -237,6 +319,9 @@ def _cached_sample(root: Path, sampler: Sampler, prompt: str, number: int) -> Sa
     except (OSError, ValueError, KeyError, TypeError):
         pass
     sample = sampler.sample(prompt)
+    if sample.tool_calls:
+        # A session that used a tool may have read the login, so its words are not kept.
+        sample = replace(sample, text="")
     path.parent.mkdir(parents=True, exist_ok=True)
     (root / STATE_DIR / ".gitignore").write_text("*\n", encoding="utf-8")
     kept = {"identity": sampler.identity, "prompt": prompt, "text": sample.text,

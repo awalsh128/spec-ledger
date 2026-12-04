@@ -116,7 +116,7 @@ def _search(project: Path, count: int, confirmed: bool) -> int:
         if not functions:
             print("Nothing to search: no clause has a confirmed binding.")
             return 1
-        sessions = count * len(functions)
+        sessions = count * sum(not function.problem for function in functions)
         print(f"A search runs up to {sessions} sessions of Claude Code, which may count against your usage.")
         if not confirmed and input("Start them? [y/N] ").strip().lower() != "y":
             return 1
@@ -131,15 +131,22 @@ def _search(project: Path, count: int, confirmed: bool) -> int:
 
 def _print_search(result: SearchResult) -> None:
     print(f"{result.spec} {result.clause}: {result.usable} candidates, {result.probes} probes")
+    if result.reason:
+        print(f"    not completed: {result.reason}")
+        return
     print("    tools: off as reported by the CLI; repository: not in the container;")
     print("    added context: the CLI's own instructions are not visible; temperature: not set by the tool")
     for reason, number in result.discarded:
         print(f"    discarded candidate {number + 1}: {reason}")
     if result.state != "completed":
-        print("    not completed: fewer than two usable candidates")
+        print("    not completed: fewer than two usable candidates, or no probe two of them answered")
         return
+    if result.failures:
+        first = result.failures[0]
+        inputs = ", ".join(f"{name}={value}" for name, value in first.inputs.items())
+        print(f"    candidates crashed or gave no answer on {len(result.failures)} probes, e.g. {inputs}")
     if not result.disagreements:
-        print(f"    no disagreement found with {result.usable} candidates and {result.probes} probes")
+        print(f"    no disagreement found with {result.usable} candidates and {result.compared} probes compared")
         return
     print(f"    candidates disagree on {len(result.disagreements)} of {result.probes} probes, for example:")
     for found in result.disagreements[:3]:

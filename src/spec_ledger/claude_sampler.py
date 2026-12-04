@@ -11,6 +11,7 @@ import hashlib
 import json
 import subprocess
 import tempfile
+import uuid
 from pathlib import Path
 
 from spec_ledger.runner import CannotStart
@@ -21,6 +22,7 @@ BASE_IMAGE = "node:22-slim"
 LOGIN_VOLUME = "spec-ledger-claude-login"
 LOGIN_DIR = "/home/node/.claude"
 SESSION_SECONDS = 300
+OUTPUT_LIMIT = 8 * 1024 * 1024
 DOCKERFILE = f"""\
 FROM {BASE_IMAGE}
 RUN npm install -g @anthropic-ai/claude-code@{CLI_VERSION}
@@ -58,12 +60,21 @@ class ClaudeSampler:
     def sample(self, prompt: str) -> Sample:
         if self._image is None:
             self._image = build_image()
+        name = f"spec-ledger-sampling-{uuid.uuid4().hex}"
         command = [
-            "docker", "run", "--rm", "-i", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+            "docker", "run", "--rm", "-i", "--name", name, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--volume", f"{LOGIN_VOLUME}:{LOGIN_DIR}",
             self._image, "claude", *SESSION_FLAGS,
         ]  # fmt: skip
-        return read_stream(_docker(command, input=prompt.encode(), timeout=SESSION_SECONDS))
+        try:
+            output = _docker(command, input=prompt.encode(), timeout=SESSION_SECONDS)
+        except BaseException:
+            # Stopping the client leaves the container running, with its network and login.
+            subprocess.run(["docker", "rm", "--force", name], capture_output=True)
+            raise
+        if len(output) > OUTPUT_LIMIT:
+            raise CannotStart("the session wrote too much to be checked")
+        return read_stream(output)
 
 
 def _docker(command: list[str], **options) -> str:

@@ -51,24 +51,34 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
     )
     sources = [
         (Probe(inputs, "example") for inputs in given),
+        (Probe({**usual, name: v}, "clause") for name, choices in mentioned.items() for v in choices),
         one_at_a_time(boundaries, "variant") if given else iter(()),
         (Probe({**usual, name: v}, "boundary") for name, choices in boundaries.items() for v in choices),
         paired,
-        (Probe({**usual, name: v}, "clause") for name, choices in mentioned.items() for v in choices),
         (Probe(case, "random") for case in random_cases),
     ]
 
-    # Random inputs keep a share of the budget, or boundaries could crowd them out.
-    reserved = budget // 4
+    # Each source gets an equal share first, so none can crowd out another; spare room is then
+    # filled in order.
+    pending = [iter(source) for source in sources]
     probes: dict[str, Probe] = {}
-    for number, source in enumerate(sources):
-        limit = budget if number == len(sources) - 1 else budget - reserved
-        for probe in source:
-            if len(probes) >= limit:
-                break
-            if set(probe.inputs) == set(binding.inputs):
-                probes.setdefault(repr(to_written(probe.inputs)), probe)
+    share = max(1, budget // len(pending))
+    for limit in (share, budget):
+        for source in pending:
+            _take(source, probes, binding, min(limit, budget - len(probes)))
     return list(probes.values())
+
+
+def _take(source, probes: dict, binding: Binding, count: int) -> None:
+    taken = 0
+    while taken < count:
+        probe = next(source, None)
+        if probe is None:
+            return
+        key = repr(to_written(probe.inputs))
+        if set(probe.inputs) == set(binding.inputs) and key not in probes:
+            probes[key] = probe
+            taken += 1
 
 
 def _parsed(binding: Binding, written: dict) -> dict:

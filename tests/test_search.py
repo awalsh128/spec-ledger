@@ -1,17 +1,19 @@
 """M5: probes, candidate checks, grouping and the search report, with a fake sampler."""
 
 import shutil
+import subprocess
 from decimal import Decimal
 
 import pytest
 
 from spec_ledger.checks import binding_hash
+from spec_ledger.claude_sampler import ClaudeSampler
 from spec_ledger.cli import main
 from spec_ledger.ledger import load_ledger
 from spec_ledger.probes import make_probes
 from spec_ledger.runner import CannotStart
 from spec_ledger.sampler import Sample, build_prompt, extract_code
-from spec_ledger.search import search_project, source_problem
+from spec_ledger.search import search_project, shown_value, source_problem
 
 needs_docker = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
@@ -145,7 +147,7 @@ def test_search_project_candidates_that_agree_report_counts_not_certainty(projec
     exit_code = main(["search", str(project), "--candidates", "3", "--yes"])
 
     assert exit_code == 0
-    assert "no disagreement found with 3 candidates and" in capsys.readouterr().out
+    assert "no disagreement found with 3 candidates and 200 probes compared" in capsys.readouterr().out
 
 
 @needs_docker
@@ -192,3 +194,115 @@ class Unavailable:
 def test_search_project_sampler_that_cannot_start_says_why(project):
     with pytest.raises(CannotStart, match="not signed in"):
         search_project(project, Unavailable(), count=2)
+
+
+# Cases found in review of M5.
+
+RAISES_AT_100 = "def fee(total):\n    if total == 100:\n        raise ValueError\n    return 0 if total > 100 else 5\n"
+ONLY_THE_EXAMPLE = "def fee(total):\n    if total != 50:\n        raise ValueError\n    return 5\n"
+REPLACED = "def fee(total):\n    return 5\nfee = None\n"
+ORDER_DEPENDENT = (
+    "SEEN = []\n\ndef fee(total):\n    SEEN.append(total)\n"
+    "    return 5 if len(SEEN) < 5 or total < 100 else 0\n"
+)
+
+
+@needs_docker
+def test_search_project_candidate_that_fails_on_a_probe_is_counted_there(project):
+    (found,) = search_project(project, FakeSampler(INCLUSIVE, RAISES_AT_100), count=2)
+
+    assert [(f.inputs, f.failed) for f in found.failures][:1] == [({"total": 100}, 1)]
+
+
+@needs_docker
+def test_search_project_counts_only_probes_where_two_candidates_answered(project):
+    (found,) = search_project(project, FakeSampler(ONLY_THE_EXAMPLE), count=2)
+
+    assert (found.compared, found.disagreements) == (1, ())
+    assert found.probes > 1
+
+
+@needs_docker
+@pytest.mark.parametrize(
+    ("source", "reason"),
+    [(REPLACED, "does not run"), (ORDER_DEPENDENT, "different results")],
+    ids=["function-replaced", "order-dependent"],
+)
+def test_search_project_unusable_candidate_is_discarded_and_the_search_goes_on(project, source, reason):
+    (found,) = search_project(project, FakeSampler(source, INCLUSIVE, INCLUSIVE), count=3)
+
+    assert found.state == "completed"
+    assert [reason in why for why, _ in found.discarded] == [True]
+
+
+class FailsOnce(FakeSampler):
+    def sample(self, prompt):
+        if not self.prompts:
+            self.prompts.append(prompt)
+            raise CannotStart("timed out")
+        return super().sample(prompt)
+
+
+@needs_docker
+def test_search_project_one_failed_session_does_not_lose_the_others(project):
+    (found,) = search_project(project, FailsOnce(INCLUSIVE), count=3)
+
+    assert (found.usable, found.discarded) == (2, (("no session: timed out", 0),))
+
+
+def test_search_project_reply_of_a_session_that_used_a_tool_is_not_kept(project):
+    search_project(project, FakeSampler("SECRET\n", tool_calls=("Read",)), count=1)
+
+    kept = "".join(p.read_text() for p in (project / ".spec-ledger" / "candidates").glob("*.json"))
+    assert "SECRET" not in kept
+
+
+def test_search_project_spec_with_record_errors_is_reported_not_skipped(project):
+    ledger = project / "shipping.ledger.yaml"
+    ledger.write_text(ledger.read_text() + "  - { id: e1, clause: c1, given: { total: 1 }, expect: { fee: 1 }, source: human }\n")
+
+    (found,) = search_project(project, FakeSampler(INCLUSIVE), count=2)
+
+    assert (found.state, found.usable) == ("not completed", 0)
+    assert "e1" in found.reason
+
+
+def test_make_probes_many_examples_do_not_crowd_out_the_clause_thresholds(project):
+    path = project / "shipping.ledger.yaml"
+    more = "".join(
+        f"  - {{ id: x{n}, clause: c1, given: {{ total: {n} }}, expect: {{ fee: 5 }}, source: human }}\n"
+        for n in range(200, 240)
+    )
+    path.write_text(path.read_text() + more)
+
+    totals = [probe.inputs["total"] for probe in make_probes(load_ledger(path), "c1", seed=1, budget=100)]
+
+    assert {99, 100, 101} <= set(totals)
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "same"),
+    [("-0.00", "0", True), ("1.00000000000000000000000000001", "1", False), ("1E+1000000", "1", False)],
+)
+def test_shown_value_is_equal_exactly_when_the_decimals_are(first, second, same):
+    assert (shown_value(Decimal(first)) == shown_value(Decimal(second))) is same
+
+
+def test_sample_timed_out_session_container_is_removed(monkeypatch):
+    commands = []
+
+    def fake_run(command, **options):
+        commands.append(command)
+        if command[1] == "run":
+            raise subprocess.TimeoutExpired(command, 1)
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    sampler = ClaudeSampler()
+    sampler._image = "image"
+
+    with pytest.raises(CannotStart):
+        sampler.sample("p")
+
+    name = commands[0][commands[0].index("--name") + 1]
+    assert commands[-1] == ["docker", "rm", "--force", name]

@@ -1,6 +1,6 @@
 # Phase 1 design
 
-Status: draft, 2026-12-02. Only the throwaway test has been run (see its status under Build order); nothing else here has been built or tested.
+Status: draft, 2026-12-02. Only the throwaway test has been run (see its status under Build order); nothing else here has been built or tested. On 2026-12-03 the owner deferred the interview work and started a prototype build (D-52), planned in [build-plan.md](build-plan.md).
 
 This document takes the [proposal](proposal.md) down to a Phase 1 design. Statements about how the tool should behave are design proposals and our judgment unless they cite the proposal, [AGENTS.md](../AGENTS.md) or a decision below. Statements about third-party tools and libraries are our judgment, from memory and unchecked, except where a source is named.
 
@@ -140,6 +140,11 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-119 | Do invitations say what happens to someone who cannot show their spec? | Both say it ends there: such a person is not interviewed |
 | Q-122 | Does the throwaway test start before the interviews are done? | Yes, on 2026-12-02: the throwaway test goes first, with the interviews and recruiting in parallel. This changes Q-67 |
 | Q-123 | How does Claude Code sign in inside the sampling container? | The owner signs in once, in their own terminal, inside the sampling image. The login is kept in a named Docker volume on the owner's machine. The agent never handles the credential, and no live credential goes into a container without the owner's say |
+| D-52 | Dated 2026-12-03: what is worked on now? | All interview work, recruiting and tester naming are deferred, so the invitation date in Q-115 no longer stands. Building the prototype with full tests starts now, ahead of the interview bar (Q-52, Q-65). Public spec files may be used in tests, which for that use replaces Q-104. The prototype is not Phase 1 passed or approved: the gates still need users |
+| Q-134 | Which libraries and tooling does the prototype use? | Python 3.12 or later, `uv`, `pytest`, `ruamel.yaml` and `markdown-it-py` |
+| Q-135 | How are agents kept from editing approved oracle tests? | Claude Code deny rules and a sandbox deny-write on `tests/oracle/`, set in the owner's settings, plus a hash manifest. This answers the open point on Q-36 |
+| Q-136 | How is a confirmed binding recorded? | As `confirmed: <hash of the binding>` in the binding, so an edited binding stops counting |
+| Q-137 | Is the build plan approved? | Yes, with its milestone order, oracle test lists, fixtures and proposed defaults ([build plan](build-plan.md)). Each milestone's oracle test files still come to the owner before code is written against them |
 
 ## Scope
 
@@ -701,7 +706,7 @@ Agents write the tool's code, the oracle included, under three safeguards (Q-36)
 - agents must not be able to edit those tests while coding;
 - the owner reviews every change to the judge and the status rules.
 
-The oracle's tests here are those of the judge, outcome comparison, the checks, the invariant parser, evidence keys, the failures file and trust status. A step that touches any of these starts by getting its tests approved. Our proposal is to keep the tests in one directory that the coding agent can only read. How to enforce that is not chosen or tested, and until it is, an agent running with the user's permissions could edit them.
+The oracle's tests here are those of the judge, outcome comparison, the checks, the invariant parser, evidence keys, the failures file and trust status. A step that touches any of these starts by getting its tests approved. Our proposal is to keep the tests in one directory that the coding agent can only read. Q-135 chooses how: see the [build plan](build-plan.md#keeping-agents-from-editing-approved-tests-q-135-m0).
 
 ### Before the build
 
@@ -788,8 +793,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Deleting the state directory, or using a fresh clone, loses open questions, so a clause can read verified; only the search line shows it.
 - How a dismissed question is recognized in a new sample, since its decision stores no candidate grouping.
 - Ids of checks that no failure names are not tracked, so the rule against reuse is not enforced for them.
-- How agents are kept from editing the oracle's tests (Q-36).
-- How a confirmed binding is recorded. Without a marker, a binding an agent wrote or edited looks confirmed.
+- A confirmed binding is a hash in the ledger (Q-136), which an agent could also write; only the git flag shows it.
 - Changing the `expect` of the example a decision wrote leaves the clause "human-confirmed" for a behavior nobody picked.
 - Deleted state, or a fresh clone, removes out-of-date evidence, so a clause that read as out of date can read "human-confirmed".
 - Only verified lines say that authorship is not established, so an agent-written decision and example read "human-confirmed" without that notice.

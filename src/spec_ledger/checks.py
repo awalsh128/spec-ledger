@@ -28,6 +28,7 @@ class ClauseCheck:
     result: str | None  # None when no check could run
     reason: str = ""
     unchecked_fields: tuple[str, ...] = ()
+    seeds: tuple[Seeds, ...] = ()  # of every run, so a result can be reproduced
 
 
 @dataclass(frozen=True)
@@ -60,10 +61,17 @@ def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
     if not examples:
         return ClauseCheck(clause_id, None, "no checks: the clause has no accepted example")
 
-    try:
-        results = [_check_example(example, binding, runner) for example in examples]
-    except CannotStart as error:
-        return ClauseCheck(clause_id, None, str(error))
+    results: list[tuple[str, _Run]] = []
+    seeds: list[Seeds] = []
+    for example in examples:
+        try:
+            results.append((example.id, _check_example(example, binding, runner, seeds)))
+        except CannotStart as error:
+            if not seeds:
+                return ClauseCheck(clause_id, None, str(error))
+            # Code already ran, so what was found stands and the rest is an error.
+            results.append((example.id, _Run(ERROR, None, str(error))))
+            break
 
     listed = {name for example in examples for name in example.expect}
     unchecked = tuple(name for name in binding.outputs if name not in listed)
@@ -71,8 +79,9 @@ def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
     for verdict in (FAIL, ERROR, FLAKY):
         reasons = [f"{example_id}: {run.reason}" for example_id, run in results if run.verdict == verdict]
         if reasons:
-            return ClauseCheck(clause_id, verdict, "; ".join(reasons), unchecked)
-    return ClauseCheck(clause_id, PASS, f"{len(results)} of {len(results)} examples", unchecked)
+            return ClauseCheck(clause_id, verdict, "; ".join(reasons), unchecked, tuple(seeds))
+    summary = f"{len(results)} of {len(results)} examples"
+    return ClauseCheck(clause_id, PASS, summary, unchecked, tuple(seeds))
 
 
 def _checkable_binding(ledger: Ledger, clause_id: str) -> tuple[Binding | None, str]:
@@ -88,8 +97,11 @@ def _checkable_binding(ledger: Ledger, clause_id: str) -> tuple[Binding | None, 
     return binding, ""
 
 
-def _check_example(example: Example, binding: Binding, runner: Runner) -> tuple[str, _Run]:
-    """Run the example in fresh processes with different seeds (Q-57)."""
+def _check_example(example: Example, binding: Binding, runner: Runner, used: list[Seeds]) -> _Run:
+    """Run the example in fresh processes with different seeds (Q-57), noting the seeds in `used`.
+
+    Raises CannotStart only when none of this example's runs started.
+    """
     inputs = {
         name: encode(value_type, parse_value(value_type, example.given[name]))
         for name, value_type in binding.inputs.items()
@@ -100,7 +112,13 @@ def _check_example(example: Example, binding: Binding, runner: Runner) -> tuple[
     runs = []
     for repeat in range(REPEATS):
         seeds = Seeds(random=drawn[2 * repeat], hash=drawn[2 * repeat + 1])
-        output = runner.run([request], seeds)
+        try:
+            output = runner.run([request], seeds)
+        except CannotStart as error:
+            if not runs:
+                raise
+            return _Run(ERROR, None, str(error))
+        used.append(seeds)
         if output.failure is not None:
             runs.append(_Run(ERROR, None, output.failure))
             continue
@@ -108,10 +126,10 @@ def _check_example(example: Example, binding: Binding, runner: Runner) -> tuple[
 
     for run in runs:
         if run.verdict == ERROR:
-            return example.id, run
+            return run
     if any(run.outcome != runs[0].outcome for run in runs):
-        return example.id, _Run(FLAKY, None, "runs gave different outcomes")
-    return example.id, runs[0]
+        return _Run(FLAKY, None, "runs gave different outcomes")
+    return runs[0]
 
 
 def _judge_reply(lines: tuple[str, ...], example: Example, binding: Binding, runner: Runner) -> _Run:
@@ -198,5 +216,8 @@ def check_project(root: Path) -> list[ClauseCheck]:
     with DockerRunner(root, config) as runner:
         for spec in config.specs:
             ledger = load_ledger((root / spec).with_suffix(".ledger.yaml"))
+            errors = record_errors(ledger)
+            if errors and not ledger.clauses:
+                checks.append(ClauseCheck(spec, RECORD_ERROR, "; ".join(errors)))
             checks.extend(check_clause(ledger, clause.id, runner) for clause in ledger.clauses)
     return checks

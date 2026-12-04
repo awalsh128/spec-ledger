@@ -4,9 +4,12 @@ A runner reply encodes each value with the type it saw, as {"type": ..., "value"
 """
 
 import datetime
-from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation
+from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
 
-from spec_ledger.values import ValueType
+from spec_ledger.values import ValueType, decimal_places
+
+# The largest float has 309 digits; the default context keeps only 28.
+FLOAT_DIGITS = 1000
 
 
 class Mismatch(Exception):
@@ -110,8 +113,7 @@ def _canonical_decimal(value_type: ValueType, value: Decimal) -> Decimal:
     """Never rounded (Q-35): more places than declared is not a value of the type."""
     if not value.is_finite():
         raise Mismatch(f"not a finite number: {value}")
-    if value_type.places is not None:
-        if value != value.quantize(Decimal(1).scaleb(-value_type.places)):
+    if value_type.places is not None and decimal_places(value) > value_type.places:
             raise Mismatch(f"more than {value_type.places} places: {value}")
     return value
 
@@ -123,4 +125,6 @@ def _canonical_float(value_type: ValueType, value: float) -> Decimal:
         raise Mismatch(f"not a finite number: {value}")
     if value_type.places is None:
         return exact
-    return exact.quantize(Decimal(1).scaleb(-value_type.places), rounding=ROUND_HALF_EVEN)
+    with localcontext() as context:
+        context.prec = FLOAT_DIGITS
+        return exact.quantize(Decimal(1).scaleb(-value_type.places), rounding=ROUND_HALF_EVEN)

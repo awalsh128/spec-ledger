@@ -3,6 +3,7 @@
 from collections import Counter
 from itertools import combinations
 
+from spec_ledger.compare import Mismatch, canonical
 from spec_ledger.ledger import Binding, Clause, Example, Ledger
 from spec_ledger.values import UnsupportedTypeError, ValueType, decimal_places, parse_value
 
@@ -31,6 +32,13 @@ def record_errors(ledger: Ledger) -> list[str]:
         errors.extend(_binding_errors(ledger, clause))
 
     clauses = {clause.id: clause for clause in ledger.clauses}
+    for record in (*ledger.invariants, *ledger.decisions):
+        if record.clause not in clauses:
+            errors.append(f"{record.id}: no clause {record.clause}")
+    decisions = {f"decision:{decision.id}" for decision in ledger.decisions}
+    for example in ledger.examples:
+        if example.source.startswith("decision:") and example.source not in decisions:
+            errors.append(f"{example.id}: no {example.source.replace(':', ' ')}")
     comparable: list[tuple[Example, dict, dict | str]] = []
     for example in ledger.examples:
         clause = clauses.get(example.clause)
@@ -59,16 +67,29 @@ def _binding_errors(ledger: Ledger, clause: Clause) -> list[str]:
     errors = []
     if RAISES in clause.binding.outputs:
         errors.append(f"{clause.id}: an output cannot be named {RAISES}")
-    for name, value_type in clause.binding.inputs.items():
-        for bound in (value_type.min, value_type.max):
-            if bound is None:
-                continue
-            try:
-                parse_value(value_type, bound)
-            except UnsupportedTypeError:
-                continue
-            except ValueError as error:
-                errors.append(f"{clause.id}: domain of {name}: {error}")
+    declared = (*clause.binding.inputs.items(), *clause.binding.outputs.items())
+    for name, value_type in declared:
+        errors.extend(f"{clause.id}: domain of {name}: {error}" for error in _bound_errors(value_type))
+    return errors
+
+
+def _parts(value_type: ValueType) -> list[ValueType]:
+    return [part for part in (value_type.items, value_type.of, *value_type.fields.values()) if part]
+
+
+def _bound_errors(value_type: ValueType) -> list[str]:
+    errors = []
+    for bound in (value_type.min, value_type.max):
+        if bound is None:
+            continue
+        try:
+            parse_value(value_type, bound)
+        except UnsupportedTypeError:
+            continue
+        except ValueError as error:
+            errors.append(str(error))
+    for part in _parts(value_type):
+        errors.extend(_bound_errors(part))
     return errors
 
 
@@ -98,7 +119,12 @@ def _parse_example(example: Example, binding: Binding, errors: list[str]) -> tup
             if name not in binding.outputs:
                 errors.append(f"{example.id}: unknown output {name}")
                 continue
-            expect[name] = _read(binding.outputs[name], raw, f"{example.id}: expect {name}", errors)
+            value = _read(binding.outputs[name], raw, f"{example.id}: expect {name}", errors)
+            # Compared as the judge compares, so values it treats as equal do not contradict.
+            try:
+                expect[name] = canonical(binding.outputs[name], value)
+            except (Mismatch, TypeError, AttributeError, KeyError):
+                expect[name] = value
 
     return (given, expect) if len(errors) == found else None
 
@@ -119,20 +145,29 @@ def _read(value_type: ValueType, raw: object, where: str, errors: list[str]) -> 
 
 
 def _check_domain(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
+    """Bounds apply at every depth of a list, record or optional."""
     if value is None:
         return
-    for bound, outside, word in (
-        (value_type.min, lambda limit: value < limit, "below the minimum"),
-        (value_type.max, lambda limit: value > limit, "above the maximum"),
-    ):
+    if value_type.name == "optional" and value_type.of:
+        _check_domain(value_type.of, value, where, errors)
+    if value_type.items and isinstance(value, list):
+        for item in value:
+            _check_domain(value_type.items, item, where, errors)
+    if value_type.fields and isinstance(value, dict):
+        for name, part in value_type.fields.items():
+            _check_domain(part, value.get(name), f"{where}.{name}", errors)
+
+    for bound, is_minimum in ((value_type.min, True), (value_type.max, False)):
         if bound is None:
             continue
         try:
             limit = parse_value(value_type, bound)
         except ValueError:
             continue  # reported with the binding
-        if outside(limit):
-            errors.append(f"{where}: {word} {bound}")
+        if is_minimum and value < limit:
+            errors.append(f"{where}: below the minimum {bound}")
+        if not is_minimum and value > limit:
+            errors.append(f"{where}: above the maximum {bound}")
 
 
 def _contradictions(examples: list[tuple[Example, dict, dict | str]]) -> list[str]:

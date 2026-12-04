@@ -4,8 +4,10 @@ import json
 import shutil
 import subprocess
 import tempfile
+import threading
 import tomllib
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 from spec_ledger.config import Config
@@ -14,7 +16,10 @@ from spec_ledger.runner import CannotStart, RunnerOutput, Seeds
 BASE_IMAGE = "python:3.12-slim"
 RUN_DIR = "/run/spec-ledger"
 CONTAINER_SCRIPT = Path(__file__).with_name("container_runner.py")
-DOCKER_FAILED = 125  # docker itself could not run the container
+STARTED = '{"started": true}'  # the container script's first line
+OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes of replies kept in memory
+PROXY_VARIABLES = ("http_proxy", "https_proxy", "ftp_proxy", "no_proxy", "all_proxy")
+MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
 
 
@@ -28,23 +33,36 @@ class DockerRunner:
         self.config = config
         self.source_modules: tuple[str, ...] = ()
         self._image: str | None = None
+        self._image_failure: CannotStart | None = None
 
     def __enter__(self) -> "DockerRunner":
         self._workspace = tempfile.TemporaryDirectory(prefix="spec-ledger-")
-        self._copy = Path(self._workspace.name) / "source"
+        try:
+            self._prepare(Path(self._workspace.name))
+        except (OSError, shutil.Error) as error:
+            self._workspace.cleanup()
+            raise CannotStart(f"the run copy could not be made: {error}") from error
+        except CannotStart:
+            self._workspace.cleanup()
+            raise
+        return self
+
+    def _prepare(self, workspace: Path) -> None:
+        self._script = workspace / "runner.py"
+        shutil.copyfile(CONTAINER_SCRIPT, self._script)
+        self._script.chmod(0o644)
+        self._copy = workspace / "source"
         self._copy.mkdir()
         modules = set()
         for number, source_root in enumerate(self.config.source_roots):
-            target = self._copy / str(number)
-            self._copy_source(self.project / source_root, target)
-            for path in target.iterdir():
-                if path.is_dir() or path.suffix == ".py":
-                    modules.add(path.stem)
+            source = self.project / source_root
+            self._copy_source(source, self._copy / str(number))
+            # Named from the original tree: a module left out of the copy must still not load elsewhere.
+            modules.update(_module_names(source))
         self.source_modules = tuple(sorted(modules))
         # The container's user is not ours, so the copy must be readable by anyone.
         for path in (self._copy, *self._copy.rglob("*")):
             path.chmod(0o755 if path.is_dir() else 0o644)
-        return self
 
     def __exit__(self, *exc_info) -> None:
         self._workspace.cleanup()
@@ -79,43 +97,56 @@ class DockerRunner:
         command = [
             "docker", "run", "--rm", "-i", "--name", name, "--pull", "never",
             "--network", "none", "--read-only", "--tmpfs", "/tmp",
-            "--memory", f"{limits.memory_mb}m", "--pids-limit", "64",
+            "--memory", f"{limits.memory_mb}m", "--memory-swap", f"{limits.memory_mb}m",
+            "--pids-limit", "64", "--log-driver", "none",
             "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
             "--workdir", "/tmp",
             "--env", f"PYTHONHASHSEED={seeds.hash}", "--env", "PYTHONDONTWRITEBYTECODE=1",
             "--env", "TZ=UTC", "--env", "LC_ALL=C.UTF-8",
+            *_blank_proxies(),
             "--volume", f"{self._copy}:{self.run_root}:ro",
-            "--volume", f"{CONTAINER_SCRIPT}:{RUN_DIR}/runner.py:ro",
+            "--volume", f"{self._script}:{RUN_DIR}/runner.py:ro",
             image, "python", f"{RUN_DIR}/runner.py", json.dumps(settings),
         ]  # fmt: skip
-        stdin = "".join(f"{request}\n" for request in requests)
+        stdin = "".join(f"{request}\n" for request in requests).encode()
         try:
-            process = subprocess.run(
-                command, input=stdin.encode(), capture_output=True, timeout=limits.process_seconds
-            )
-        except subprocess.TimeoutExpired:
-            subprocess.run(["docker", "rm", "--force", name], capture_output=True)
-            return RunnerOutput((), "the process exceeded the time limit")
+            finished = _run_capped(command, stdin, limits.process_seconds)
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
+        if finished.stopped:
+            subprocess.run(["docker", "rm", "--force", name], capture_output=True)
 
-        if process.returncode == DOCKER_FAILED:
-            raise CannotStart(f"the container did not start: {_last_line(process.stderr)}")
-        lines = tuple(process.stdout.decode(errors="replace").splitlines())
-        if process.returncode != 0:
-            return RunnerOutput(lines, f"the process exited with status {process.returncode}")
-        if len(lines) == 1:
-            _raise_if_cannot_start(lines[0])
-        return RunnerOutput(lines, None)
+        lines = tuple(finished.stdout.decode(errors="replace").splitlines())
+        started = lines[:1] == (STARTED,)
+        replies = lines[1:] if started else lines
+        if finished.stopped:
+            return RunnerOutput((), finished.stopped)
+        if not started and finished.status != 0:
+            raise CannotStart(f"the container did not start: {_last_line(finished.stderr)}")
+        if not started:
+            return RunnerOutput(replies, "the runner did not report that it started")
+        if finished.status != 0:
+            return RunnerOutput(replies, f"the process exited with status {finished.status}")
+        if len(replies) == 1:
+            _raise_if_cannot_start(replies[0])
+        return RunnerOutput(replies, None)
 
     def _built_image(self) -> str:
         """The base image with the project's dependencies, never the project itself."""
-        if self._image is not None:
-            return self._image
+        if self._image_failure is not None:
+            raise self._image_failure
+        if self._image is None:
+            try:
+                self._image = self._build_image()
+            except CannotStart as error:
+                self._image_failure = error
+                raise
+        return self._image
+
+    def _build_image(self) -> str:
         requirements = _requirements(self.project)
         if not requirements:
-            self._image = BASE_IMAGE
-            return self._image
+            return BASE_IMAGE
 
         context = Path(self._workspace.name) / "image"
         context.mkdir()
@@ -130,20 +161,99 @@ class DockerRunner:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if build.returncode != 0:
             raise CannotStart(f"the image did not build: {_last_line(build.stderr)}")
-        self._image = build.stdout.decode().strip()
-        return self._image
+        return build.stdout.decode().strip()
+
+
+def _module_names(source: Path) -> set[str]:
+    names = set()
+    for path in source.iterdir():
+        if path.name in NOT_COPIED:
+            continue
+        if path.is_dir() or path.suffix in MODULE_SUFFIXES:
+            names.add(path.name.partition(".")[0])
+    return names
 
 
 def _requirements(project: Path) -> list[str]:
     """Lines to install: `requirements*.txt` and the dependencies in `pyproject.toml`."""
     lines = []
     for path in sorted(project.glob("requirements*.txt")):
-        lines.extend(path.read_text(encoding="utf-8").splitlines())
+        lines.extend(_read_dependency_file(path).splitlines())
     pyproject = project / "pyproject.toml"
     if pyproject.is_file():
-        declared = tomllib.loads(pyproject.read_text(encoding="utf-8"))
+        try:
+            declared = tomllib.loads(_read_dependency_file(pyproject))
+        except tomllib.TOMLDecodeError as error:
+            raise CannotStart(f"pyproject.toml cannot be read: {error}") from error
         lines.extend(declared.get("project", {}).get("dependencies", []))
-    return [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+
+    wanted = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
+    for line in wanted:
+        # The build sees only these lines, so an include or a local path could not be followed.
+        if line.lstrip().startswith(("-", ".", "/")):
+            raise CannotStart(f"requirement line is not supported: {line.strip()}")
+    return wanted
+
+
+def _read_dependency_file(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        raise CannotStart(f"{path.name} cannot be read: {error}") from error
+
+
+def _blank_proxies() -> list[str]:
+    """Docker can pass the user's proxy settings, credentials included, into a container."""
+    arguments = []
+    for name in PROXY_VARIABLES:
+        arguments += ["--env", f"{name}=", "--env", f"{name.upper()}="]
+    return arguments
+
+
+@dataclass(frozen=True)
+class _Finished:
+    status: int
+    stdout: bytes
+    stderr: bytes
+    stopped: str | None  # why the process was killed
+
+
+def _run_capped(command: list[str], stdin: bytes, seconds: int) -> _Finished:
+    """Run with a time limit, keeping no more than OUTPUT_LIMIT bytes of either stream."""
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    kept = {"stdout": bytearray(), "stderr": bytearray()}
+    stopped: list[str] = []
+
+    def stop(reason: str) -> None:
+        stopped.append(reason)
+        process.kill()
+
+    def drain(name: str) -> None:
+        stream = getattr(process, name)
+        while chunk := stream.read(65536):
+            if len(kept[name]) + len(chunk) > OUTPUT_LIMIT:
+                stop("the process wrote too much output")
+                break
+            kept[name] += chunk
+
+    readers = [threading.Thread(target=drain, args=(name,)) for name in kept]
+    for reader in readers:
+        reader.start()
+    timer = threading.Timer(seconds, stop, args=("the process exceeded the time limit",))
+    timer.start()
+    try:
+        process.stdin.write(stdin)
+        process.stdin.close()
+    except BrokenPipeError:
+        pass
+    for reader in readers:
+        reader.join()
+    status = process.wait()
+    timer.cancel()
+    for stream in (process.stdout, process.stderr):
+        stream.close()
+    reason = stopped[0] if stopped else None
+    return _Finished(status, bytes(kept["stdout"]), bytes(kept["stderr"]), reason)
 
 
 def _raise_if_cannot_start(line: str) -> None:

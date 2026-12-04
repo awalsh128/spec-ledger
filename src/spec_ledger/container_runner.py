@@ -7,11 +7,13 @@ import dataclasses
 import datetime
 import decimal
 import importlib
+import inspect
 import json
 import os
 import random
 import signal
 import sys
+import time
 
 
 class CaseTimeout(BaseException):
@@ -90,18 +92,37 @@ def loaded_modules(entry, source_modules):
 
 
 def run_case(function, inputs, case_seconds):
+    # A call that does not fit the function is not the function raising anything.
+    try:
+        arguments = {name: decode(value) for name, value in inputs.items()}
+        try:
+            signature = inspect.signature(function)
+        except (TypeError, ValueError):
+            signature = None
+        if signature is not None:
+            signature.bind(**arguments)
+    except Exception as error:
+        return {"outcome": "crash", "detail": f"the inputs do not fit the function: {error}"}
+
+    started = time.monotonic()
     signal.setitimer(signal.ITIMER_REAL, case_seconds)
     try:
-        result = function(**{name: decode(value) for name, value in inputs.items()})
+        result = function(**arguments)
         signal.setitimer(signal.ITIMER_REAL, 0)
+        outcome = None
     except CaseTimeout:
-        return {"outcome": "timeout"}
+        outcome = {"outcome": "timeout"}
     except Exception as error:
-        return {"outcome": "error", "error": type(error).__name__}
+        outcome = {"outcome": "error", "error": type(error).__name__}
     except BaseException as error:
-        return {"outcome": "crash", "detail": type(error).__name__}
+        outcome = {"outcome": "crash", "detail": type(error).__name__}
     finally:
         signal.setitimer(signal.ITIMER_REAL, 0)
+    # The code may have caught the timeout, so the clock decides.
+    if time.monotonic() - started >= case_seconds:
+        return {"outcome": "timeout"}
+    if outcome is not None:
+        return outcome
     try:
         return {"outcome": "value", "value": encode(result)}
     except (TypeError, ValueError, RecursionError) as error:
@@ -123,6 +144,8 @@ def main():
         replies.write(json.dumps(message) + "\n")
         replies.flush()
 
+    # Tells the judge that the container ran, so a later exit is not mistaken for Docker failing.
+    reply({"started": True})
     for line in requests:
         request = json.loads(line)
         entry, _, function_name = request["call"].partition(":")

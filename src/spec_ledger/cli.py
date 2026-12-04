@@ -13,6 +13,8 @@ from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
 from spec_ledger.runner import CannotStart
 
+LOCK_FILES = ("uv.lock", "poetry.lock", "Pipfile.lock")
+
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="spec-ledger")
@@ -38,6 +40,10 @@ def _check(project: Path) -> int:
     except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
         return 1
+    # Nothing is kept until evidence and code hashes exist, so no line here is a trust status.
+    print("Results of this run only: not recorded, and not tied to a code hash.")
+    if any((project / name).is_file() for name in LOCK_FILES):
+        print("Lock files are not used: dependencies are installed from requirements and pyproject.toml.")
     for check in checks:
         print(f"{check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
         if check.unchecked_fields:

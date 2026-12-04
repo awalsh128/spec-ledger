@@ -14,7 +14,7 @@ from ruamel.yaml import YAML, YAMLError
 from spec_ledger.store import locked, replace_file
 
 FORMAT_VERSION = "1"
-EXAMPLES = "examples"
+EXAMPLES, PROPERTY = "examples", "property"
 FLAKY_PASSES_TO_CLEAR = 20  # Q-75
 
 
@@ -38,6 +38,8 @@ class Failure:
     oracle_version: str
     recorded_at: str
     passes: dict[str, int] = field(default_factory=dict)  # passing runs in a row, for flaky names
+    # Property failures: for each name, the case sequences that must pass again (Q-40).
+    replay: dict[str, list] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -46,8 +48,8 @@ class ClauseRun:
 
     clause: str
     started: datetime
-    accepted: tuple[str, ...]  # ids of the examples the clause uses now
-    verdicts: dict[str, str]  # example id to pass | fail | flaky | error, for those that ran
+    accepted: tuple[str, ...]  # ids of the checks of this kind the clause uses now
+    verdicts: dict[str, str]  # check id to pass | fail | flaky | error, for those that ran to an end
     result: str | None
     detail: str
     binding_hash: str
@@ -56,6 +58,9 @@ class ClauseRun:
     env_hash: str
     oracle_version: str
     anchor_matched: bool
+    kind: str = EXAMPLES
+    sequences: dict[str, dict] = field(default_factory=dict)  # a new failing sequence for each name
+    replay_failed: tuple[str, ...] = ()  # names whose stored sequences did not pass again
 
 
 def after_run(entry: Failure | None, run: ClauseRun, now: datetime) -> Failure | None:
@@ -69,9 +74,14 @@ def after_run(entry: Failure | None, run: ClauseRun, now: datetime) -> Failure |
     failed = _joined(entry.failed if entry else (), newly_failed)
     flaky = _joined(entry.flaky if entry else (), [n for n in newly_failed if run.verdicts[n] == "flaky"])
     passes = {**(entry.passes if entry else {}), **{name: 0 for name in newly_failed if name in flaky}}
+    replay = dict(entry.replay) if entry else {}
+    for name, sequence in run.sequences.items():
+        stored = replay.get(name, [])
+        replay[name] = stored if sequence in stored else [*stored, sequence]
+
     return Failure(
         clause=run.clause,
-        kind=EXAMPLES,
+        kind=run.kind,
         result=run.result,
         failed=failed,
         deleted=entry.deleted if entry else (),
@@ -85,6 +95,7 @@ def after_run(entry: Failure | None, run: ClauseRun, now: datetime) -> Failure |
         oracle_version=run.oracle_version,
         recorded_at=now.isoformat(),
         passes=passes,
+        replay=replay,
     )
 
 
@@ -100,6 +111,8 @@ def _clear(entry: Failure, run: ClauseRun) -> Failure:
     cleared = set()
     passes = dict(entry.passes)
     for name in entry.failed:
+        if name in run.replay_failed and name in passes:
+            passes[name] = 0  # twenty in a row (Q-75)
         if name in deleted or run.verdicts.get(name) != "pass":
             continue
         if name in entry.flaky:
@@ -113,6 +126,7 @@ def _clear(entry: Failure, run: ClauseRun) -> Failure:
         failed=tuple(name for name in entry.failed if name not in cleared),
         flaky=tuple(name for name in entry.flaky if name not in cleared),
         passes={name: count for name, count in passes.items() if name not in cleared},
+        replay={name: stored for name, stored in entry.replay.items() if name not in cleared},
     )
 
 
@@ -142,15 +156,18 @@ def load_failures(path: Path) -> tuple[Failure, ...]:
 def _parse_entry(item: dict) -> Failure:
     """Raises ValueError or TypeError for anything but exactly the fields of a Failure."""
     known = {each.name for each in fields(Failure)}
-    required = known - {"passes"}
+    required = known - {"passes", "replay"}
     if not required <= set(item) <= known:
         raise ValueError(f"an entry must have {', '.join(sorted(required))}")
-    values = {"passes": {}, **item}
+    values = {"passes": {}, "replay": {}, **item}
     for name in ("failed", "deleted", "flaky"):
         if not isinstance(values[name], list) or not all(isinstance(each, str) for each in values[name]):
             raise ValueError(f"{name}: expected a list of names")
         values[name] = tuple(values[name])
     values["passes"] = {name: int(count) for name, count in values["passes"].items()}
+    for sequences in values["replay"].values():
+        if not all(_is_sequence(each) for each in sequences):
+            raise ValueError("replay: expected seeds and cases")
     for name in required - {"failed", "deleted", "flaky"}:
         if not isinstance(values[name], str):
             raise ValueError(f"{name}: expected text")
@@ -159,6 +176,15 @@ def _parse_entry(item: dict) -> Failure:
     if not values["failed"]:
         raise ValueError("failed: is empty")
     return Failure(**values)
+
+
+def _is_sequence(value: object) -> bool:
+    if not isinstance(value, dict) or set(value) != {"seeds", "cases"}:
+        return False
+    seeds, cases = value["seeds"], value["cases"]
+    if not isinstance(seeds, dict) or set(seeds) != {"random", "hash"}:
+        return False
+    return isinstance(cases, list) and bool(cases) and all(isinstance(case, dict) for case in cases)
 
 
 def update_failures(path: Path, change: Callable[[tuple[Failure, ...]], tuple[Failure, ...]]) -> None:

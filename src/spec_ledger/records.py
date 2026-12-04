@@ -4,7 +4,8 @@ from collections import Counter
 from itertools import combinations
 
 from spec_ledger.compare import Mismatch, canonical
-from spec_ledger.ledger import Binding, Clause, Example, Ledger
+from spec_ledger.invariants import InvariantError, parse_invariant
+from spec_ledger.ledger import Binding, Clause, Example, Invariant, Ledger
 from spec_ledger.values import UnsupportedTypeError, ValueType, decimal_places, parse_value
 
 RAISES = "raises"
@@ -35,6 +36,8 @@ def record_errors(ledger: Ledger) -> list[str]:
     for record in (*ledger.invariants, *ledger.decisions):
         if record.clause not in clauses:
             errors.append(f"{record.id}: no clause {record.clause}")
+    for invariant in ledger.invariants:
+        errors.extend(_invariant_errors(ledger, clauses.get(invariant.clause), invariant))
     decisions = {f"decision:{decision.id}" for decision in ledger.decisions}
     for example in ledger.examples:
         if example.source.startswith("decision:") and example.source not in decisions:
@@ -71,6 +74,17 @@ def _binding_errors(ledger: Ledger, clause: Clause) -> list[str]:
     for name, value_type in declared:
         errors.extend(f"{clause.id}: domain of {name}: {error}" for error in _bound_errors(value_type))
     return errors
+
+
+def _invariant_errors(ledger: Ledger, clause: Clause | None, invariant: Invariant) -> list[str]:
+    binding = binding_of(ledger, clause) if clause else None
+    if binding is None:
+        return []
+    try:
+        parse_invariant(invariant.text, binding)
+    except InvariantError as error:
+        return [f"{invariant.id}: {error}"]
+    return []
 
 
 def _parts(value_type: ValueType) -> list[ValueType]:

@@ -13,7 +13,7 @@ from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
 from spec_ledger.runner import CannotStart
 
-LOCK_FILES = ("uv.lock", "poetry.lock", "Pipfile.lock")
+UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -23,18 +23,19 @@ def main(argv: list[str] | None = None) -> int:
     read.add_argument("specs", nargs="+", type=Path)
     check = commands.add_parser("check", help="run the accepted examples against the code")
     check.add_argument("project", nargs="?", type=Path, default=Path("."))
+    check.add_argument("--strict", action="store_true", help="also fail when anything was not checked")
     confirm = commands.add_parser("binding-hash", help="print the value that confirms each binding")
     confirm.add_argument("ledger", type=Path)
     arguments = parser.parse_args(argv)
 
     if arguments.command == "check":
-        return _check(arguments.project)
+        return _check(arguments.project, arguments.strict)
     if arguments.command == "binding-hash":
         return _print_binding_hashes(arguments.ledger)
     return _read(arguments.specs)
 
 
-def _check(project: Path) -> int:
+def _check(project: Path, strict: bool) -> int:
     try:
         checks = check_project(project)
     except (ConfigError, LedgerError, CannotStart) as error:
@@ -42,12 +43,15 @@ def _check(project: Path) -> int:
         return 1
     # Nothing is kept until evidence and code hashes exist, so no line here is a trust status.
     print("Results of this run only: not recorded, and not tied to a code hash.")
-    if any((project / name).is_file() for name in LOCK_FILES):
-        print("Lock files are not used: dependencies are installed from requirements and pyproject.toml.")
+    unread = [name for name in UNREAD_LOCK_FILES if (project / name).is_file()]
+    if unread and not (project / "uv.lock").is_file():
+        print(f"Not used: {', '.join(unread)}. Dependencies come from requirements and pyproject.toml.")
     for check in checks:
         print(f"{check.spec} {check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
         if check.unchecked_fields:
             print(f"    no example checks: {', '.join(check.unchecked_fields)}")
+    if strict:
+        return int(not checks or any(check.result != PASS for check in checks))
     return int(any(check.result not in (PASS, None) for check in checks))
 
 

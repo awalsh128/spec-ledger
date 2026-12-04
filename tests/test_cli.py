@@ -1,3 +1,5 @@
+import pytest
+
 from spec_ledger.cli import main
 from spec_ledger.ledger import load_ledger
 from spec_ledger.reader import read_spec
@@ -54,3 +56,14 @@ def test_main_read_shows_the_rule_a_sub_item_belongs_to(tmp_path, capsys):
     main(["read", str(spec)])
 
     assert "    under: Refuse when:\n    it was used." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
+def test_main_check_unchecked_clause_fails_only_when_strict(tmp_path, arguments, expected):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "pricing.md").write_text("Rule.\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text("specs: [pricing.md]\nsource_roots: [src]\n", encoding="utf-8")
+
+    exit_code = main(["check", str(tmp_path), *arguments])
+
+    assert exit_code == expected

@@ -151,6 +151,9 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-141 | Are the M2 oracle tests approved? | Yes |
 | Q-142 | May one line, `pythonpath = .`, be added to the approved oracle `pytest.ini` so the tests load? | Yes |
 | D-53 | Is the reader fixed now for Spec Kit and Kiro specs? | Yes: a sub-item shows its parent items and a lead-in ending in a colon, and `specs` accepts glob patterns. Framework presets stay Phase 2 (Q-26) |
+| Q-143 | Is a sub-item's parent text part of its anchor? | Yes: the anchor hash covers the parent items and lead-in as well as the item |
+| Q-144 | What does `check` do about lock files? | It installs from `uv.lock`. `poetry.lock` and `Pipfile.lock` stay unsupported and are named |
+| Q-145 | Does `check` exit non-zero when something was not checked? | Only with `--strict` |
 
 ## Scope
 
@@ -184,7 +187,7 @@ The reader is deterministic: the same file gives the same proposed clauses. Phas
 3. Show the proposals. The person accepts, edits, merges, splits or discards each. Only accepted clauses become records, because clauses are human-written.
 4. Give each accepted clause an id that is never reused.
 
-A proposed sub-item shows its parent items, and a lead-in paragraph ending in a colon, as context (D-53). Context is not part of the anchor; whether it should be is open.
+A proposed sub-item shows its parent items, and a lead-in paragraph ending in a colon, as context (D-53). The anchor hash covers that context too (Q-143).
 
 The `specs` entries in the configuration are files or relative glob patterns, expanded in sorted order; a pattern that matches nothing is an error. A spec with no ledger yet is reported as not checked.
 

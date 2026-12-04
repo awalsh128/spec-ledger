@@ -23,8 +23,8 @@ class ProposedClause:
     headings: tuple[str, ...]
     text: str
     line: int
-    hash: str  # of the text with whitespace normalized
-    # The lead-in and parent items a sub-item belongs under, outermost first. Shown, not hashed.
+    hash: str  # of the context and text, with whitespace normalized (Q-143)
+    # The lead-in and parent items a sub-item belongs under, outermost first.
     context: tuple[str, ...] = ()
 
 
@@ -139,7 +139,8 @@ class _Walker:
 
     def _add_clause(self, paragraphs: list[SyntaxTreeNode], context: tuple[str, ...]) -> None:
         text = "\n\n".join(_inline_text(paragraph) for paragraph in paragraphs)
-        normalized = " ".join(text.split())
+        # A changed rule above a condition changes what the condition means.
+        normalized = "\0".join(" ".join(part.split()) for part in (*context, text))
         self.clauses.append(
             ProposedClause(
                 headings=tuple(heading for _, heading in self.headings),

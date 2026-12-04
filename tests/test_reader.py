@@ -180,12 +180,28 @@ def test_read_spec_lead_in_reaches_a_list_split_by_markers_or_comments(between):
     assert reading.clauses[-1].context == ("Refused when:",)
 
 
-def test_read_spec_context_does_not_change_the_clause_hash():
-    alone = read_spec("- the order is old.\n").clauses[0]
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        pytest.param("Refused when any is true:", "Refused when all are true:", id="lead-in-changed"),
+        pytest.param("- Refused when:", "- Allowed when:", id="parent-changed"),
+    ],
+)
+def test_read_spec_changed_rule_above_a_sub_item_changes_its_hash(before, after):
+    original = read_spec(f"{before}\n\n  - the order is old.\n").clauses[-1]
 
-    under_lead_in = read_spec("Refused when:\n\n- the order is old.\n").clauses[1]
+    edited = read_spec(f"{after}\n\n  - the order is old.\n").clauses[-1]
 
-    assert under_lead_in.hash == alone.hash
+    assert edited.text == original.text
+    assert edited.hash != original.hash
+
+
+def test_read_spec_rewrapped_rule_above_a_sub_item_keeps_its_hash():
+    original = read_spec("Refused when:\n\n- the order is old.\n").clauses[-1]
+
+    rewrapped = read_spec("Refused\nwhen:\n\n- the order is old.\n").clauses[-1]
+
+    assert rewrapped.hash == original.hash
 
 
 def test_read_spec_kiro_criterion_conditions_carry_the_rule_they_belong_to():

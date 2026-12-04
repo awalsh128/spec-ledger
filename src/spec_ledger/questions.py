@@ -5,11 +5,9 @@ Values are kept as a ledger writes them, and read by declared type only to be co
 """
 
 import hashlib
-import itertools
 import json
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
-from decimal import Decimal
 from pathlib import Path
 
 from spec_ledger.compare import Mismatch, canonical
@@ -171,27 +169,10 @@ def _dismissed(ledger: Ledger, binding: Binding, ids: set, given: dict, outputs:
         if _typed_inputs(binding, witness.get("given")) != given:
             continue
         recorded = [_typed_output(binding, r.get("output")) for r in shown if isinstance(r, dict)]
-        recorded = [output for output in recorded if output is not None]
-        pattern = _pattern(outputs)
-        if any(_pattern(list(some)) == pattern for some in itertools.combinations(recorded, len(outputs))):
+        # Only what was dismissed: a new output at the same input is asked again (Q-164).
+        if all(output in recorded for output in outputs):
             return True
     return False
-
-
-def _pattern(outputs: list[dict]) -> tuple:
-    """Which fields differ and by what amounts; every other value as it is (Q-78)."""
-    differing = _differing(outputs)
-    same = sorted((name, repr(value)) for name, value in outputs[0].items() if name not in differing)
-    columns = []
-    for name in sorted(differing):
-        values = [output.get(name) for output in outputs]
-        if all(isinstance(v, (int, Decimal)) and not isinstance(v, bool) for v in values):
-            low = min(values)
-            columns.append([(name, Decimal(v - low).normalize()) for v in values])
-        else:
-            columns.append([(name, repr(v)) for v in values])
-    rows = sorted(repr(row) for row in zip(*columns))
-    return tuple(sorted(differing)), tuple(same), tuple(rows)
 
 
 def _differing(outputs: list) -> set[str]:

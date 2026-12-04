@@ -64,3 +64,30 @@ def test_search_for_combines_searches_of_clauses_sharing_a_binding(tmp_path):
     found = search_for(tmp_path, "s.md", ledger, binding)
 
     assert [question.settled for question in found.questions] == [False]
+
+
+DISMISSED = """\
+decisions:
+  - id: d1
+    clause: c1
+    outcome: either
+    witness: { given: { at: "2026-01-01T00:00:00+00:00" } }
+    readings:
+      - { name: low, output: { fee: 1.00 } }
+      - { name: high, output: { fee: 2.00 } }
+"""
+
+
+@pytest.mark.parametrize(
+    ("fees", "settled"),
+    [
+        pytest.param(("1.00", "2.00"), True, id="the-dismissed-outputs"),
+        pytest.param(("2", "1.0"), True, id="written-another-way"),
+        pytest.param(("5.00", "6.00"), False, id="same-gap-new-outputs"),
+        pytest.param(("1.00", "3.00"), False, id="one-new-output"),
+    ],
+)
+def test_is_settled_dismissal_covers_only_the_outputs_dismissed(tmp_path, fees, settled):
+    ledger, binding = ledger_of(tmp_path, DISMISSED)
+
+    assert is_settled(ledger, binding, AT, [{"fee": fee} for fee in fees]) is settled

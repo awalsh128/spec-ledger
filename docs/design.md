@@ -156,6 +156,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-145 | Does `check` exit non-zero when something was not checked? | Only with `--strict` |
 | Q-147 | What headline does an orphaned clause get? | Its own, orphaned: never verified, with any recorded failure shown under it |
 | Q-148 | Are the M3 oracle test files approved? | Yes, as at commit fd911a3 |
+| Q-149 | Does a change to the run limits make evidence out of date? | Yes: the limits are part of the environment key |
 
 ## Scope
 
@@ -535,7 +536,7 @@ Evidence matches only when all of these equal their current values (Q-11).
 | --- | --- |
 | `code_hash` | Every file under the configured source roots, plus dependency files, proposed as `pyproject.toml`, requirements and lock files, as paths and contents. Bytecode caches, ledger files, failures files, the state directory and `.git` are left out |
 | `check_hash` | The clause text, anchor, binding, accepted examples and invariants used, in canonical form |
-| `env_hash` | The container image identifier, its Python version and installed distributions with their versions |
+| `env_hash` | The container image identifier, its Python version and installed distributions with their versions, and the run limits (Q-149) |
 | `oracle_version` | The tool version that ran the check, with its pinned generator |
 
 Hashing whole source roots marks evidence out of date more often than hashing one function would. It also catches a change in a helper or a constant, and rechecking costs run time but no model calls. For files under the source roots, the tool hashes the same copy that the container runs, so an edit made during a run cannot attach the old result to new code. Dependency files reach a run through the image build instead, and when the image is rebuilt is [open](#open-until-the-build-needs-them). Hashes use SHA-256 and are shortened only for display.

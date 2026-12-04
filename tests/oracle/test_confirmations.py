@@ -1,6 +1,6 @@
 """O7.1 to O7.5 and O4.14: what only the person's confirmation on the review page may change.
 
-Assumes Q-166 (an unticked decision gets `stale: true`) and Q-167 (confirming rewrites the clause text).
+An unticked decision gets `stale: true` (Q-166), and confirming moved text rewrites the clause text (Q-167).
 """
 
 import threading

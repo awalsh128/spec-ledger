@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from spec_ledger.values import ValueType, parse_value
+from spec_ledger.values import UnsupportedTypeError, ValueType, parse_value
 
 
 @pytest.mark.parametrize(
@@ -36,6 +36,10 @@ def test_parse_value_valid_text_gives_the_declared_python_type(value_type, text,
     [
         pytest.param(ValueType("bool"), "yes", id="bool-word"),
         pytest.param(ValueType("int"), "1.5", id="int-fraction"),
+        pytest.param(ValueType("int"), "1_000", id="int-underscore"),
+        pytest.param(ValueType("int"), " 7 ", id="int-spaces"),
+        pytest.param(ValueType("date"), "20261126", id="date-without-dashes"),
+        pytest.param(ValueType("date"), "2026-W48-4", id="date-week-form"),
         pytest.param(ValueType("decimal", places=2), "abc", id="decimal-word"),
         pytest.param(ValueType("decimal", places=2), "NaN", id="decimal-nan"),
         pytest.param(ValueType("float", places=2), "inf", id="float-infinity"),
@@ -47,3 +51,14 @@ def test_parse_value_valid_text_gives_the_declared_python_type(value_type, text,
 def test_parse_value_text_outside_the_type_raises(value_type, text):
     with pytest.raises(ValueError):
         parse_value(value_type, text)
+
+
+def test_parse_value_datetime_keeps_the_written_offset():
+    moment = parse_value(ValueType("datetime"), "2026-11-30T23:30-08:00")
+
+    assert moment.utcoffset() == datetime.timedelta(hours=-8)
+
+
+def test_parse_value_unsupported_type_is_told_apart_from_a_bad_value():
+    with pytest.raises(UnsupportedTypeError):
+        parse_value(ValueType("set"), "x")

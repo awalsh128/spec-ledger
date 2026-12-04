@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
+from ruamel.yaml import YAML, YAMLError
 
 SKIPPED_KINDS = {
     "fence": "code block",
@@ -13,7 +14,8 @@ SKIPPED_KINDS = {
     "blockquote": "block quote",
     "html_block": "HTML block",
 }
-FRONT_MATTER_FENCE = "---"
+FRONT_MATTER_OPEN = "---"
+FRONT_MATTER_CLOSE = ("---", "...")
 
 
 @dataclass(frozen=True)
@@ -38,7 +40,9 @@ class Reading:
 
 def read_spec(markdown: str) -> Reading:
     """Propose one clause for each list item and each paragraph outside a list."""
-    lines = markdown.splitlines()
+    # Only these end a line in Markdown; str.splitlines would also split on U+2028 and others.
+    text = markdown.removeprefix("\ufeff").replace("\r\n", "\n").replace("\r", "\n")
+    lines = text.split("\n")
     front_matter_lines = _count_front_matter_lines(lines)
     body = "\n".join(lines[front_matter_lines:])
 
@@ -47,15 +51,26 @@ def read_spec(markdown: str) -> Reading:
         walker.skipped.append(SkippedBlock("front matter", 1))
     tokens = MarkdownIt("commonmark").enable("table").parse(body)
     walker.walk(SyntaxTreeNode(tokens))
-    return Reading(tuple(walker.clauses), tuple(walker.skipped))
+    # Anything the parser consumed without a node, such as a link definition, is still listed.
+    for number, line in enumerate(lines[front_matter_lines:], start=front_matter_lines + 1):
+        if line.strip() and number not in walker.read_lines:
+            walker.skipped.append(SkippedBlock("unread line", number))
+    skipped = sorted(walker.skipped, key=lambda block: block.line)
+    return Reading(tuple(walker.clauses), tuple(skipped))
 
 
 def _count_front_matter_lines(lines: list[str]) -> int:
-    if not lines or lines[0].rstrip() != FRONT_MATTER_FENCE:
+    """Front matter is a fenced block at the top that holds a YAML mapping, not any two dividers."""
+    if not lines or lines[0].rstrip() != FRONT_MATTER_OPEN:
         return 0
     for index, line in enumerate(lines[1:], start=1):
-        if line.rstrip() == FRONT_MATTER_FENCE:
-            return index + 1
+        if line.rstrip() not in FRONT_MATTER_CLOSE:
+            continue
+        try:
+            document = YAML(typ="base", pure=True).load("\n".join(lines[1:index]))
+        except YAMLError:
+            return 0
+        return index + 1 if isinstance(document, dict) else 0
     return 0
 
 
@@ -65,14 +80,22 @@ class _Walker:
         self.headings: list[tuple[int, str]] = []  # (level, text), outermost first
         self.clauses: list[ProposedClause] = []
         self.skipped: list[SkippedBlock] = []
+        self.read_lines: set[int] = set()  # lines that belong to some block
 
     def walk(self, node: SyntaxTreeNode) -> None:
         for child in node.children:
             self._visit(child)
 
     def _visit(self, node: SyntaxTreeNode) -> None:
+        if node.type in ("heading", "paragraph", "hr", *SKIPPED_KINDS):
+            first, end = node.map
+            self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
+        elif node.type == "list_item":
+            self.read_lines.add(self._line_of(node))
+
         if node.type == "heading":
             self._enter_heading(node)
+            self.skipped.append(SkippedBlock("heading", self._line_of(node)))
         elif node.type == "paragraph":
             self._add_clause([node])
         elif node.type == "list_item":
@@ -87,6 +110,9 @@ class _Walker:
         paragraphs = [child for child in item.children if child.type == "paragraph"]
         if paragraphs:
             self._add_clause(paragraphs)
+        for paragraph in paragraphs:
+            first, end = paragraph.map
+            self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
         for child in item.children:
             if child.type != "paragraph":
                 self._visit(child)

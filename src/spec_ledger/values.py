@@ -2,8 +2,16 @@
 
 import datetime
 import math
+import re
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
+
+
+WHOLE_NUMBER = re.compile(r"-?[0-9]+")
+
+
+class UnsupportedTypeError(ValueError):
+    """The binding names a type outside the closed set, so the clause cannot be checked."""
 
 
 @dataclass(frozen=True)
@@ -27,6 +35,8 @@ def parse_value(value_type: ValueType, text: str) -> object:
                 raise ValueError(f"not true or false: {text!r}")
             return text == "true"
         case "int":
+            if not WHOLE_NUMBER.fullmatch(text):
+                raise ValueError(f"not a whole number: {text!r}")
             return int(text)
         case "decimal":
             return _parse_decimal(text)
@@ -40,14 +50,17 @@ def parse_value(value_type: ValueType, text: str) -> object:
                 raise ValueError(f"not one of {', '.join(value_type.values)}: {text!r}")
             return text
         case "date":
-            return datetime.date.fromisoformat(text)
+            day = datetime.date.fromisoformat(text)
+            if day.isoformat() != text:
+                raise ValueError(f"not a YYYY-MM-DD date: {text!r}")
+            return day
         case "datetime":
             moment = datetime.datetime.fromisoformat(text)
             if moment.tzinfo is None:
                 raise ValueError(f"date-time has no offset: {text!r}")
             return moment
         case _:
-            raise ValueError(f"unsupported type: {value_type.name}")
+            raise UnsupportedTypeError(f"unsupported type: {value_type.name}")
 
 
 def _parse_decimal(text: str) -> Decimal:

@@ -107,3 +107,40 @@ def test_read_spec_sanctioned_spec_lists_its_tables_and_code_blocks_as_skipped()
 
     kinds = {block.kind for block in reading.skipped}
     assert {"table", "code block", "block quote"} <= kinds
+
+
+@pytest.mark.parametrize(
+    ("text", "clauses"),
+    [
+        pytest.param("---\n\n- Refunds never exceed the total.\n\n---\n", 1, id="rules-between-dividers"),
+        pytest.param("---\ntitle: x\n...\nRule.\n", 1, id="dots-close-front-matter"),
+        pytest.param("﻿# Pricing\n\nRule.\n", 1, id="byte-order-mark"),
+        pytest.param("Orders ship free. - Except to Alaska.\n", 1, id="unicode-line-separator"),
+    ],
+)
+def test_read_spec_unusual_markers_do_not_hide_or_split_rules(text, clauses):
+    reading = read_spec(text)
+
+    assert len(reading.clauses) == clauses
+    assert "title" not in reading.clauses[0].text
+
+
+@pytest.mark.parametrize(
+    ("text", "skipped"),
+    [
+        pytest.param("# Fees SHALL never be negative\n", [("heading", 1)], id="heading"),
+        pytest.param("Late fees are $10.\n---\n", [("heading", 1)], id="setext-heading"),
+        pytest.param("[Rule]: never\n", [("unread line", 1)], id="link-definition"),
+    ],
+)
+def test_read_spec_text_that_is_not_a_clause_is_listed(text, skipped):
+    reading = read_spec(text)
+
+    assert [(block.kind, block.line) for block in reading.skipped] == skipped
+
+
+@pytest.mark.parametrize("spec", FIXTURE_SPECS, ids=lambda path: path.parent.name)
+def test_read_spec_public_spec_has_no_unread_lines(spec):
+    reading = read_spec(spec.read_text(encoding="utf-8"))
+
+    assert [block.line for block in reading.skipped if block.kind == "unread line"] == []

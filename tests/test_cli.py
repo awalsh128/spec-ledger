@@ -1,4 +1,6 @@
 from spec_ledger.cli import main
+from spec_ledger.ledger import load_ledger
+from spec_ledger.reader import read_spec
 
 
 def test_main_read_prints_clauses_and_skipped_blocks(tmp_path, capsys):
@@ -27,3 +29,19 @@ def test_main_read_does_not_change_the_spec(tmp_path):
     main(["read", str(spec)])
 
     assert spec.read_bytes() == b"- Coupons stack.\r\n"
+
+
+def test_main_read_prints_an_anchor_that_loads_in_a_ledger(tmp_path, capsys):
+    spec = tmp_path / "pricing.md"
+    spec.write_text("# Pricing: [gold]\n\n- Coupons stack.\n", encoding="utf-8")
+    main(["read", str(spec)])
+    output = capsys.readouterr().out
+    anchor = next(line.strip() for line in output.splitlines() if line.strip().startswith("anchor:"))
+    ledger_path = tmp_path / "pricing.ledger.yaml"
+    ledger_path.write_text(f"version: 1\nclauses:\n  - id: c1\n    text: t\n    {anchor}\n", encoding="utf-8")
+
+    loaded = load_ledger(ledger_path).clauses[0].anchor
+
+    assert loaded.file == "pricing.md"
+    assert loaded.headings == ("Pricing: [gold]",)
+    assert loaded.hash == read_spec(spec.read_text(encoding="utf-8")).clauses[0].hash

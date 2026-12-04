@@ -82,3 +82,37 @@ def test_load_ledger_unsupported_type_is_kept_for_the_check_to_report(tmp_path):
     ledger = load_ledger(write(tmp_path, text))
 
     assert ledger.clauses[0].binding.inputs["tier"] == ValueType("set")
+
+
+@pytest.mark.parametrize(
+    ("written", "replacement", "problem"),
+    [
+        pytest.param("min: 0,", "mim: 0,", "unknown key mim", id="type-key"),
+        pytest.param("errors: [InvalidCoupon]", "error: [InvalidCoupon]", "unknown key error", id="binding-key"),
+        pytest.param("source: human", "source: genrated", "source: expected human", id="source-typo"),
+        pytest.param("source: human", "source:", "source: is empty", id="source-blank"),
+        pytest.param("binding: c2", "binding: ~", "binding: is empty", id="binding-null"),
+        pytest.param("min: 0,", "min: [0],", "min: expected text", id="min-list"),
+        pytest.param("places: 2, min", 'places: "\u00b2", min', "places: expected a whole number", id="places"),
+        pytest.param("id: e1", "id:", "id: is empty", id="blank-id"),
+    ],
+)
+def test_load_ledger_misspelled_or_empty_value_is_not_silently_accepted(
+    tmp_path, written, replacement, problem
+):
+    path = write(tmp_path, LEDGER.replace(written, replacement, 1))
+
+    with pytest.raises(LedgerError) as raised:
+        load_ledger(path)
+
+    assert problem in str(raised.value)
+
+
+@pytest.mark.parametrize("content", [None, b"\xff\xfe\x00"], ids=["missing", "not-utf8"])
+def test_load_ledger_unreadable_file_raises_ledger_error(tmp_path, content):
+    path = tmp_path / "pricing.ledger.yaml"
+    if content is not None:
+        path.write_bytes(content)
+
+    with pytest.raises(LedgerError):
+        load_ledger(path)

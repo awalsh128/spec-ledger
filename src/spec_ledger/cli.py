@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.checks import PASS, binding_hash, check_project
+from spec_ledger.checks import PASS, ClauseCheck, binding_hash, check_project
 from spec_ledger.config import ConfigError
 from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
@@ -60,13 +60,29 @@ def _check(project: Path, strict: bool) -> int:
         print(f"{check.spec} {check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
         if check.unchecked_fields:
             print(f"    no example checks: {', '.join(check.unchecked_fields)}")
+        if check.properties:
+            found = check.properties
+            print(f"    invariants: {found.result or 'not checked'}  {found.reason}".rstrip())
     if recorded.exit_code:
         print("A failure or record error is outstanding: see report.")
-    failed = recorded.exit_code or any(check.result not in (PASS, None) for check in checks)
+    results = [check.result for check in checks]
+    results += [check.properties.result for check in checks if check.properties]
+    failed = recorded.exit_code or any(result not in (PASS, None) for result in results)
     if strict:
-        unchecked = any(check.result != PASS or check.unchecked_fields for check in checks)
+        unchecked = any(_not_checked(check) for check in checks)
         return int(bool(failed or not checks or unchecked))
     return int(bool(failed))
+
+
+def _not_checked(check: ClauseCheck) -> bool:
+    """Whether strict mode must fail for this clause: something in it did not run and pass."""
+    properties = check.properties.result if check.properties else None
+    if check.properties and properties != PASS:
+        return True
+    # A clause may rest on invariants alone; its example result is then empty.
+    if check.result is None and properties == PASS:
+        return False
+    return check.result != PASS or bool(check.unchecked_fields)
 
 
 def _report(project: Path, fresh: bool) -> int:

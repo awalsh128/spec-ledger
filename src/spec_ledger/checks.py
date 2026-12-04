@@ -11,17 +11,29 @@ from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from spec_ledger.compare import Mismatch, canonical, decode, encode
 from spec_ledger.config import load_config
 from spec_ledger import evidence
 from spec_ledger.evidence import Evidence, Keys, check_hash, store_evidence
-from spec_ledger.failures import ClauseRun, FailuresError, after_run, load_failures, update_failures
+from spec_ledger.failures import (
+    EXAMPLES,
+    PROPERTY,
+    ClauseRun,
+    FailuresError,
+    after_run,
+    load_failures,
+    update_failures,
+)
 from spec_ledger.ledger import Binding, Example, Ledger, LedgerError, load_ledger
 from spec_ledger.reader import MATCHED, anchor_states, read_spec
 from spec_ledger.records import GENERATED, RAISES, binding_of, record_errors
 from spec_ledger.runner import CannotStart, Runner, Seeds
 from spec_ledger.values import ValueType, parse_value
+
+if TYPE_CHECKING:
+    from spec_ledger.properties import PropertyCheck
 
 PASS, FAIL, FLAKY, ERROR, RECORD_ERROR = "pass", "fail", "flaky", "error", "record_error"
 REPEATS = 2
@@ -36,11 +48,12 @@ class ClauseCheck:
     unchecked_fields: tuple[str, ...] = ()
     seeds: tuple[Seeds, ...] = ()  # of every run, so a result can be reproduced
     spec: str = ""  # clause ids are unique only within one spec's ledger
+    properties: "PropertyCheck | None" = None  # when the clause has invariants
     verdicts: tuple[tuple[str, str], ...] = ()  # (example id, verdict) for each example that was judged
 
 
 @dataclass(frozen=True)
-class _Run:
+class Run:
     verdict: str
     outcome: object  # what came back, for telling runs apart
     reason: str = ""
@@ -64,13 +77,13 @@ def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
         return ClauseCheck(clause_id, RECORD_ERROR, "; ".join(errors))
 
     examples = [e for e in ledger.examples if e.clause == clause_id and e.source != GENERATED]
-    binding, reason = _checkable_binding(ledger, clause_id)
+    binding, reason = checkable_binding(ledger, clause_id)
     if binding is None:
         return ClauseCheck(clause_id, None, reason)
     if not examples:
         return ClauseCheck(clause_id, None, "no checks: the clause has no accepted example")
 
-    results: list[tuple[str, _Run]] = []
+    results: list[tuple[str, Run]] = []
     seeds: list[Seeds] = []
     for example in examples:
         try:
@@ -79,7 +92,7 @@ def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
             if not seeds:
                 return ClauseCheck(clause_id, None, str(error))
             # Code already ran, so what was found stands and the rest is an error.
-            results.append((example.id, _Run(ERROR, None, str(error))))
+            results.append((example.id, Run(ERROR, None, str(error))))
             break
 
     # An intermittent error clears like a flaky one: one lucky run is not enough.
@@ -97,7 +110,7 @@ def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
     return ClauseCheck(clause_id, PASS, summary, unchecked, tuple(seeds), verdicts=verdicts)
 
 
-def _checkable_binding(ledger: Ledger, clause_id: str) -> tuple[Binding | None, str]:
+def checkable_binding(ledger: Ledger, clause_id: str) -> tuple[Binding | None, str]:
     clause = next((c for c in ledger.clauses if c.id == clause_id), None)
     binding = binding_of(ledger, clause) if clause else None
     if binding is None:
@@ -110,7 +123,7 @@ def _checkable_binding(ledger: Ledger, clause_id: str) -> tuple[Binding | None, 
     return binding, ""
 
 
-def _check_example(example: Example, binding: Binding, runner: Runner, used: list[Seeds]) -> _Run:
+def _check_example(example: Example, binding: Binding, runner: Runner, used: list[Seeds]) -> Run:
     """Run the example in fresh processes with different seeds (Q-57), noting the seeds in `used`.
 
     Raises CannotStart only when none of this example's runs started.
@@ -130,10 +143,10 @@ def _check_example(example: Example, binding: Binding, runner: Runner, used: lis
         except CannotStart as error:
             if not runs:
                 raise
-            return _Run(ERROR, None, str(error))
+            return Run(ERROR, None, str(error))
         used.append(seeds)
         if output.failure is not None:
-            runs.append(_Run(ERROR, None, output.failure))
+            runs.append(Run(ERROR, None, output.failure))
             continue
         runs.append(_judge_reply(output.lines, example, binding, runner))
 
@@ -142,31 +155,51 @@ def _check_example(example: Example, binding: Binding, runner: Runner, used: lis
         if run.verdict == ERROR:
             return replace(run, intermittent=differ)
     if differ:
-        return _Run(FLAKY, None, "runs gave different outcomes")
+        return Run(FLAKY, None, "runs gave different outcomes")
     return runs[0]
 
 
-def _judge_reply(lines: tuple[str, ...], example: Example, binding: Binding, runner: Runner) -> _Run:
+def _judge_reply(lines: tuple[str, ...], example: Example, binding: Binding, runner: Runner) -> Run:
     if len(lines) != 1:
-        return _Run(ERROR, None, f"expected one reply, got {len(lines)}")
+        return Run(ERROR, None, f"expected one reply, got {len(lines)}")
+    outcome = read_reply(lines[0], "1", binding, runner)
+    if outcome.verdict != PASS:
+        return outcome
+    kind, got = outcome.outcome
+    if kind == "raised":
+        return _judge_raised(got, example, outcome)
+    return _judge_value(got, example, binding, outcome)
+
+
+def read_reply(line: str, case_id: str, binding: Binding, runner: Runner) -> Run:
+    """What one reply shows, before any expectation: PASS with ("value" | "raised", what came back),
+    FAIL for a value the binding excludes, or ERROR when there is no outcome to judge."""
     try:
-        reply = json.loads(lines[0])
+        reply = json.loads(line)
     except (json.JSONDecodeError, RecursionError):
-        return _Run(ERROR, None, "unreadable reply")
-    if not isinstance(reply, dict) or reply.get("id") != "1":
-        return _Run(ERROR, None, "reply does not answer the case sent")
+        return Run(ERROR, None, "unreadable reply")
+    if not isinstance(reply, dict) or reply.get("id") != case_id:
+        return Run(ERROR, None, "reply does not answer the case sent")
 
     wrong_source = _loaded_from_elsewhere(reply.get("modules"), binding, runner)
     if wrong_source:
-        return _Run(ERROR, None, wrong_source)
+        return Run(ERROR, None, wrong_source)
 
     match reply.get("outcome"):
         case "value":
-            return _judge_value(reply.get("value"), example, binding)
+            encoded = reply.get("value")
+            try:
+                outputs = _read_outputs(encoded, binding.outputs)
+            except Mismatch as mismatch:
+                return Run(FAIL, ("invalid", json.dumps(encoded, sort_keys=True)), str(mismatch))
+            return Run(PASS, ("value", outputs))
         case "error":
-            return _judge_raised(reply.get("error"), example, binding)
+            name = reply.get("error")
+            if name not in binding.errors:
+                return Run(ERROR, None, f"raised {name}, which the binding does not list")
+            return Run(PASS, ("raised", name))
         case other:
-            return _Run(ERROR, None, f"no outcome to judge: {other} {reply.get('detail', '')}".rstrip())
+            return Run(ERROR, None, f"no outcome to judge: {other} {reply.get('detail', '')}".rstrip())
 
 
 def _loaded_from_elsewhere(modules: object, binding: Binding, runner: Runner) -> str:
@@ -182,31 +215,22 @@ def _loaded_from_elsewhere(modules: object, binding: Binding, runner: Runner) ->
     return ""
 
 
-def _judge_raised(name: object, example: Example, binding: Binding) -> _Run:
-    if name not in binding.errors:
-        return _Run(ERROR, None, f"raised {name}, which the binding does not list")
-    expected = example.expect.get(RAISES)
-    if name == expected:
-        return _Run(PASS, ("raised", name))
-    return _Run(FAIL, ("raised", name), f"raised {name}")
+def _judge_raised(name: str, example: Example, outcome: Run) -> Run:
+    if name == example.expect.get(RAISES):
+        return outcome
+    return Run(FAIL, outcome.outcome, f"raised {name}")
 
 
-def _judge_value(encoded: object, example: Example, binding: Binding) -> _Run:
-    """Every declared output must be a valid value; the listed ones must also match."""
-    try:
-        outputs = _read_outputs(encoded, binding.outputs)
-    except Mismatch as mismatch:
-        return _Run(FAIL, ("invalid", json.dumps(encoded, sort_keys=True)), str(mismatch))
-
-    outcome = ("value", outputs)
+def _judge_value(outputs: dict, example: Example, binding: Binding, outcome: Run) -> Run:
+    """Every declared output was valid; the listed ones must also match."""
     if RAISES in example.expect:
-        return _Run(FAIL, outcome, f"returned a value instead of raising {example.expect[RAISES]}")
+        return Run(FAIL, outcome.outcome, f"returned a value instead of raising {example.expect[RAISES]}")
     for name, raw in example.expect.items():
         value_type = binding.outputs[name]
         expected = canonical(value_type, parse_value(value_type, raw))
         if outputs[name] != expected:
-            return _Run(FAIL, outcome, f"{name} is {outputs[name]}, expected {raw}")
-    return _Run(PASS, outcome)
+            return Run(FAIL, outcome.outcome, f"{name} is {outputs[name]}, expected {raw}")
+    return outcome
 
 
 def _read_outputs(encoded: object, declared: dict[str, ValueType]) -> dict[str, object]:
@@ -262,26 +286,47 @@ def _check_spec(root: Path, spec: str, runner: Runner, started: datetime) -> lis
     except FailuresError as error:
         return [ClauseCheck(clause.id, RECORD_ERROR, str(error)) for clause in ledger.clauses]
 
-    checks = [check_clause(ledger, clause.id, runner) for clause in ledger.clauses]
+    # Imported here because property checks are built on the judging in this module.
+    from spec_ledger.properties import check_properties, replays_clean
+
+    path = failures_path(root, spec)
+    entries = {e.clause: e for e in load_failures(path) if e.kind == PROPERTY}
+    checks, replayed = [], {}
+    for clause in ledger.clauses:
+        check = check_clause(ledger, clause.id, runner)
+        if any(i.clause == clause.id for i in ledger.invariants) and not errors:
+            # Stored sequences first, then a full pass in the same run (Q-40).
+            entry = entries.get(clause.id)
+            for name, sequences in (entry.replay if entry else {}).items():
+                replayed[clause.id, name] = replays_clean(ledger, clause.id, name, sequences, runner)
+            check = replace(check, properties=check_properties(ledger, clause.id, runner))
+        checks.append(check)
     if not errors:
         try:
-            _record(root, spec, ledger, checks, runner, started)
+            _record(root, spec, ledger, checks, runner, started, replayed)
         except (OSError, FailuresError) as error:
             checks.append(ClauseCheck("-", RECORD_ERROR, f"results could not be recorded: {error}"))
     return checks
 
 
 def _record(
-    root: Path, spec: str, ledger: Ledger, checks: list[ClauseCheck], runner: Runner, started: datetime
+    root: Path,
+    spec: str,
+    ledger: Ledger,
+    checks: list[ClauseCheck],
+    runner: Runner,
+    started: datetime,
+    replayed: dict,
 ) -> None:
-    runs = _clause_runs(root, spec, ledger, checks, runner, started)
+    recorded = _recorded(root, spec, ledger, checks, runner, started, replayed)
     now = datetime.now(UTC)
 
     def apply(entries):
-        by_clause = {entry.clause: entry for entry in entries}
-        for run in runs:
-            by_clause[run.clause] = after_run(by_clause.get(run.clause), run, now)
-        return tuple(entry for entry in by_clause.values() if entry is not None)
+        by_key = {(entry.clause, entry.kind): entry for entry in entries}
+        for run, _ in recorded:
+            key = (run.clause, run.kind)
+            by_key[key] = after_run(by_key.get(key), run, now)
+        return tuple(entry for entry in by_key.values() if entry is not None)
 
     # Failures first: if writing stops part way, a failure must not be the thing lost.
     update_failures(failures_path(root, spec), apply)
@@ -294,19 +339,20 @@ def _record(
                 result=run.result,
                 detail=run.detail,
                 keys=Keys(run.code_hash, run.check_hash, run.env_hash, run.oracle_version),
-                runs=tuple(asdict(seeds) for seeds in check.seeds),
+                runs=tuple(asdict(seeds) for seeds in outcome.seeds),
                 checked_at=now.isoformat(),
+                kind=run.kind,
+                case_seed=getattr(outcome, "case_seed", 0),
             )
-            for run, check in zip(runs, checks)
+            for run, outcome in recorded
             # A check that could not start leaves no evidence.
             if run.result is not None
         ],
     )
 
 
-def _clause_runs(
-    root: Path, spec: str, ledger: Ledger, checks: list[ClauseCheck], runner: Runner, started: datetime
-) -> list[ClauseRun]:
+def _recorded(root, spec, ledger, checks, runner, started, replayed) -> list[tuple[ClauseRun, object]]:
+    """For each clause and kind of check: what the failures file needs, with the check it came from."""
     try:
         reading = read_spec((root / spec).read_text(encoding="utf-8"))
         anchors = [(clause.anchor.headings, clause.anchor.hash) for clause in ledger.clauses]
@@ -314,31 +360,51 @@ def _clause_runs(
     except (OSError, UnicodeDecodeError):
         states = [None] * len(ledger.clauses)
 
-    runs = []
+    recorded = []
     for clause, check, state in zip(ledger.clauses, checks, states):
         binding = binding_of(ledger, clause)
-        environment = ""
-        if check.result is not None:
-            try:
-                environment = runner.environment_hash()
-            except CannotStart:
-                environment = "unknown"  # never equal to a current one
-        runs.append(
-            ClauseRun(
+
+        def run_of(kind, outcome, accepted, verdicts, detail, sequences, clause=clause, state=state):
+            ran = outcome is not None and outcome.result is not None
+            environment = ""
+            if ran:
+                try:
+                    environment = runner.environment_hash()
+                except CannotStart:
+                    environment = "unknown"  # never equal to a current one
+            return ClauseRun(
                 clause=clause.id,
                 started=started,
-                accepted=tuple(
-                    e.id for e in ledger.examples if e.clause == clause.id and e.source != GENERATED
-                ),
-                verdicts=dict(check.verdicts),
-                result=check.result,
-                detail=check.reason,
+                accepted=accepted,
+                verdicts=verdicts,
+                result=outcome.result if ran else None,
+                detail=detail,
                 binding_hash=binding_hash(binding) if binding else "",
-                code_hash=runner.code_hash if check.result is not None else "",
+                code_hash=runner.code_hash if ran else "",
                 check_hash=check_hash(ledger, clause.id),
                 env_hash=environment,
                 oracle_version=evidence.ORACLE_VERSION,
                 anchor_matched=state == MATCHED,
+                kind=kind,
+                sequences=sequences,
             )
-        )
-    return runs
+
+        examples = tuple(e.id for e in ledger.examples if e.clause == clause.id and e.source != GENERATED)
+        run = run_of(EXAMPLES, check, examples, dict(check.verdicts), check.reason, {})
+        recorded.append((run, check))
+
+        # Recorded even with no invariant left, so a deleted one is marked deleted.
+        invariants = tuple(i.id for i in ledger.invariants if i.clause == clause.id)
+        found = check.properties
+        results = found.invariants if found else ()
+        verdicts, sequences = {}, {}
+        for result in results:
+            if result.result in (FAIL, FLAKY, ERROR):
+                verdicts[result.id] = result.result
+                if result.sequence:
+                    sequences[result.id] = result.sequence
+            elif result.result == PASS and replayed.get((clause.id, result.id), True):
+                verdicts[result.id] = PASS
+        detail = found.reason if found else ""
+        recorded.append((run_of(PROPERTY, found, invariants, verdicts, detail, sequences), found))
+    return recorded

@@ -41,6 +41,8 @@ class Evidence:
     keys: Keys
     runs: tuple[dict[str, int], ...]  # the seeds of each repeat
     checked_at: str
+    kind: str = "examples"  # examples | property
+    case_seed: int = 0  # property: the seed the cases came from
 
 
 def check_hash(ledger: Ledger, clause_id: str) -> str:
@@ -61,8 +63,8 @@ def check_hash(ledger: Ledger, clause_id: str) -> str:
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
-def load_evidence(root: Path) -> dict[tuple[str, str], Evidence]:
-    """The latest evidence for each spec and clause. A damaged file counts as none."""
+def load_evidence(root: Path) -> dict[tuple[str, str, str], Evidence]:
+    """The latest evidence for each spec, clause and kind. A damaged file counts as none."""
     path = root / STATE_DIR / "evidence.yaml"
     try:
         document = YAML(typ="safe", pure=True).load(path.read_text(encoding="utf-8"))
@@ -72,7 +74,7 @@ def load_evidence(root: Path) -> dict[tuple[str, str], Evidence]:
         ]
     except (OSError, UnicodeDecodeError, YAMLError, TypeError, KeyError):
         return {}
-    return {(record.spec, record.clause): record for record in records}
+    return {(record.spec, record.clause, record.kind): record for record in records}
 
 
 def store_evidence(root: Path, new: list[Evidence]) -> None:
@@ -83,7 +85,7 @@ def store_evidence(root: Path, new: list[Evidence]) -> None:
     (state / ".gitignore").write_text("*\n", encoding="utf-8")
     with locked(state):
         records = load_evidence(root)
-        records.update({(record.spec, record.clause): record for record in new})
+        records.update({(record.spec, record.clause, record.kind): record for record in new})
         output = io.StringIO()
         yaml = YAML(typ="safe", pure=True)
         yaml.default_flow_style = False

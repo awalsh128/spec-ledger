@@ -157,6 +157,10 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-147 | What headline does an orphaned clause get? | Its own, orphaned: never verified, with any recorded failure shown under it |
 | Q-148 | Are the M3 oracle test files approved? | Yes, as at commit fd911a3 |
 | Q-149 | Does a change to the run limits make evidence out of date? | Yes: the limits are part of the environment key |
+| Q-152 | Are cross-field input limits part of M4? | No, they are left out |
+| Q-153 | Does a replayed failing case that now raises a listed error pass? | No, it stays failing |
+| Q-154 | Are passing outputs compared across the two orders? | Yes, a difference is flaky |
+| Q-155 | Are the M4 oracle test files approved? | Yes, as at commit e5e719a, including the replaced M3 test |
 
 ## Scope
 
@@ -410,7 +414,7 @@ Probes come from these sources, in this order, de-duplicated after canonical ser
 4. Numbers and quoted words from the clause text and invariants, with their neighbors.
 5. Random inputs from the binding's domain, from a recorded seed.
 
-The generator is Hypothesis only if an early prototype shows that one seed gives an identical list of cases in two processes and after an unrelated edit to the source, with the generator driven from the judge side and its saved-example store off. Otherwise the tool has its own generator (Q-50). Neither has been tried. The prototype comes before property checks are built.
+The prototype was run on 2026-12-04 with Hypothesis 6.170.28: one seed gave identical cases in two processes, but different cases after an unrelated edit to a module it imported, so the tool has its own generator. The rule was: Hypothesis only if an early prototype shows that one seed gives an identical list of cases in two processes and after an unrelated edit to the source, with the generator driven from the judge side and its saved-example store off. Otherwise the tool has its own generator (Q-50). Neither has been tried. The prototype comes before property checks are built.
 
 The search records how many probes each source produced and how many found a disagreement.
 
@@ -503,7 +507,7 @@ The oracle is the judge plus the checks it builds from the records, with no mode
 
 "Error" means the check started and the code gave no outcome to judge: it failed to import, crashed, timed out, returned a value that cannot be serialized or broke the [runner protocol](#runner-protocol), loaded the entry point or a source-root module from outside the run copy, or an invariant could not be evaluated.
 
-**Property checks.** For each invariant, generate cases from the binding's domain with a recorded seed and run them in two orders (Q-57). Cases may share a runner process for speed; a failing case is repeated in a fresh one, and differing results give "flaky". A failure is shrunk and shown. Whether passing cases are also compared between the two orders is open. The sequence of cases run in that process up to the failure is kept for replay (Q-40). Shared processes can hide a failure that depends on earlier calls.
+**Property checks.** For each invariant, generate cases from the binding's domain with a recorded seed and run them in two orders (Q-57). Cases may share a runner process for speed; a failing case is repeated in a fresh one, and differing results give "flaky". A failure is shrunk and shown. Passing outputs are also compared between the two orders, and a difference is flaky (Q-154). The sequence of cases run in that process up to the failure is kept for replay (Q-40). Shared processes can hide a failure that depends on earlier calls.
 
 A property pass needs at least 100 evaluated cases for the invariant (Q-20), or every input of a domain smaller than 100 (Q-30), and states the number and whether it is the whole domain. Cases are distinct inputs, and one skipped because the function raised a listed error is not evaluated. For a small domain, the tool lists every input the binding allows, after cross-field limits, and runs each one. A domain the tool cannot list, or an empty one, cannot pass this way. It passes only when every input is evaluated, so a listed error on any of them leaves the result "too few" (Q-34). A result that is short of cases and has no failure is "too few", which is not a pass.
 
@@ -587,7 +591,7 @@ What a clearing pass needs:
 
 - **A current run** (Q-43). Nothing is cleared while the clause is source changed or orphaned, or by a run that started before the failure was recorded. A run on uncommitted code may clear a failure, so a fresh clone can show none while the committed code still fails.
 - **An unchanged or confirmed binding** (Q-41). While the binding differs from the one the failure was recorded with, nothing is cleared until the person confirms the change on the review page.
-- **Replay** (Q-40). A property failure clears only when every stored case sequence passes again, in order and with its recorded seeds, and a full property pass follows in the same run. Whether a stored case that now raises a listed error passes, and whether replay is required for each name or for the whole entry, are open.
+- **Replay** (Q-40). A property failure clears only when every stored case sequence passes again, in order and with its recorded seeds, and a full property pass follows in the same run. A stored failing case that now raises a listed error does not pass (Q-153). Replay is kept for each name; whether it should instead cover the whole entry is open.
 - **Repeats for flaky checks** (Q-40). A flaky failure needs twenty passing runs in a row (Q-75). In our judgment that is still not proof: if runs were independent, a check failing one run in ten would pass twenty in a row about 12% of the time. Whether a flaky example failure also reruns its stored seeds is open.
 
 A stored case that no longer fits the binding does not clear the failure on its own. When the person confirms the binding change, such cases are dropped, and the failure clears once the remaining cases and a full property pass succeed (Q-76).
@@ -821,7 +825,6 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - An orphaned clause has no way back to its new text; confirming its removal drops its failure, and the re-proposed block starts clean.
 - With `report --fresh`, which ignores stored evidence, a clause with a counting decision whose check cannot start, for instance because its function was removed, reads "human-confirmed".
 - Whether confirming changed text rewrites the clause's `text` and marks the search as made before a change.
-- Whether a replayed case that now raises a listed error passes, which would clear a failure without evaluating it.
 - Editing a lead-in line or parent list item leaves the items under it matched, with their evidence.
 - Whether replay is required for each failed name or for the whole entry.
 - Whether `check`, like `report`, reads every failures file in the repository.
@@ -833,7 +836,6 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - The anchor hash joins all runs of whitespace, so a change to spacing inside a code span leaves it unchanged, and so does a change to a link definition a clause cites.
 - Whether discarded blocks count as unmatched, which decides "source changed" or "orphaned" and can differ in a fresh clone.
 - Shrinking keeps the candidate split but not the differing fields, so a question can move to another disagreement; whether merging and suppression act before or after shrinking.
-- Whether passing property cases are compared between the two orders; if not, an order effect can read "property-checked".
 - Removing the decision behind a suppressed question regroups nothing, so the clause can read verified until a new search.
 - After a text change, old accepted examples and invariants still set candidates aside and enter the prompt, which can hide a disagreement.
 - Two clauses sharing a binding can hold contradicting examples; whether that is a record error.

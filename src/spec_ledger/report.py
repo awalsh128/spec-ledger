@@ -12,7 +12,7 @@ from spec_ledger.checks import PASS, binding_hash, check_project, failures_path,
 from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
 from spec_ledger.docker_runner import DockerRunner
 from spec_ledger.evidence import Evidence, Keys, check_hash, load_evidence
-from spec_ledger.failures import Failure, FailuresError, load_failures
+from spec_ledger.failures import EXAMPLES, PROPERTY, Failure, FailuresError, load_failures
 from spec_ledger.ledger import DECISION_SOURCE_PREFIX, Clause, Ledger, LedgerError, load_ledger
 from spec_ledger.reader import ORPHANED, SOURCE_CHANGED, anchor_states, read_spec
 from spec_ledger.records import GENERATED, binding_of, record_errors
@@ -75,7 +75,7 @@ def report_project(root: Path, runner: Runner | None = None, fresh: bool = False
             for clause, state in zip(ledger.clauses, context.anchor_states):
                 clauses.append(context.status(clause, state))
                 live.add((failures_path(root, spec).resolve(), clause.id))
-                still_failing |= clause.id in context.failures
+                still_failing |= any(key[0] == clause.id for key in context.failures)
 
     removed = []
     # Every failures file, so that deleting a ledger or dropping a spec hides nothing (Q-42).
@@ -111,9 +111,9 @@ class _SpecContext:
     spec: str
     ledger: Ledger
     runner: Runner | None
-    stored: dict[tuple[str, str], Evidence]
+    stored: dict[tuple[str, str, str], Evidence]
     anchor_states: list[str]
-    failures: dict[str, Failure]
+    failures: dict[tuple[str, str], Failure]  # by clause and kind
     record_errors: tuple[str, ...]
     flags: tuple[str, ...]
 
@@ -121,7 +121,7 @@ class _SpecContext:
     def read(cls, root, spec, ledger, runner, stored) -> "_SpecContext":
         errors = record_errors(ledger)
         try:
-            failures = {entry.clause: entry for entry in load_failures(failures_path(root, spec))}
+            failures = {(e.clause, e.kind): e for e in load_failures(failures_path(root, spec))}
         except FailuresError as error:
             failures = {}
             errors.append(str(error))
@@ -137,10 +137,12 @@ class _SpecContext:
 
     def status(self, clause: Clause, anchor_state: str) -> ClauseStatus:
         examples = [e for e in self.ledger.examples if e.clause == clause.id and e.source != GENERATED]
-        found = self.stored.get((self.spec, clause.id))
-        stale = self._why_not_current(clause, found) if found else ""
-        current_pass = found is not None and not stale and found.result == PASS
-        failure = self.failures.get(clause.id)
+        invariants = [i for i in self.ledger.invariants if i.clause == clause.id]
+        found = self.stored.get((self.spec, clause.id, EXAMPLES))
+        properties = self.stored.get((self.spec, clause.id, PROPERTY))
+        examples_pass = self._is_current_pass(clause, found)
+        properties_pass = bool(invariants) and self._is_current_pass(clause, properties)
+        failures = [self.failures[clause.id, k] for k in (EXAMPLES, PROPERTY) if (clause.id, k) in self.failures]
         decisions = {
             f"{DECISION_SOURCE_PREFIX}{d.id}"
             for d in self.ledger.decisions
@@ -148,30 +150,44 @@ class _SpecContext:
         }
         facts = Facts(
             source_changed=anchor_state == SOURCE_CHANGED,
-            failing=bool(failure or self.record_errors),
+            failing=bool(failures or self.record_errors),
             ambiguous=False,  # open questions arrive with search (M6)
-            property_checked=False,  # invariants are not run yet (M4)
-            example_verified=bool(examples) and current_pass,
-            human_confirmed=found is None and any(e.source in decisions for e in examples),
+            property_checked=properties_pass and (not examples or examples_pass),
+            example_verified=bool(examples) and examples_pass,
+            human_confirmed=not (found or properties) and any(e.source in decisions for e in examples),
         )
         name = status.ORPHANED if anchor_state == ORPHANED else headline(facts)
 
         parts = []
-        if name == "example_verified":
+        if name == "property_checked":
+            parts = self._verified_parts(clause, examples, properties)
+        elif name == "example_verified":
             parts = self._verified_parts(clause, examples, found)
+            if invariants:
+                parts.extend(self._invariant_parts(clause, invariants, properties))
         elif name == "failing" and self.record_errors:
             parts = [f"record error: {'; '.join(self.record_errors)}", "not checked"]
         elif name == "human_confirmed":
             parts = ["not checked"]
         elif name == UNCHECKED:
-            parts = self._unchecked_parts(clause, examples, found, stale)
-        elif not failure:
+            parts = self._unchecked_parts(clause, examples, found or properties)
+        elif not failures:
             parts = ["not checked"]
-        if failure:
+        for failure in failures:
             parts.extend(self._failure_parts(clause, failure))
         label = name.replace("_", "-") if name != "source_changed" else "source changed"
         line = f"{label}: {'; '.join(parts)}"
         return ClauseStatus(self.spec, clause.id, name, line, self.flags)
+
+    def _is_current_pass(self, clause: Clause, found: Evidence | None) -> bool:
+        return found is not None and found.result == PASS and not self._why_not_current(clause, found)
+
+    def _invariant_parts(self, clause: Clause, invariants: list, found: Evidence | None) -> list[str]:
+        """Why the invariants do not count, beside a verified examples line."""
+        if found is None:
+            return [f"{invariant.id} not checked" for invariant in invariants]
+        stale = self._why_not_current(clause, found)
+        return [f"invariants: {stale or found.detail}"]
 
     def _why_not_current(self, clause: Clause, found: Evidence) -> str:
         """Empty when all four keys equal their current values."""
@@ -189,29 +205,32 @@ class _SpecContext:
 
     def _verified_parts(self, clause: Clause, examples: list, found: Evidence) -> list[str]:
         answered = sum(e.source.startswith(DECISION_SOURCE_PREFIX) for e in examples)
-        parts = [
-            f"{len(examples)} of {len(examples)} examples at {found.keys.code_hash[:12]}",
+        code = found.keys.code_hash[:12]
+        if found.kind == PROPERTY:
+            parts = [f"{found.detail} at {code}", f"{len(examples)} examples"]
+        else:
+            parts = [f"{len(examples)} of {len(examples)} examples at {code}"]
+        parts += [
             f"sources: {len(examples) - answered} human, {answered} from an answer",
             "invariants are as written in the ledger and authorship is not established",
-            "not detected: behavior outside these examples, or that depends on the clock",
+            "not detected: behavior outside these checks, or that depends on the clock",
         ]
         binding = binding_of(self.ledger, clause)
         listed = {name for example in examples for name in example.expect}
         unchecked = [name for name in binding.outputs if name not in listed]
         if unchecked:
             parts.append(f"no example checks: {', '.join(unchecked)}")
-        parts.extend(f"{i.id} not checked" for i in self.ledger.invariants if i.clause == clause.id)
         return parts
 
-    def _unchecked_parts(self, clause: Clause, examples: list, found: Evidence | None, stale: str) -> list[str]:
-        if found and stale:
-            return [f"{stale}; was {found.result} at {found.keys.code_hash[:12]}"]
+    def _unchecked_parts(self, clause: Clause, examples: list, found: Evidence | None) -> list[str]:
         if found:
-            return [f"{found.result} at {found.keys.code_hash[:12]}"]
+            was = f"{found.result} at {found.keys.code_hash[:12]}"
+            stale = self._why_not_current(clause, found)
+            return [f"{stale}; was {was}"] if stale else [was, found.detail]
         if binding_of(self.ledger, clause) is None:
             return ["not checked: no binding"]
-        if not examples:
-            return ["not checked: no accepted example"]
+        if not examples and not any(i.clause == clause.id for i in self.ledger.invariants):
+            return ["not checked: no accepted example or invariant"]
         return ["not checked"]
 
     def _failure_parts(self, clause: Clause, failure: Failure) -> list[str]:

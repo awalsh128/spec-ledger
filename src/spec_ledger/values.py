@@ -1,13 +1,16 @@
-"""The closed set of value types a binding declares, and reading ledger text as those types."""
+"""The closed set of value types a binding declares, and reading ledger values as those types."""
 
 import datetime
 import math
 import re
-from dataclasses import dataclass
+from collections.abc import Iterator
+from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-
 WHOLE_NUMBER = re.compile(r"-?[0-9]+")
+# Ledger text is read as written, so a YAML null arrives as one of these.
+EMPTY_SPELLINGS = ("", "~", "null", "Null", "NULL")
+SCALAR_NAMES = ("bool", "int", "decimal", "float", "str", "enum", "date", "datetime")
 
 
 class UnsupportedTypeError(ValueError):
@@ -16,17 +19,54 @@ class UnsupportedTypeError(ValueError):
 
 @dataclass(frozen=True)
 class ValueType:
-    """A declared type. `places`, `min`, `max` and `values` apply only to the names that use them."""
+    """A declared type. Each optional part applies only to the type names that use it."""
 
     name: str
     places: int | None = None
     min: str | None = None
     max: str | None = None
     values: tuple[str, ...] = ()
+    items: "ValueType | None" = None  # list
+    fields: dict[str, "ValueType"] = field(default_factory=dict)  # record
+    of: "ValueType | None" = None  # optional
+
+    def unsupported_names(self) -> Iterator[str]:
+        """Names, at any depth, that cannot be checked."""
+        if self.name == "list" and self.items is not None:
+            yield from self.items.unsupported_names()
+        elif self.name == "record" and self.fields:
+            for part in self.fields.values():
+                yield from part.unsupported_names()
+        elif self.name == "optional" and self.of is not None:
+            yield from self.of.unsupported_names()
+        elif self.name not in SCALAR_NAMES:
+            yield self.name
 
 
-def parse_value(value_type: ValueType, text: str) -> object:
-    """Read ledger text as the declared type. Raises ValueError when it is not one."""
+def parse_value(value_type: ValueType, raw: object) -> object:
+    """Read a ledger value as the declared type. Raises ValueError when it is not one."""
+    match value_type.name:
+        case "optional" if value_type.of is not None:
+            if isinstance(raw, str) and raw in EMPTY_SPELLINGS:
+                return None
+            return parse_value(value_type.of, raw)
+        case "list" if value_type.items is not None:
+            if not isinstance(raw, list):
+                raise ValueError(f"not a list: {raw!r}")
+            return [parse_value(value_type.items, item) for item in raw]
+        case "record" if value_type.fields:
+            if not isinstance(raw, dict) or raw.keys() != value_type.fields.keys():
+                raise ValueError(f"not a record with fields {', '.join(value_type.fields)}: {raw!r}")
+            return {name: parse_value(part, raw[name]) for name, part in value_type.fields.items()}
+        case name if name in SCALAR_NAMES:
+            if not isinstance(raw, str):
+                raise ValueError(f"not a single {name} value: {raw!r}")
+            return _parse_scalar(value_type, raw)
+        case _:
+            raise UnsupportedTypeError(f"unsupported type: {value_type.name}")
+
+
+def _parse_scalar(value_type: ValueType, text: str) -> object:
     match value_type.name:
         case "str":
             return text
@@ -54,13 +94,11 @@ def parse_value(value_type: ValueType, text: str) -> object:
             if day.isoformat() != text:
                 raise ValueError(f"not a YYYY-MM-DD date: {text!r}")
             return day
-        case "datetime":
+        case _:
             moment = datetime.datetime.fromisoformat(text)
             if moment.tzinfo is None:
                 raise ValueError(f"date-time has no offset: {text!r}")
             return moment
-        case _:
-            raise UnsupportedTypeError(f"unsupported type: {value_type.name}")
 
 
 def _parse_decimal(text: str) -> Decimal:
@@ -71,3 +109,16 @@ def _parse_decimal(text: str) -> Decimal:
     if not number.is_finite():
         raise ValueError(f"not a finite number: {text!r}")
     return number
+
+
+def decimal_places(number: Decimal) -> int:
+    """Places after the point that carry a digit; trailing zeros do not count."""
+    _, digits, exponent = number.as_tuple()
+    trailing_zeros = 0
+    for digit in reversed(digits):
+        if digit != 0:
+            break
+        trailing_zeros += 1
+    if trailing_zeros == len(digits):
+        return 0
+    return max(0, -(exponent + trailing_zeros))

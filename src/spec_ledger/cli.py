@@ -8,11 +8,13 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from spec_ledger.checks import NO_EXAMPLE, PASS, ClauseCheck, binding_hash, check_project
+from spec_ledger.claude_sampler import ClaudeSampler
 from spec_ledger.config import ConfigError
 from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
 from spec_ledger.report import report_project
 from spec_ledger.runner import CannotStart
+from spec_ledger.search import CANDIDATES, SearchResult, search_project, searchable
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 
@@ -28,6 +30,10 @@ def main(argv: list[str] | None = None) -> int:
     report = commands.add_parser("report", help="print the trust status of every clause")
     report.add_argument("project", nargs="?", type=Path, default=Path("."))
     report.add_argument("--fresh", action="store_true", help="run the checks again instead of trusting stored evidence")
+    search = commands.add_parser("search", help="sample candidates and show where they disagree")
+    search.add_argument("project", nargs="?", type=Path, default=Path("."))
+    search.add_argument("--candidates", type=int, default=CANDIDATES)
+    search.add_argument("--yes", action="store_true", help="start the sessions without asking")
     confirm = commands.add_parser("binding-hash", help="print the value that confirms each binding")
     confirm.add_argument("ledger", type=Path)
     arguments = parser.parse_args(argv)
@@ -36,6 +42,8 @@ def main(argv: list[str] | None = None) -> int:
         return _check(arguments.project, arguments.strict)
     if arguments.command == "report":
         return _report(arguments.project, arguments.fresh)
+    if arguments.command == "search":
+        return _search(arguments.project, arguments.candidates, arguments.yes)
     if arguments.command == "binding-hash":
         return _print_binding_hashes(arguments.ledger)
     return _read(arguments.specs)
@@ -100,6 +108,44 @@ def _report(project: Path, fresh: bool) -> int:
     for error in report.errors:
         print(f"record error: {error}")
     return report.exit_code
+
+
+def _search(project: Path, count: int, confirmed: bool) -> int:
+    try:
+        functions = searchable(project)
+        if not functions:
+            print("Nothing to search: no clause has a confirmed binding.")
+            return 1
+        sessions = count * len(functions)
+        print(f"A search runs up to {sessions} sessions of Claude Code, which may count against your usage.")
+        if not confirmed and input("Start them? [y/N] ").strip().lower() != "y":
+            return 1
+        results = search_project(project, ClaudeSampler(), count)
+    except (ConfigError, LedgerError, CannotStart, EOFError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    for result in results:
+        _print_search(result)
+    return int(any(result.state != "completed" for result in results))
+
+
+def _print_search(result: SearchResult) -> None:
+    print(f"{result.spec} {result.clause}: {result.usable} candidates, {result.probes} probes")
+    print("    tools: off as reported by the CLI; repository: not in the container;")
+    print("    added context: the CLI's own instructions are not visible; temperature: not set by the tool")
+    for reason, number in result.discarded:
+        print(f"    discarded candidate {number + 1}: {reason}")
+    if result.state != "completed":
+        print("    not completed: fewer than two usable candidates")
+        return
+    if not result.disagreements:
+        print(f"    no disagreement found with {result.usable} candidates and {result.probes} probes")
+        return
+    print(f"    candidates disagree on {len(result.disagreements)} of {result.probes} probes, for example:")
+    for found in result.disagreements[:3]:
+        inputs = ", ".join(f"{name}={value}" for name, value in found.inputs.items())
+        readings = "; ".join(f"{reading.shown} ({reading.count})" for reading in found.readings)
+        print(f"      {inputs}: {readings}")
 
 
 def _print_binding_hashes(path: Path) -> int:

@@ -1,0 +1,140 @@
+"""Inputs to try candidates on, from the records first, then boundaries, clause text and chance."""
+
+import itertools
+import re
+from dataclasses import dataclass
+from decimal import Decimal
+
+from spec_ledger.generator import generate_cases, to_written
+from spec_ledger.ledger import Binding, Ledger
+from spec_ledger.records import GENERATED, binding_of
+from spec_ledger.values import ValueType, parse_value
+
+BUDGET = 200
+NUMBER_OR_QUOTED = re.compile(r'-?\d+(?:\.\d+)?|"([^"]*)"|\'([^\']*)\'')
+
+
+@dataclass(frozen=True)
+class Probe:
+    inputs: dict[str, object]
+    source: str  # example | variant | boundary | clause | random
+
+
+def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET) -> list[Probe]:
+    clause = next(c for c in ledger.clauses if c.id == clause_id)
+    binding = binding_of(ledger, clause)
+    ids = {c.id for c in ledger.clauses if binding_of(ledger, c) == binding}
+    given = [
+        _parsed(binding, e.given) for e in ledger.examples if e.clause in ids and e.source != GENERATED
+    ]
+    boundaries = {name: _boundaries(t) for name, t in binding.inputs.items()}
+    texts = [c.text for c in ledger.clauses if c.id in ids]
+    texts += [i.text for i in ledger.invariants if i.clause in ids]
+    mentioned = {name: _mentioned(t, texts) for name, t in binding.inputs.items()}
+    # What a field takes when another is the one being varied.
+    usual = given[0] if given else {name: values[0] for name, values in boundaries.items() if values}
+    random_cases = generate_cases(binding, seed, budget)
+    if random_cases:
+        usual = {**random_cases[0], **usual}
+
+    def one_at_a_time(values: dict, source: str):
+        for base in given:
+            for name, choices in values.items():
+                for choice in choices:
+                    yield Probe({**base, name: choice}, source)
+
+    paired = (
+        Probe({**usual, first: a, second: b}, "boundary")
+        for first, second in itertools.combinations(binding.inputs, 2)
+        for a in boundaries[first]
+        for b in boundaries[second]
+    )
+    sources = [
+        (Probe(inputs, "example") for inputs in given),
+        one_at_a_time(boundaries, "variant") if given else iter(()),
+        (Probe({**usual, name: v}, "boundary") for name, choices in boundaries.items() for v in choices),
+        paired,
+        (Probe({**usual, name: v}, "clause") for name, choices in mentioned.items() for v in choices),
+        (Probe(case, "random") for case in random_cases),
+    ]
+
+    # Random inputs keep a share of the budget, or boundaries could crowd them out.
+    reserved = budget // 4
+    probes: dict[str, Probe] = {}
+    for number, source in enumerate(sources):
+        limit = budget if number == len(sources) - 1 else budget - reserved
+        for probe in source:
+            if len(probes) >= limit:
+                break
+            if set(probe.inputs) == set(binding.inputs):
+                probes.setdefault(repr(to_written(probe.inputs)), probe)
+    return list(probes.values())
+
+
+def _parsed(binding: Binding, written: dict) -> dict:
+    return {name: parse_value(t, written[name]) for name, t in binding.inputs.items()}
+
+
+def _within(value_type: ValueType, values: list) -> list:
+    low = None if value_type.min is None else parse_value(value_type, value_type.min)
+    high = None if value_type.max is None else parse_value(value_type, value_type.max)
+    return [v for v in values if (low is None or v >= low) and (high is None or v <= high)]
+
+
+def _step(value_type: ValueType) -> object:
+    return 1 if value_type.name == "int" else Decimal(1).scaleb(-(value_type.places or 2))
+
+
+def _as_type(value_type: ValueType, number: Decimal) -> object:
+    match value_type.name:
+        case "int":
+            return int(number)
+        case "float":
+            return float(number)
+        case _:
+            return number
+
+
+def _boundaries(value_type: ValueType) -> list:
+    match value_type.name:
+        case "bool":
+            return [False, True]
+        case "enum":
+            return list(value_type.values)
+        case "str":
+            return ["", " ", "a", "A"]
+        case "list":
+            return [[], *([item] for item in _boundaries(value_type.items)[:3])]
+        case "optional":
+            return [None, *_boundaries(value_type.of)]
+        case "int" | "decimal" | "float":
+            numbers = [Decimal(0), Decimal(1), Decimal(-1)]
+            numbers += [Decimal(b) for b in (value_type.min, value_type.max) if b is not None]
+            if value_type.name != "int":
+                half = Decimal(5).scaleb(-(value_type.places or 2) - 1)
+                numbers += [Decimal(1) + half, Decimal(_step(value_type))]
+            return _within(value_type, list(dict.fromkeys(_as_type(value_type, n) for n in numbers)))
+        case "date":
+            days = ["2024-02-28", "2024-02-29", "2024-03-01", "2026-01-31", "2026-12-31", "2027-01-01"]
+            days += [b for b in (value_type.min, value_type.max) if b is not None]
+            return _within(value_type, [parse_value(value_type, day) for day in dict.fromkeys(days)])
+        case "datetime":
+            texts = ["2026-01-01T00:00:00+00:00", "2025-12-31T23:59:59-12:00", "2026-01-01T00:00:00+14:00"]
+            return [parse_value(value_type, text) for text in texts]
+        case _:
+            return []
+
+
+def _mentioned(value_type: ValueType, texts: list[str]) -> list:
+    """Numbers and quoted words in the clause and invariant text, with their neighbours."""
+    found = [match for text in texts for match in NUMBER_OR_QUOTED.finditer(text)]
+    if value_type.name == "str":
+        return [word for m in found if (word := m.group(1) or m.group(2))]
+    if value_type.name not in ("int", "decimal", "float"):
+        return []
+    numbers = [Decimal(m.group(0)) for m in found if m.group(1) is None and m.group(2) is None]
+    step = _step(value_type)
+    around = [n + delta for n in numbers for delta in (0, -step, step)]
+    if value_type.name == "int":
+        around = [n for n in around if n == int(n)]
+    return _within(value_type, list(dict.fromkeys(_as_type(value_type, n) for n in around)))

@@ -23,7 +23,7 @@ def main(argv: list[str] | None = None) -> int:
     read.add_argument("specs", nargs="+", type=Path)
     check = commands.add_parser("check", help="run the accepted examples against the code")
     check.add_argument("project", nargs="?", type=Path, default=Path("."))
-    check.add_argument("--strict", action="store_true", help="also fail when anything was not checked")
+    check.add_argument("--strict", action="store_true", help="also fail unless every accepted clause and output field was checked")
     confirm = commands.add_parser("binding-hash", help="print the value that confirms each binding")
     confirm.add_argument("ledger", type=Path)
     arguments = parser.parse_args(argv)
@@ -43,15 +43,18 @@ def _check(project: Path, strict: bool) -> int:
         return 1
     # Nothing is kept until evidence and code hashes exist, so no line here is a trust status.
     print("Results of this run only: not recorded, and not tied to a code hash.")
+    print("The spec text is not compared with the ledger's anchors yet.")
     unread = [name for name in UNREAD_LOCK_FILES if (project / name).is_file()]
-    if unread and not (project / "uv.lock").is_file():
-        print(f"Not used: {', '.join(unread)}. Dependencies come from requirements and pyproject.toml.")
+    if unread:
+        locked = (project / "uv.lock").is_file()
+        source = "uv.lock" if locked else "requirements and pyproject.toml"
+        print(f"Not used: {', '.join(unread)}. Dependencies come from {source}.")
     for check in checks:
         print(f"{check.spec} {check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
         if check.unchecked_fields:
             print(f"    no example checks: {', '.join(check.unchecked_fields)}")
     if strict:
-        return int(not checks or any(check.result != PASS for check in checks))
+        return int(not checks or any(check.result != PASS or check.unchecked_fields for check in checks))
     return int(any(check.result not in (PASS, None) for check in checks))
 
 

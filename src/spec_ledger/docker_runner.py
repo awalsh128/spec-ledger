@@ -20,6 +20,7 @@ STARTED = '{"started": true}'  # the container script's first line
 OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes of replies kept in memory
 PROXY_VARIABLES = ("http_proxy", "https_proxy", "ftp_proxy", "no_proxy", "all_proxy")
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
+PYPI = "https://pypi.org/simple"
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
 
 
@@ -193,7 +194,9 @@ def dependency_lines(project: Path) -> list[str]:
 
 def _locked_lines(project: Path) -> list[str]:
     """The runtime versions the lock pins, exported by uv without touching the network."""
-    command = ["uv", "export", "--frozen", "--offline", "--no-dev", "--no-emit-project", "--no-hashes"]
+    _refuse_other_sources(project)
+    # --locked refuses a lock that no longer matches pyproject.toml.
+    command = ["uv", "export", "--locked", "--offline", "--no-dev", "--no-emit-project", "--no-hashes"]
     try:
         export = subprocess.run([*command, "--project", str(project)], capture_output=True)
     except OSError as error:
@@ -201,6 +204,18 @@ def _locked_lines(project: Path) -> list[str]:
     if export.returncode != 0:
         raise CannotStart(f"uv.lock cannot be exported: {_last_line(export.stderr)}")
     return export.stdout.decode().splitlines()
+
+
+def _refuse_other_sources(project: Path) -> None:
+    """The export names no index, so pip would fetch a same-named package from PyPI instead."""
+    try:
+        lock = tomllib.loads(_read_dependency_file(project / "uv.lock"))
+    except tomllib.TOMLDecodeError as error:
+        raise CannotStart(f"uv.lock cannot be read: {error}") from error
+    for package in lock.get("package", []):
+        source = package.get("source", {})
+        if source.get("registry", PYPI) != PYPI or "git" in source or "url" in source:
+            raise CannotStart(f"uv.lock: only packages from PyPI are supported, not {package.get('name')}")
 
 
 def _installable(lines: list[str]) -> list[str]:

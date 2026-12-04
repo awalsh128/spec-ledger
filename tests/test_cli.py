@@ -67,3 +67,15 @@ def test_main_check_unchecked_clause_fails_only_when_strict(tmp_path, arguments,
     exit_code = main(["check", str(tmp_path), *arguments])
 
     assert exit_code == expected
+
+
+def test_main_check_names_an_unread_lock_even_beside_uv_lock(tmp_path, capsys):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "pricing.md").write_text("Rule.\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text("specs: [pricing.md]\nsource_roots: [src]\n", encoding="utf-8")
+    for name in ("uv.lock", "poetry.lock"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+
+    main(["check", str(tmp_path)])
+
+    assert "Not used: poetry.lock" in capsys.readouterr().out

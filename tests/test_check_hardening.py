@@ -6,7 +6,8 @@ import textwrap
 
 import pytest
 
-from spec_ledger.checks import binding_hash, check_clause, check_project
+from spec_ledger import cli
+from spec_ledger.checks import ClauseCheck, binding_hash, check_clause, check_project
 from spec_ledger.ledger import load_ledger
 from spec_ledger.records import record_errors
 from spec_ledger.runner import CannotStart, RunnerOutput
@@ -244,3 +245,11 @@ def test_check_project_spec_with_no_ledger_yet_does_not_stop_the_others(project)
 
     assert (empty.spec, empty.result, empty.reason) == ("maths.md", None, "no accepted clauses")
     assert (missing.spec, missing.result, missing.reason) == ("new.md", None, "no ledger beside it yet")
+
+
+@pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
+def test_main_check_pass_with_an_unchecked_field_fails_only_when_strict(monkeypatch, tmp_path, arguments, expected):
+    passed = ClauseCheck("c1", "pass", "1 of 1 examples", ("discount",), spec="maths.md")
+    monkeypatch.setattr(cli, "check_project", lambda root: [passed])
+
+    assert cli.main(["check", str(tmp_path), *arguments]) == expected

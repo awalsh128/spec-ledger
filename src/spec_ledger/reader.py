@@ -1,6 +1,7 @@
 """Read a Markdown spec into proposed clauses. Deterministic, and it never writes the file."""
 
 import hashlib
+import re
 from dataclasses import dataclass
 
 from markdown_it import MarkdownIt
@@ -95,7 +96,7 @@ class _Walker:
             else:
                 self._visit(child, context)
                 # A comment or a change of list marker does not end what a lead-in introduces.
-                if child.type != "html_block":
+                if child.type not in ("html_block", "fence", "code_block", "table"):
                     lead_in = ()
 
     def _visit(self, node: SyntaxTreeNode, context: tuple[str, ...]) -> None:
@@ -160,7 +161,8 @@ def _lead_in(paragraph: SyntaxTreeNode) -> tuple[str, ...]:
     """A paragraph ending in a colon introduces the lists that follow it."""
     text = _inline_text(paragraph)
     # The colon may sit inside emphasis, as in **Refused when:**
-    if not text.rstrip().rstrip("*_").endswith(":"):
+    visible = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    if not visible.rstrip().rstrip("*_`").endswith(":"):
         return ()
     return (text,)
 

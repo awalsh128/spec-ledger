@@ -239,3 +239,19 @@ def test_read_spec_spec_kit_style_requirements_keep_their_context():
     assert contexts["the item was used"] == ("**FR-001**: System MUST refuse a refund when:",)
     assert contexts["**FR-002**: System M"] == ()
     assert contexts["**Given** a new orde"] == ("**Acceptance Scenarios**:",)
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        pytest.param("Refused when {} is true:\n\n```\nexample\n```\n\n- old.\n", id="code-between"),
+        pytest.param("Refused when {} is `true:`\n\n- old.\n", id="colon-in-code"),
+        pytest.param("Refused when {} is true: <!-- v2 -->\n\n- old.\n", id="trailing-comment"),
+    ],
+)
+def test_read_spec_decorated_lead_in_is_still_part_of_the_hash(template):
+    original = read_spec(template.format("any")).clauses[-1]
+
+    edited = read_spec(template.format("all")).clauses[-1]
+
+    assert edited.hash != original.hash

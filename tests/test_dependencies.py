@@ -33,3 +33,29 @@ def test_dependency_lines_unreadable_lock_cannot_start(tmp_path):
 
     with pytest.raises(CannotStart):
         dependency_lines(tmp_path)
+
+
+def test_dependency_lines_lock_older_than_pyproject_cannot_start(tmp_path):
+    for name in ("pyproject.toml", "uv.lock"):
+        shutil.copy(REPOSITORY / name, tmp_path / name)
+    pyproject = tmp_path / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text().replace('"markdown-it-py', '"markdown-it-py>=999'), encoding="utf-8")
+
+    with pytest.raises(CannotStart):
+        dependency_lines(tmp_path)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param('{ registry = "https://packages.example.com/simple" }', id="private-index"),
+        pytest.param('{ git = "https://example.com/acme.git" }', id="git"),
+        pytest.param('{ url = "https://example.com/acme.whl" }', id="url"),
+    ],
+)
+def test_dependency_lines_locked_package_from_outside_pypi_is_named(tmp_path, source):
+    lock = f'version = 1\n[[package]]\nname = "acme"\nversion = "1.0"\nsource = {source}\n'
+    (tmp_path / "uv.lock").write_text(lock, encoding="utf-8")
+
+    with pytest.raises(CannotStart, match="acme"):
+        dependency_lines(tmp_path)

@@ -205,7 +205,7 @@ An orphaned clause is treated as changed text too: its recorded failure counts l
 
 The tool never writes to the Markdown file.
 
-Failure modes: one sentence holding two rules, a rule spread over several blocks, and a rule inside a table. The person's edit step is the only defence in Phase 1. A later edit to a lead-in line or a parent list item leaves the anchors of the items under it unchanged, so they keep their evidence; what to do about that is open.
+Failure modes: one sentence holding two rules, a rule spread over several blocks, and a rule inside a table. The person's edit step is the only defence in Phase 1. A later edit to a lead-in line ending in a colon or to a parent list item changes the anchors of the items under it (Q-143). A rule introduced any other way is not covered.
 
 ## Record formats
 

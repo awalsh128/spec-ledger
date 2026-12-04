@@ -815,6 +815,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Which records a finishing run is judged against: those it started with or the current ones. It could clear a name marked deleted, or attach an old pass to new records.
 - `report --fresh` can exit zero when no check can start, for instance after a failed image build; a failed image build is classed neither as "cannot start" nor as "error".
 - A flaky example failure can clear after twenty runs with new seeds without rerunning the seeds that failed.
+- The anchor hash joins all runs of whitespace, so a change to spacing inside a code span leaves it unchanged, and so does a change to a link definition a clause cites.
 - Whether discarded blocks count as unmatched, which decides "source changed" or "orphaned" and can differ in a fresh clone.
 - Shrinking keeps the candidate split but not the differing fields, so a question can move to another disagreement; whether merging and suppression act before or after shrinking.
 - Whether passing property cases are compared between the two orders; if not, an order effect can read "property-checked".

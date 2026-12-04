@@ -1,0 +1,250 @@
+"""The ledger file beside a spec: its records, and loading them.
+
+Every scalar is read as text and converted later by the declared type, so YAML never guesses one.
+Loading checks the file's shape only. Rules about what the records say belong to the checks.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from pathlib import Path
+
+from ruamel.yaml import YAML, YAMLError
+
+from spec_ledger.values import ValueType
+
+FORMAT_VERSION = "1"
+# Text is read as written, so a YAML null arrives as one of these.
+EMPTY_SPELLINGS = ("", "~", "null", "Null", "NULL")
+DECISION_SOURCE_PREFIX = "decision:"
+
+
+class LedgerError(Exception):
+    """The file cannot be read as a ledger. The message lists every problem found."""
+
+
+@dataclass(frozen=True)
+class Anchor:
+    file: str
+    headings: tuple[str, ...]
+    hash: str
+
+
+@dataclass(frozen=True)
+class Binding:
+    call: str
+    inputs: dict[str, ValueType]
+    outputs: dict[str, ValueType]
+    errors: tuple[str, ...]
+    confirmed: str | None
+
+
+@dataclass(frozen=True)
+class Clause:
+    id: str
+    text: str
+    anchor: Anchor
+    binding: Binding | str | None  # a str names the clause that holds the binding
+
+
+@dataclass(frozen=True)
+class Example:
+    id: str
+    clause: str
+    given: dict[str, object]  # as written; typed by the clause's binding when checked
+    expect: dict[str, object]
+    source: str
+
+
+@dataclass(frozen=True)
+class Invariant:
+    id: str
+    clause: str
+    text: str
+
+
+@dataclass(frozen=True)
+class Decision:
+    id: str
+    clause: str
+    outcome: str
+    fields: dict[str, object]  # the rest, as written; typed when answers are written (M7)
+
+
+@dataclass(frozen=True)
+class Ledger:
+    clauses: tuple[Clause, ...]
+    examples: tuple[Example, ...]
+    invariants: tuple[Invariant, ...]
+    decisions: tuple[Decision, ...]
+
+
+def load_ledger(path: Path) -> Ledger:
+    try:
+        document = YAML(typ="base", pure=True).load(path.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeDecodeError) as error:
+        raise LedgerError(f"{path}: cannot be read: {error}") from error
+    except YAMLError as error:
+        raise LedgerError(f"{path}: not valid YAML: {error}") from error
+
+    problems: list[str] = []
+    ledger = _parse_ledger(document, problems)
+    if problems:
+        raise LedgerError("\n".join(f"{path}: {problem}" for problem in problems))
+    return ledger
+
+
+def _parse_ledger(document: object, problems: list[str]) -> Ledger:
+    top = _mapping(document, "ledger", problems)
+    sections = ("clauses", "examples", "invariants", "decisions")
+    _reject_unknown_keys(top, ("version", *sections), "ledger", problems)
+    if top.get("version") != FORMAT_VERSION:
+        problems.append(f"version: expected {FORMAT_VERSION}")
+
+    return Ledger(
+        clauses=_records(top, "clauses", _parse_clause, problems),
+        examples=_records(top, "examples", _parse_example, problems),
+        invariants=_records(top, "invariants", _parse_invariant, problems),
+        decisions=_records(top, "decisions", _parse_decision, problems),
+    )
+
+
+def _records[Record](
+    top: dict, section: str, parse: Callable[[dict, str, list[str]], Record], problems: list[str]
+) -> tuple[Record, ...]:
+    items = top.get(section, [])
+    if not isinstance(items, list):
+        problems.append(f"{section}: expected a list")
+        return ()
+    records = []
+    for index, item in enumerate(items):
+        where = f"{section}[{index}]"
+        records.append(parse(_mapping(item, where, problems), where, problems))
+    return tuple(records)
+
+
+def _parse_clause(record: dict, where: str, problems: list[str]) -> Clause:
+    anchor_where = f"{where}.anchor"
+    anchor = _mapping(record.get("anchor"), anchor_where, problems)
+    binding = record.get("binding")
+    if isinstance(binding, dict):
+        binding = _parse_binding(binding, f"{where}.binding", problems)
+    elif "binding" in record:
+        binding = _text(record, "binding", where, problems)
+    _reject_unknown_keys(record, ("id", "text", "anchor", "binding"), where, problems)
+    _reject_unknown_keys(anchor, ("file", "headings", "hash"), anchor_where, problems)
+
+    return Clause(
+        id=_text(record, "id", where, problems),
+        text=_text(record, "text", where, problems),
+        anchor=Anchor(
+            file=_text(anchor, "file", anchor_where, problems),
+            headings=_texts(anchor.get("headings", []), f"{anchor_where}.headings", problems),
+            hash=_text(anchor, "hash", anchor_where, problems),
+        ),
+        binding=binding,
+    )
+
+
+def _parse_binding(record: dict, where: str, problems: list[str]) -> Binding:
+    confirmed = None
+    if "confirmed" in record:
+        confirmed = _text(record, "confirmed", where, problems)
+    _reject_unknown_keys(record, ("call", "inputs", "outputs", "errors", "confirmed"), where, problems)
+    return Binding(
+        call=_text(record, "call", where, problems),
+        inputs=_parse_types(record.get("inputs"), f"{where}.inputs", problems),
+        outputs=_parse_types(record.get("outputs"), f"{where}.outputs", problems),
+        errors=_texts(record.get("errors", []), f"{where}.errors", problems),
+        confirmed=confirmed,
+    )
+
+
+def _parse_types(value: object, where: str, problems: list[str]) -> dict[str, ValueType]:
+    types = {}
+    for name, declared in _mapping(value, where, problems).items():
+        type_where = f"{where}.{name}"
+        record = _mapping(declared, type_where, problems)
+        _reject_unknown_keys(record, ("type", "places", "min", "max", "values"), type_where, problems)
+        places = record.get("places")
+        if places is not None:
+            if isinstance(places, str) and places.isascii() and places.isdigit():
+                places = int(places)
+            else:
+                problems.append(f"{type_where}.places: expected a whole number")
+                places = None
+        types[name] = ValueType(
+            name=_text(record, "type", type_where, problems),
+            places=places,
+            min=_text(record, "min", type_where, problems) if "min" in record else None,
+            max=_text(record, "max", type_where, problems) if "max" in record else None,
+            values=_texts(record.get("values", []), f"{type_where}.values", problems),
+        )
+    return types
+
+
+def _parse_example(record: dict, where: str, problems: list[str]) -> Example:
+    _reject_unknown_keys(record, ("id", "clause", "given", "expect", "source"), where, problems)
+    source = _text(record, "source", where, problems)
+    known_source = source in ("human", "generated") or source.startswith(DECISION_SOURCE_PREFIX)
+    if source not in EMPTY_SPELLINGS and not known_source:
+        problems.append(f"{where}.source: expected human, generated or decision:<id>")
+    return Example(
+        id=_text(record, "id", where, problems),
+        clause=_text(record, "clause", where, problems),
+        given=_mapping(record.get("given"), f"{where}.given", problems),
+        expect=_mapping(record.get("expect"), f"{where}.expect", problems),
+        source=source,
+    )
+
+
+def _parse_invariant(record: dict, where: str, problems: list[str]) -> Invariant:
+    _reject_unknown_keys(record, ("id", "clause", "text"), where, problems)
+    return Invariant(
+        id=_text(record, "id", where, problems),
+        clause=_text(record, "clause", where, problems),
+        text=_text(record, "text", where, problems),
+    )
+
+
+def _parse_decision(record: dict, where: str, problems: list[str]) -> Decision:
+    named = ("id", "clause", "outcome")
+    return Decision(
+        id=_text(record, "id", where, problems),
+        clause=_text(record, "clause", where, problems),
+        outcome=_text(record, "outcome", where, problems),
+        fields={key: value for key, value in record.items() if key not in named},
+    )
+
+
+def _reject_unknown_keys(record: dict, known: tuple[str, ...], where: str, problems: list[str]) -> None:
+    """A misspelled key would otherwise vanish, and with it what the person meant to say."""
+    for key in record:
+        if key not in known:
+            problems.append(f"{where}: unknown key {key}")
+
+
+def _mapping(value: object, where: str, problems: list[str]) -> dict:
+    if isinstance(value, dict):
+        return value
+    problems.append(f"{where}: expected a mapping")
+    return {}
+
+
+def _text(record: dict, key: str, where: str, problems: list[str]) -> str:
+    if key not in record:
+        problems.append(f"{where}: missing {key}")
+        return ""
+    value = record[key]
+    if not isinstance(value, str):
+        problems.append(f"{where}.{key}: expected text")
+        return ""
+    if value in EMPTY_SPELLINGS:
+        problems.append(f"{where}.{key}: is empty")
+    return value
+
+
+def _texts(value: object, where: str, problems: list[str]) -> tuple[str, ...]:
+    if isinstance(value, list) and all(isinstance(item, str) for item in value):
+        return tuple(value)
+    problems.append(f"{where}: expected a list of text")
+    return ()

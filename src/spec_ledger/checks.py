@@ -17,7 +17,7 @@ from spec_ledger.config import load_config
 from spec_ledger import evidence
 from spec_ledger.evidence import Evidence, Keys, check_hash, store_evidence
 from spec_ledger.failures import ClauseRun, FailuresError, after_run, load_failures, update_failures
-from spec_ledger.ledger import Binding, Example, Ledger, load_ledger
+from spec_ledger.ledger import Binding, Example, Ledger, LedgerError, load_ledger
 from spec_ledger.reader import MATCHED, anchor_states, read_spec
 from spec_ledger.records import GENERATED, RAISES, binding_of, record_errors
 from spec_ledger.runner import CannotStart, Runner, Seeds
@@ -44,6 +44,7 @@ class _Run:
     verdict: str
     outcome: object  # what came back, for telling runs apart
     reason: str = ""
+    intermittent: bool = False  # the repeats did not all end the same way
 
 
 def binding_hash(binding: Binding) -> str:
@@ -81,7 +82,8 @@ def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
             results.append((example.id, _Run(ERROR, None, str(error))))
             break
 
-    verdicts = tuple((example_id, run.verdict) for example_id, run in results)
+    # An intermittent error clears like a flaky one: one lucky run is not enough.
+    verdicts = tuple((i, FLAKY if run.intermittent else run.verdict) for i, run in results)
     listed = {name for example in examples for name in example.expect}
     unchecked = tuple(name for name in binding.outputs if name not in listed)
     # The clearest finding leads: a wrong answer, then no answer, then answers that differ.
@@ -135,10 +137,11 @@ def _check_example(example: Example, binding: Binding, runner: Runner, used: lis
             continue
         runs.append(_judge_reply(output.lines, example, binding, runner))
 
+    differ = any(run.outcome != runs[0].outcome for run in runs)
     for run in runs:
         if run.verdict == ERROR:
-            return run
-    if any(run.outcome != runs[0].outcome for run in runs):
+            return replace(run, intermittent=differ)
+    if differ:
         return _Run(FLAKY, None, "runs gave different outcomes")
     return runs[0]
 
@@ -227,7 +230,10 @@ def check_project(root: Path, runner: Runner | None = None) -> list[ClauseCheck]
     checks = []
     with nullcontext(runner) if runner else DockerRunner(root, config) as opened:
         for spec in config.specs:
-            found = _check_spec(root, spec, opened, started)
+            try:
+                found = _check_spec(root, spec, opened, started)
+            except LedgerError as error:
+                found = [ClauseCheck("-", RECORD_ERROR, str(error))]
             checks.extend(replace(check, spec=spec) for check in found)
     return checks
 
@@ -258,7 +264,10 @@ def _check_spec(root: Path, spec: str, runner: Runner, started: datetime) -> lis
 
     checks = [check_clause(ledger, clause.id, runner) for clause in ledger.clauses]
     if not errors:
-        _record(root, spec, ledger, checks, runner, started)
+        try:
+            _record(root, spec, ledger, checks, runner, started)
+        except (OSError, FailuresError) as error:
+            checks.append(ClauseCheck("-", RECORD_ERROR, f"results could not be recorded: {error}"))
     return checks
 
 

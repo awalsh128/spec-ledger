@@ -49,7 +49,7 @@ def report_project(root: Path, runner: Runner | None = None, fresh: bool = False
         since = datetime.now(UTC)
         try:
             check_project(root, runner)
-        except (CannotStart, LedgerError):
+        except CannotStart:
             pass  # nothing newer than `since` exists, so nothing stored is counted
 
     stored = load_evidence(root)
@@ -70,6 +70,8 @@ def report_project(root: Path, runner: Runner | None = None, fresh: bool = False
                 errors.append(str(error))
                 continue
             context = _SpecContext.read(root, spec, ledger, opened, stored)
+            # Counted whatever headline the clauses get, and when there are none.
+            errors.extend(f"{spec}: {error}" for error in context.record_errors)
             for clause, state in zip(ledger.clauses, context.anchor_states):
                 clauses.append(context.status(clause, state))
                 live.add((failures_path(root, spec).resolve(), clause.id))

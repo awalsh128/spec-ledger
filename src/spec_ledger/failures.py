@@ -128,7 +128,13 @@ def load_failures(path: Path) -> tuple[Failure, ...]:
         document = YAML(typ="base", pure=True).load(path.read_text(encoding="utf-8"))
         if set(document) != {"version", "failures"} or document["version"] != FORMAT_VERSION:
             raise ValueError("expected version 1 and a list of failures")
-        return tuple(_parse_entry(item) for item in document["failures"])
+        # Anything but a list, or two entries for a clause, could hide a failure.
+        if not isinstance(document["failures"], list):
+            raise ValueError("failures: expected a list")
+        entries = tuple(_parse_entry(item) for item in document["failures"])
+        if len({(entry.clause, entry.kind) for entry in entries}) != len(entries):
+            raise ValueError("two entries for one clause; merge them by hand")
+        return entries
     except (OSError, UnicodeDecodeError, YAMLError, ValueError, TypeError, AttributeError) as error:
         raise FailuresError(f"{path}: not a failures file: {error}") from error
 

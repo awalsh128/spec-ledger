@@ -63,14 +63,7 @@ class DockerRunner:
             # Named from the original tree: a module left out of the copy must still not load elsewhere.
             modules.update(_module_names(source))
         self.source_modules = tuple(sorted(modules))
-        # Dependencies are installed from this copy, so the hash covers what the image was given.
-        self._dependencies = workspace / "dependencies"
-        self._dependencies.mkdir()
-        for pattern in DEPENDENCY_FILES:
-            for path in self.project.glob(pattern):
-                if path.is_file():
-                    shutil.copyfile(path, self._dependencies / path.name)
-        self._dependency_hash = _hash_tree(self._dependencies)
+        self._dependency_hash = _hash_dependencies(self.project)
         roots = [[name, _hash_tree(self._copy / str(n))] for n, name in enumerate(self.config.source_roots)]
         content = json.dumps([roots, self._dependency_hash])
         self.code_hash = hashlib.sha256(content.encode()).hexdigest()
@@ -169,7 +162,10 @@ class DockerRunner:
         return self._image
 
     def _build_image(self) -> str:
-        requirements = dependency_lines(self._dependencies)
+        requirements = dependency_lines(self.project)
+        # Dependencies are read from the project itself, so they must still be what was hashed.
+        if _hash_dependencies(self.project) != self._dependency_hash:
+            raise CannotStart("a dependency file changed during the run")
         if not requirements:
             return BASE_IMAGE
 
@@ -191,10 +187,20 @@ class DockerRunner:
         return build.stdout.decode().strip()
 
 
+def _hash_dependencies(project: Path) -> str:
+    files = {path for pattern in DEPENDENCY_FILES for path in project.glob(pattern) if path.is_file()}
+    return _hash_files(project, files)
+
+
 def _hash_tree(directory: Path) -> str:
     """Of every file's path and contents."""
-    files = sorted(path for path in directory.rglob("*") if path.is_file())
-    entries = [[path.relative_to(directory).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()] for path in files]
+    return _hash_files(directory, {path for path in directory.rglob("*") if path.is_file()})
+
+
+def _hash_files(base: Path, files: set[Path]) -> str:
+    entries = [
+        [path.relative_to(base).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()] for path in sorted(files)
+    ]
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
 
 

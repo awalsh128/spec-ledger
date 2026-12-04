@@ -10,11 +10,9 @@ from pathlib import Path
 
 from ruamel.yaml import YAML, YAMLError
 
-from spec_ledger.values import ValueType
+from spec_ledger.values import EMPTY_SPELLINGS, ValueType
 
 FORMAT_VERSION = "1"
-# Text is read as written, so a YAML null arrives as one of these.
-EMPTY_SPELLINGS = ("", "~", "null", "Null", "NULL")
 DECISION_SOURCE_PREFIX = "decision:"
 
 
@@ -160,26 +158,33 @@ def _parse_binding(record: dict, where: str, problems: list[str]) -> Binding:
 
 
 def _parse_types(value: object, where: str, problems: list[str]) -> dict[str, ValueType]:
-    types = {}
-    for name, declared in _mapping(value, where, problems).items():
-        type_where = f"{where}.{name}"
-        record = _mapping(declared, type_where, problems)
-        _reject_unknown_keys(record, ("type", "places", "min", "max", "values"), type_where, problems)
-        places = record.get("places")
-        if places is not None:
-            if isinstance(places, str) and places.isascii() and places.isdigit():
-                places = int(places)
-            else:
-                problems.append(f"{type_where}.places: expected a whole number")
-                places = None
-        types[name] = ValueType(
-            name=_text(record, "type", type_where, problems),
-            places=places,
-            min=_text(record, "min", type_where, problems) if "min" in record else None,
-            max=_text(record, "max", type_where, problems) if "max" in record else None,
-            values=_texts(record.get("values", []), f"{type_where}.values", problems),
-        )
-    return types
+    declared = _mapping(value, where, problems)
+    return {name: _parse_type(part, f"{where}.{name}", problems) for name, part in declared.items()}
+
+
+def _parse_type(value: object, where: str, problems: list[str]) -> ValueType:
+    record = _mapping(value, where, problems)
+    known = ("type", "places", "min", "max", "values", "items", "fields", "of")
+    _reject_unknown_keys(record, known, where, problems)
+
+    places = record.get("places")
+    if places is not None:
+        if isinstance(places, str) and places.isascii() and places.isdigit():
+            places = int(places)
+        else:
+            problems.append(f"{where}.places: expected a whole number")
+            places = None
+
+    return ValueType(
+        name=_text(record, "type", where, problems),
+        places=places,
+        min=_text(record, "min", where, problems) if "min" in record else None,
+        max=_text(record, "max", where, problems) if "max" in record else None,
+        values=_texts(record.get("values", []), f"{where}.values", problems),
+        items=_parse_type(record["items"], f"{where}.items", problems) if "items" in record else None,
+        fields=_parse_types(record["fields"], f"{where}.fields", problems) if "fields" in record else {},
+        of=_parse_type(record["of"], f"{where}.of", problems) if "of" in record else None,
+    )
 
 
 def _parse_example(record: dict, where: str, problems: list[str]) -> Example:

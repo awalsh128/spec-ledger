@@ -7,7 +7,13 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
+from spec_ledger.checks import PASS, binding_hash, check_project
+from spec_ledger.config import ConfigError
+from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
+from spec_ledger.runner import CannotStart
+
+LOCK_FILES = ("uv.lock", "poetry.lock", "Pipfile.lock")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -15,10 +21,51 @@ def main(argv: list[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     read = commands.add_parser("read", help="propose clauses from Markdown specs")
     read.add_argument("specs", nargs="+", type=Path)
+    check = commands.add_parser("check", help="run the accepted examples against the code")
+    check.add_argument("project", nargs="?", type=Path, default=Path("."))
+    confirm = commands.add_parser("binding-hash", help="print the value that confirms each binding")
+    confirm.add_argument("ledger", type=Path)
     arguments = parser.parse_args(argv)
 
+    if arguments.command == "check":
+        return _check(arguments.project)
+    if arguments.command == "binding-hash":
+        return _print_binding_hashes(arguments.ledger)
+    return _read(arguments.specs)
+
+
+def _check(project: Path) -> int:
+    try:
+        checks = check_project(project)
+    except (ConfigError, LedgerError, CannotStart) as error:
+        print(error, file=sys.stderr)
+        return 1
+    # Nothing is kept until evidence and code hashes exist, so no line here is a trust status.
+    print("Results of this run only: not recorded, and not tied to a code hash.")
+    if any((project / name).is_file() for name in LOCK_FILES):
+        print("Lock files are not used: dependencies are installed from requirements and pyproject.toml.")
+    for check in checks:
+        print(f"{check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
+        if check.unchecked_fields:
+            print(f"    no example checks: {', '.join(check.unchecked_fields)}")
+    return int(any(check.result not in (PASS, None) for check in checks))
+
+
+def _print_binding_hashes(path: Path) -> int:
+    try:
+        ledger = load_ledger(path)
+    except LedgerError as error:
+        print(error, file=sys.stderr)
+        return 1
+    for clause in ledger.clauses:
+        if isinstance(clause.binding, Binding):
+            print(f"{clause.id}: confirmed: {binding_hash(clause.binding)}")
+    return 0
+
+
+def _read(specs: list[Path]) -> int:
     exit_code = 0
-    for spec in arguments.specs:
+    for spec in specs:
         try:
             markdown = spec.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as error:

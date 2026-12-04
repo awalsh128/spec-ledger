@@ -345,3 +345,24 @@ def test_search_project_open_question_makes_the_clause_ambiguous_and_repeats_exa
     assert search_project(project, FakeSampler(STRICT, INCLUSIVE), count=2) == first
     assert status.headline == "ambiguous"
     assert "search: searched (fake, 2 candidates" in status.line
+
+
+def test_search_project_another_functions_examples_do_not_break_the_search(project):
+    path = project / "shipping.ledger.yaml"
+    other = (
+        "  - id: c9\n    text: Names.\n    anchor: { file: shipping.md, headings: [], hash: z }\n"
+        "    binding: { call: m:name, inputs: { total: { type: str } }, outputs: { name: { type: str } } }\n"
+    )
+    text = path.read_text().replace("examples:\n", f"{other}examples:\n")
+    path.write_text(text + "  - { id: e9, clause: c9, given: { total: abc }, expect: { name: a }, source: human }\n")
+
+    results = search_project(project, FakeSampler("nonsense("), count=2)
+
+    assert [result.reason for result in results] == [""]
+
+
+def test_make_probes_decision_with_a_malformed_witness_is_ignored(project):
+    path = project / "shipping.ledger.yaml"
+    path.write_text(path.read_text() + "decisions:\n  - { id: d1, clause: c1, outcome: either, witness: { given: [total] } }\n")
+
+    assert make_probes(load_ledger(path), "c1", seed=1, budget=20)

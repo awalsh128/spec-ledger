@@ -52,3 +52,25 @@ def test_simpler_values_stay_in_the_domain_and_never_return_the_value(value):
     found = simpler_values(BINDING.inputs["n"], value, [2000])
 
     assert all(0 <= each <= 1000 and each != value for each in found)
+
+
+@pytest.mark.parametrize(
+    "smaller",
+    [pytest.param((0, 5, None), id="a-crash-in-place-of-a-reading"), pytest.param((0, 5, 5), id="merged")],
+)
+def test_shrink_rejects_an_input_that_loses_a_reading(smaller):
+    original = split(873, 0, 5, 10)
+
+    found = shrink(original, BINDING, [], lambda inputs: [split(i["n"], *smaller) for i in inputs])
+
+    assert found == original
+
+
+def test_shrink_rejects_an_input_where_other_fields_differ():
+    def other_field(inputs):
+        shown = ("tax=0", "tax=5")
+        return [Split(i, shown, ({"tax": 0}, {"tax": 5})) for i in inputs]
+
+    original = split(873, 0, 5)
+
+    assert shrink(original, BINDING, [], other_field) == original

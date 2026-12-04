@@ -206,10 +206,11 @@ def _found(
         done = is_settled(ledger, binding, question.inputs, question.readings)
         (settled if done else live).append(split)
 
+    ids = {c.id for c in ledger.clauses if binding_of(ledger, c) == binding}
     examples = [
         {name: parse_value(t, e.given[name]) for name, t in binding.inputs.items()}
         for e in ledger.examples
-        if set(e.given) == set(binding.inputs) and e.source != GENERATED
+        if e.clause in ids and set(e.given) == set(binding.inputs) and e.source != GENERATED
     ]
 
     def split_all(inputs: list[dict]) -> list[Split]:
@@ -227,7 +228,8 @@ def _found(
         readings = tuple(Reading(shown, count, output) for shown, output, count in small.readings())
         disagreements.append(Disagreement(question.inputs, readings, merged.probes))
         questions.append(question)
-    questions += [_question(binding, merged.witness) for merged in merge(settled)]
+    # Every settled input is kept, so that removing the record behind one reopens it.
+    questions += [_question(binding, split) for split in settled]
     result = replace(
         result,
         state=COMPLETED if compared else NOT_COMPLETED,

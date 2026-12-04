@@ -30,9 +30,10 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
     # A dismissed question is recognized only where it was asked, so those inputs are tried again.
     witnesses = [d.fields.get("witness") for d in ledger.decisions if d.clause in ids]
     for witness in witnesses:
-        if isinstance(witness, dict) and set(witness.get("given") or ()) == set(binding.inputs):
+        given_there = witness.get("given") if isinstance(witness, dict) else None
+        if isinstance(given_there, dict) and set(given_there) == set(binding.inputs):
             try:
-                given.append(_parsed(binding, witness["given"]))
+                given.append(_parsed(binding, given_there))
             except (ValueError, ArithmeticError):
                 continue
     boundaries = {name: _boundaries(t) for name, t in binding.inputs.items()}

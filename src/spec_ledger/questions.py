@@ -8,7 +8,7 @@ import hashlib
 import itertools
 import json
 from collections.abc import Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from decimal import Decimal
 from pathlib import Path
 
@@ -87,8 +87,12 @@ def store_search(
 
 
 def search_for(root: Path, spec: str, ledger: Ledger, binding: Binding) -> Search | None:
-    """The last search of this function, with each question marked settled or not."""
+    """The searches of this function, with each question marked settled or not.
+
+    Clauses that write out the same binding are searched apart, so their questions are put together.
+    """
     ids = _clauses_of(ledger, binding)
+    found = []
     for entry in _load(root).values():
         try:
             if entry["spec"] != spec or entry["clause"] not in ids:
@@ -97,10 +101,15 @@ def search_for(root: Path, spec: str, ledger: Ledger, binding: Binding) -> Searc
                 Question(q["inputs"], q["readings"], is_settled(ledger, binding, q["inputs"], q["readings"]))
                 for q in entry["questions"]
             )
-            return Search(entry["state"], questions, entry["records_hash"], entry["summary"])
+            found.append(Search(entry["state"], questions, entry["records_hash"], entry["summary"]))
         except (KeyError, TypeError, AttributeError):
             continue
-    return None
+    if not found:
+        return None
+    current = records_hash(ledger, binding)
+    # The line reports the search that says least: unfinished first, then out of date.
+    least = min(found, key=lambda s: (s.state == SEARCHED, s.records_hash == current))
+    return replace(least, questions=tuple(q for search in found for q in search.questions))
 
 
 def is_settled(ledger: Ledger, binding: Binding, inputs: dict, readings: Sequence[dict]) -> bool:
@@ -126,18 +135,18 @@ def is_settled(ledger: Ledger, binding: Binding, inputs: dict, readings: Sequenc
             continue
         if RAISES in expect or (differing and differing <= expect.keys()):
             return True
+        # A reading that cannot be read is never ruled out.
         surviving = [
             n for n in surviving
-            if outputs[n] is not None and all(outputs[n].get(k) == v for k, v in expect.items())
+            if outputs[n] is None or all(outputs[n].get(k) == v for k, v in expect.items())
         ]  # fmt: skip
-    surviving = [n for n in surviving if _keeps_invariants(ledger, binding, ids, given, outputs[n])]
+    values = {name: parse_value(t, inputs[name]) for name, t in binding.inputs.items()}
+    surviving = [n for n in surviving if _keeps_invariants(ledger, binding, ids, values, outputs[n])]
     return len(surviving) == 1
 
 
 def _keeps_invariants(ledger: Ledger, binding: Binding, ids: set, inputs: dict, output) -> bool:
-    if output is None:
-        return False
-    if RAISES in output:
+    if output is None or RAISES in output:
         return True
     for record in ledger.invariants:
         if record.clause not in ids:
@@ -195,8 +204,13 @@ def _typed_inputs(binding: Binding, written: object) -> dict | None:
     if not isinstance(written, dict) or written.keys() != binding.inputs.keys():
         return None
     try:
-        return {name: parse_value(t, written[name]) for name, t in binding.inputs.items()}
-    except (ValueError, ArithmeticError):
+        # In the compared form, so that one instant at two offsets stays two inputs.
+        return {
+            name: canonical(t, parse_value(t, written[name])) if t.name == "datetime" else
+            parse_value(t, written[name])
+            for name, t in binding.inputs.items()
+        }
+    except (ValueError, ArithmeticError, Mismatch):
         return None
 
 

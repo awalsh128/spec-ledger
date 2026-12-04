@@ -28,6 +28,15 @@ class Split:
             alike.setdefault(shown, set()).add(candidate)
         return frozenset(frozenset(members) for members in alike.values())
 
+    def same_dispute(self, other: "Split") -> bool:
+        """The same candidates alike, the same ones failing, and the same fields in question."""
+        failed = [n for n, shown in enumerate(self.shown) if shown is None]
+        return (
+            self.groups == other.groups
+            and failed == [n for n, shown in enumerate(other.shown) if shown is None]
+            and self.differing_fields == other.differing_fields
+        )
+
     @property
     def disagrees(self) -> bool:
         return len({s for s in self.shown if s is not None}) > 1
@@ -78,7 +87,7 @@ def shrink(
             if not simpler:
                 continue
             tried = split_all([{**best.inputs, name: value} for value in simpler])
-            kept = next((s for s in tried if s.groups == witness.groups), None)
+            kept = next((s for s in tried if s.same_dispute(witness)), None)
             if kept is not None:
                 best, changed = kept, True
         if not changed:

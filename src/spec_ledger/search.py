@@ -1,0 +1,330 @@
+"""Search for disagreement: sample candidates, discard the unusable, and group the rest by outcome.
+
+Candidates only propose. Nothing here marks a clause verified.
+"""
+
+import ast
+import hashlib
+import json
+import sys
+import tempfile
+from collections import Counter
+from dataclasses import dataclass, replace
+from decimal import Decimal
+from pathlib import Path
+
+from spec_ledger.checks import ERROR, PASS, Run, check_clause, checkable_binding, read_reply
+from spec_ledger.compare import encode
+from spec_ledger.config import Config, Limits, load_config
+from spec_ledger.docker_runner import DockerRunner
+from spec_ledger.evidence import STATE_DIR
+from spec_ledger.invariants import parse_invariant
+from spec_ledger.ledger import Binding, Ledger, load_ledger
+from spec_ledger.probes import Probe, make_probes
+from spec_ledger.properties import judge_case
+from spec_ledger.records import binding_of, record_errors
+from spec_ledger.runner import CannotStart, Runner, Seeds
+from spec_ledger.sampler import TEMPLATE_VERSION, Sample, Sampler, build_prompt, extract_code
+from spec_ledger.store import replace_file
+
+CANDIDATES = 8
+COMPLETED, NOT_COMPLETED = "completed", "not completed"
+RUN_SEEDS = (Seeds(random=1, hash=1), Seeds(random=2, hash=2))
+
+
+@dataclass(frozen=True)
+class Reading:
+    shown: str
+    count: int  # candidates behaving this way
+
+
+@dataclass(frozen=True)
+class Disagreement:
+    inputs: dict[str, object]
+    readings: tuple[Reading, ...]
+    source: str
+
+
+@dataclass(frozen=True)
+class Failure:
+    inputs: dict[str, object]
+    failed: int  # candidates that crashed, timed out or raised an unlisted exception here
+
+
+@dataclass(frozen=True)
+class SearchResult:
+    spec: str
+    clause: str  # the clause that holds the binding
+    state: str
+    usable: int = 0
+    probes: int = 0
+    discarded: tuple[tuple[str, int], ...] = ()  # (reason, candidate number)
+    disagreements: tuple[Disagreement, ...] = ()
+    reason: str = ""
+    compared: int = 0  # probes where at least two candidates gave an outcome
+    failures: tuple[Failure, ...] = ()
+
+
+@dataclass(frozen=True)
+class Function:
+    """One bound function: the clause holding a confirmed binding, or why a spec cannot be searched."""
+
+    spec: str
+    ledger: Ledger | None
+    clause: str
+    problem: str = ""
+
+
+def searchable(root: Path) -> list[Function]:
+    found = []
+    for spec in load_config(root).specs:
+        path = (root / spec).with_suffix(".ledger.yaml")
+        if not path.exists():
+            continue
+        ledger = load_ledger(path)
+        errors = record_errors(ledger)
+        if errors:
+            found.append(Function(spec, None, "-", f"record error: {'; '.join(errors)}"))
+            continue
+        for clause in ledger.clauses:
+            if isinstance(clause.binding, Binding) and checkable_binding(ledger, clause.id)[0]:
+                found.append(Function(spec, ledger, clause.id))
+    return found
+
+
+def search_project(root: Path, sampler: Sampler, count: int = CANDIDATES) -> list[SearchResult]:
+    limits = load_config(root).limits
+    results = []
+    for function in searchable(root):
+        if function.problem:
+            results.append(SearchResult(function.spec, "-", NOT_COMPLETED, reason=function.problem))
+            continue
+        try:
+            results.append(_search_function(root, function, sampler, count, limits))
+        except (ArithmeticError, ValueError) as error:
+            reason = f"no probes can be made: {error}"
+            results.append(SearchResult(function.spec, function.clause, NOT_COMPLETED, reason=reason))
+    return results
+
+
+def source_problem(source: str, binding: Binding) -> str | None:
+    """Why this candidate cannot be used, judging from its text alone."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
+        return "does not parse"
+    module, _, function = binding.call.partition(":")
+    imported = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            imported += [alias.name for alias in node.names]
+        elif isinstance(node, ast.ImportFrom):
+            imported.append(node.module if node.level == 0 and node.module else ".")
+    for name in imported:
+        if name.partition(".")[0] not in sys.stdlib_module_names:
+            return f"imports {name}, outside the standard library"
+
+    defined = {node.name: node for node in tree.body if isinstance(node, ast.FunctionDef)}
+    if function not in defined:
+        return f"does not define {function}"
+    arguments = defined[function].args
+    named = [a.arg for a in (*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs)]
+    if set(named) != set(binding.inputs) or arguments.posonlyargs:
+        return f"signature is not {', '.join(binding.inputs)}"
+    return None
+
+
+def _search_function(
+    root: Path, function: Function, sampler: Sampler, count: int, limits: Limits
+) -> SearchResult:
+    ledger, clause_id = function.ledger, function.clause
+    binding = binding_of(ledger, next(c for c in ledger.clauses if c.id == clause_id))
+    ids = [c.id for c in ledger.clauses if binding_of(ledger, c) == binding]
+    probes = make_probes(ledger, clause_id, seed=0)
+
+    discarded: list[tuple[str, int]] = []
+    outcomes: list[list[Run]] = []
+    sessions_failed: list[CannotStart] = []
+    for number in range(count):
+        try:
+            sample = _cached_sample(root, sampler, build_prompt(ledger, clause_id, number), number)
+        except CannotStart as error:
+            sessions_failed.append(error)
+            discarded.append((f"no session: {error}", number))
+            continue
+        answers, problem = _try_candidate(sample, binding, ledger, ids, probes, limits)
+        if problem:
+            discarded.append((problem, number))
+            continue
+        outcomes.append(answers)
+    # Nothing could be sampled at all: that is a setup problem, not a result.
+    if len(sessions_failed) == count:
+        raise sessions_failed[0]
+
+    result = SearchResult(
+        function.spec, clause_id, NOT_COMPLETED, len(outcomes), len(probes), tuple(discarded)
+    )
+    if len(outcomes) < 2:
+        return result
+    return _grouped(result, probes, outcomes)
+
+
+def _grouped(result: SearchResult, probes: list[Probe], outcomes: list[list[Run]]) -> SearchResult:
+    disagreements, failures, compared = [], [], 0
+    for position, probe in enumerate(probes):
+        shown = [_shown(candidate[position]) for candidate in outcomes]
+        # Crashes and timeouts form no group, so they are counted apart.
+        groups = Counter(each for each in shown if each is not None)
+        failed = len(shown) - sum(groups.values())
+        if failed:
+            failures.append(Failure(probe.inputs, failed))
+        compared += sum(groups.values()) >= 2
+        if len(groups) > 1:
+            ordered = tuple(Reading(text, n) for text, n in groups.most_common())
+            disagreements.append(Disagreement(probe.inputs, ordered, probe.source))
+    return replace(
+        result,
+        state=COMPLETED if compared else NOT_COMPLETED,
+        disagreements=tuple(disagreements),
+        failures=tuple(failures),
+        compared=compared,
+    )
+
+
+def _try_candidate(
+    sample: Sample, binding: Binding, ledger: Ledger, ids: list[str], probes: list[Probe], limits: Limits
+) -> tuple[list[Run], str]:
+    if sample.tool_calls:
+        return [], "its session used a tool"
+    source = extract_code(sample.text)
+    if source is None:
+        return [], "no single code block"
+    problem = source_problem(source, binding)
+    if problem:
+        return [], problem
+    try:
+        return _run_candidate(source, binding, ledger, ids, probes, limits)
+    except CannotStart as error:
+        # The container itself works if Docker does; this is the candidate's function missing.
+        if "function not found" not in str(error):
+            raise
+        return [], f"does not run: {error}"
+
+
+def _run_candidate(
+    source: str, binding: Binding, ledger: Ledger, ids: list[str], probes: list[Probe], limits: Limits
+) -> tuple[list[Run], str]:
+    """The candidate's outcome on each probe, or why it is set aside. It runs like repository code:
+    in a container with no network, holding nothing but itself."""
+    with tempfile.TemporaryDirectory(prefix="spec-ledger-candidate-") as directory:
+        module = binding.call.partition(":")[0]
+        path = Path(directory, "src", *module.split("."))
+        path.parent.mkdir(parents=True)
+        path.with_suffix(".py").write_text(source, encoding="utf-8")
+        config = Config(specs=(), source_roots=("src",), limits=limits)
+        with DockerRunner(Path(directory), config) as runner:
+            for clause_id in ids:
+                problem = _breaks_examples(ledger, clause_id, runner)
+                if problem:
+                    return [], problem
+            first = _answers(runner, binding, probes, RUN_SEEDS[0])
+            # Reversed, so that a result depending on earlier calls shows.
+            second = _answers(runner, binding, probes[::-1], RUN_SEEDS[1])[::-1]
+        if all(answer.verdict == ERROR for answer in first):
+            return [], f"does not run: {first[0].reason}" if first else "no probes"
+        if [a.outcome for a in first] != [a.outcome for a in second]:
+            return [], "gave different results on repeated runs"
+        broken = _broken_invariant(ledger, ids, binding, probes, first)
+        return ([], f"failed {broken}") if broken else (first, "")
+
+
+def _breaks_examples(ledger: Ledger, clause_id: str, runner: Runner) -> str:
+    check = check_clause(ledger, clause_id, runner)
+    if check.result in (PASS, None):
+        return ""
+    if check.result == ERROR and not check.verdicts:
+        return f"does not run: {check.reason}"
+    names = ", ".join(example for example, verdict in check.verdicts if verdict != PASS)
+    return f"failed {names}"
+
+
+def _answers(runner: Runner, binding: Binding, probes: list[Probe], seeds: Seeds) -> list[Run]:
+    requests = [
+        json.dumps({
+            "id": str(number),
+            "call": binding.call,
+            "inputs": {name: encode(t, probe.inputs[name]) for name, t in binding.inputs.items()},
+        })
+        for number, probe in enumerate(probes)
+    ]
+    output = runner.run(requests, seeds)
+    if output.failure is not None or len(output.lines) != len(probes):
+        return [Run(ERROR, None, output.failure or "replies are missing")] * len(probes)
+    return [read_reply(line, str(n), binding, runner) for n, line in enumerate(output.lines)]
+
+
+def _broken_invariant(
+    ledger: Ledger, ids: list[str], binding: Binding, probes: list[Probe], answers: list[Run]
+) -> str:
+    for record in ledger.invariants:
+        if record.clause not in ids:
+            continue
+        invariant = parse_invariant(record.text, binding)
+        for probe, answer in zip(probes, answers):
+            if answer.verdict == PASS and judge_case(invariant, probe.inputs, answer)[0] == "fail":
+                return record.id
+    return ""
+
+
+def _shown(answer: Run) -> str | None:
+    """A candidate's behaviour on one input, as text that is equal when the behaviour is."""
+    if answer.outcome is None:
+        return None
+    kind, got = answer.outcome
+    if kind == "raised":
+        return f"raises {got}"
+    if kind == "invalid":
+        return f"returns an invalid value: {got}"
+    return ", ".join(f"{name}={shown_value(value)}" for name, value in sorted(got.items()))
+
+
+def shown_value(value: object) -> str:
+    if isinstance(value, Decimal):
+        return _decimal_text(value)
+    if isinstance(value, list):
+        return f"[{', '.join(map(shown_value, value))}]"
+    if isinstance(value, dict):
+        return "{" + ", ".join(f"{k}: {shown_value(v)}" for k, v in sorted(value.items())) + "}"
+    return repr(value) if isinstance(value, str) else str(value)
+
+
+def _decimal_text(number: Decimal) -> str:
+    """Equal decimals read the same, without rounding or writing out a huge exponent."""
+    if number == 0:
+        return "0"
+    sign, digits, exponent = number.as_tuple()
+    while digits[-1] == 0:
+        digits, exponent = digits[:-1], exponent + 1
+    trimmed = Decimal((sign, digits, exponent))
+    return f"{trimmed:f}" if abs(trimmed.adjusted()) < 40 else str(trimmed)
+
+
+def _cached_sample(root: Path, sampler: Sampler, prompt: str, number: int) -> Sample:
+    """Sessions cost the person money, so a sample is kept in the disposable state directory."""
+    key = json.dumps([sampler.identity, TEMPLATE_VERSION, number, prompt])
+    path = root / STATE_DIR / "candidates" / f"{hashlib.sha256(key.encode()).hexdigest()}.json"
+    try:
+        kept = json.loads(path.read_text(encoding="utf-8"))
+        return Sample(kept["text"], tuple(kept["tool_calls"]), kept["model"])
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    sample = sampler.sample(prompt)
+    if sample.tool_calls:
+        # A session that used a tool may have read the login, so its words are not kept.
+        sample = replace(sample, text="")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    (root / STATE_DIR / ".gitignore").write_text("*\n", encoding="utf-8")
+    kept = {"identity": sampler.identity, "prompt": prompt, "text": sample.text,
+            "tool_calls": list(sample.tool_calls), "model": sample.model}  # fmt: skip
+    replace_file(path, json.dumps(kept, indent=1))
+    return sample

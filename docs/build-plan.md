@@ -20,6 +20,8 @@ The order differs from the design's draft [build steps](design.md#build-steps), 
 | M7 | Review page (Clauses, Question, Ledger), writing answers and confirmations; `bind` and `init` | Writer tests (one atomic replace, order and comments kept); HTTP tests on loopback; oracle tests O7 | A person answers a question on the page and `check` then runs the new example | Confirmations |
 | M8 | Event log, and the design's remaining ["could show this design wrong"](design.md#tests-that-could-show-this-design-wrong) tests | Those tests | Each test in that list is mapped to a passing test or named as not covered | Some |
 
+M5 is built: `search` samples through a container with a pinned Claude Code, and the adapter is untried against a real session. To try it, run `spec-ledger search`; it builds the sampling image and, without a sign-in, prints the command for you to run once.
+
 M5 builds and tests without a model. One real sampling run needs the owner to sign in once inside the sampling image (Q-123); until then the real adapter is reported as untried. The comparison material in the design's step 6 is interview-and-tester work and is left out.
 
 The suite needs no live model and no network. Container tests need Docker and the local `python:3.12-slim` image; they are part of the full suite and are reported as not run, never as passed, where Docker is missing.

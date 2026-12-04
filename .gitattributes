@@ -1,0 +1,2 @@
+# Fixtures stay byte for byte as published.
+tests/fixtures/specs/** -text

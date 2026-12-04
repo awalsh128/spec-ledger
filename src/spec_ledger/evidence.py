@@ -15,7 +15,7 @@ from spec_ledger.ledger import Ledger
 from spec_ledger.records import GENERATED, binding_of
 from spec_ledger.store import locked, replace_file
 
-ORACLE_VERSION = "1"  # raise it whenever the judge changes what it accepts
+ORACLE_VERSION = "1"  # raise it when the judge or a fixed run limit changes what can pass
 STATE_DIR = ".spec-ledger"
 
 

@@ -8,7 +8,7 @@ import tempfile
 import threading
 import tomllib
 import uuid
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from spec_ledger.config import Config
@@ -91,7 +91,10 @@ class DockerRunner:
         shutil.copytree(source, target, ignore=ignore)
 
     def environment_hash(self) -> str:
-        """The image identifier, which also fixes its Python and installed distributions."""
+        """The image identifier, which also fixes its Python and installed distributions, and the limits.
+
+        A pass under one set of limits says nothing about another (Q-149).
+        """
         image = self._built_image()
         try:
             found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True)
@@ -99,7 +102,8 @@ class DockerRunner:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if found.returncode != 0:
             raise CannotStart(f"the image cannot be inspected: {_last_line(found.stderr)}")
-        return hashlib.sha256(found.stdout.strip()).hexdigest()
+        content = json.dumps([found.stdout.decode().strip(), asdict(self.config.limits)])
+        return hashlib.sha256(content.encode()).hexdigest()
 
     def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
         image = self._built_image()

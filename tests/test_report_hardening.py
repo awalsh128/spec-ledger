@@ -1,10 +1,14 @@
 """Cases found in review of M3, beyond the owner-approved oracle tests."""
 
+import subprocess
+
 import pytest
 from conftest import DEMO_EXAMPLE, RIGHT_REPLY
 from projects import SECOND_EXAMPLE, HashedRunner, Project, right, wrong
 
 from spec_ledger.checks import check_project
+from spec_ledger.config import load_config
+from spec_ledger.docker_runner import DockerRunner
 from spec_ledger.failures import FailuresError, load_failures
 from spec_ledger.runner import RunnerOutput
 
@@ -95,3 +99,19 @@ def test_check_unwritable_state_is_reported_and_keeps_the_failure(project):
 
     assert [check.result for check in checks] == ["fail", "record_error"]
     assert load_failures(project.failures)
+
+
+@pytest.mark.parametrize("limit", ["case_seconds: 9", "process_seconds: 99", "memory_mb: 1024"])
+def test_environment_hash_changed_run_limit_changes_it(project, monkeypatch, limit):
+    monkeypatch.setattr(DockerRunner, "_built_image", lambda self: "image")
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, b"sha256:1\n"))
+
+    def environment_hash():
+        with DockerRunner(project.root, load_config(project.root)) as runner:
+            return runner.environment_hash()
+
+    before = environment_hash()
+    config = project.root / "spec-ledger.yaml"
+    config.write_text(config.read_text() + f"limits: {{ {limit} }}\n", encoding="utf-8")
+
+    assert environment_hash() != before

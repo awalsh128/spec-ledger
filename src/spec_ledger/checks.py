@@ -215,7 +215,11 @@ def check_project(root: Path) -> list[ClauseCheck]:
     checks = []
     with DockerRunner(root, config) as runner:
         for spec in config.specs:
-            ledger = load_ledger((root / spec).with_suffix(".ledger.yaml"))
+            ledger_path = (root / spec).with_suffix(".ledger.yaml")
+            if not ledger_path.exists():
+                checks.append(ClauseCheck(spec, None, "no ledger beside it yet"))
+                continue
+            ledger = load_ledger(ledger_path)
             errors = record_errors(ledger)
             if errors and not ledger.clauses:
                 checks.append(ClauseCheck(spec, RECORD_ERROR, "; ".join(errors)))

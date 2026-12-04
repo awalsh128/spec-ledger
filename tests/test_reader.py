@@ -144,3 +144,72 @@ def test_read_spec_public_spec_has_no_unread_lines(spec):
     reading = read_spec(spec.read_text(encoding="utf-8"))
 
     assert [block.line for block in reading.skipped if block.kind == "unread line"] == []
+
+
+def test_read_spec_nested_item_carries_its_parent_items_outermost_first():
+    reading = read_spec("- Fail when:\n  - the plate is blank, such as:\n    - spaces only.\n")
+
+    assert [clause.context for clause in reading.clauses] == [
+        (),
+        ("Fail when:",),
+        ("Fail when:", "the plate is blank, such as:"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("lead_in", "context"),
+    [
+        pytest.param("Refunds are refused when:", ("Refunds are refused when:",), id="ends-with-colon"),
+        pytest.param("**Refused when:**", ("**Refused when:**",), id="emphasised-colon"),
+        pytest.param("Refunds have rules.", (), id="no-colon"),
+    ],
+)
+def test_read_spec_lead_in_paragraph_with_a_colon_is_context_for_its_list(lead_in, context):
+    reading = read_spec(f"{lead_in}\n\n- the order is old.\n- it was used.\n\nLater rule.\n")
+
+    assert [clause.context for clause in reading.clauses] == [(), context, context, ()]
+
+
+def test_read_spec_context_does_not_change_the_clause_hash():
+    alone = read_spec("- the order is old.\n").clauses[0]
+
+    under_lead_in = read_spec("Refused when:\n\n- the order is old.\n").clauses[1]
+
+    assert under_lead_in.hash == alone.hash
+
+
+def test_read_spec_kiro_criterion_conditions_carry_the_rule_they_belong_to():
+    text = (SPECS_DIR / "jlhpacheco-kiroween-skeleton-crew" / "spec.md").read_text(encoding="utf-8")
+
+    reading = read_spec(text)
+
+    blank = next(clause for clause in reading.clauses if clause.text.startswith("driver name is blank"))
+    assert blank.context[-1].startswith("THE SYSTEM SHALL fail an application")
+
+
+# Written for this test in the layout we recall Spec Kit using; the layout is unchecked and the text is ours.
+SPEC_KIT_STYLE = """\
+# Feature Specification: Refunds
+
+## Requirements
+
+### Functional Requirements
+
+- **FR-001**: System MUST refuse a refund when:
+  - the order is older than 30 days
+  - the item was used
+- **FR-002**: System MUST record every refund.
+
+**Acceptance Scenarios**:
+
+1. **Given** a new order, **When** a refund is asked, **Then** it is paid.
+"""
+
+
+def test_read_spec_spec_kit_style_requirements_keep_their_context():
+    reading = read_spec(SPEC_KIT_STYLE)
+
+    contexts = {clause.text[:20]: clause.context for clause in reading.clauses}
+    assert contexts["the item was used"] == ("**FR-001**: System MUST refuse a refund when:",)
+    assert contexts["**FR-002**: System M"] == ()
+    assert contexts["**Given** a new orde"] == ("**Acceptance Scenarios**:",)

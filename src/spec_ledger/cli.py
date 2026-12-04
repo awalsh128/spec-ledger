@@ -81,6 +81,8 @@ def _print_reading(spec: Path, reading: Reading) -> None:
     for clause in reading.clauses:
         headings = " > ".join(clause.headings)
         print(f"\nline {clause.line}  {headings}")
+        for parent in clause.context:
+            print(f"    under: {' '.join(parent.split())}")
         for line in clause.text.splitlines():
             print(f"    {line}")
         print(f"    {_anchor_yaml(spec, clause)}")

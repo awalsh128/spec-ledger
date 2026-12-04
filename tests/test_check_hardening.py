@@ -231,3 +231,16 @@ def test_check_project_record_error_in_a_ledger_with_no_clauses_is_reported(proj
     (check,) = check_project(root)
 
     assert check.result == "record_error"
+
+
+def test_check_project_spec_with_no_ledger_yet_does_not_stop_the_others(project):
+    root = project("def double(n):\n    return n * 2\n")
+    (root / "new.md").write_text("Rule.\n", encoding="utf-8")
+    (root / "maths.md").write_text("Doubling doubles.\n", encoding="utf-8")
+    (root / "spec-ledger.yaml").write_text("specs: ['*.md']\nsource_roots: [src]\n", encoding="utf-8")
+    (root / "maths.ledger.yaml").write_text("version: 1\n", encoding="utf-8")
+
+    (check,) = check_project(root)
+
+    assert (check.clause, check.result) == ("new.md", None)
+    assert "no ledger" in check.reason

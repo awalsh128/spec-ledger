@@ -46,10 +46,27 @@ def load_config(root: Path) -> Config:
         raise ConfigError(f"{path}: limits: expected whole numbers for {', '.join(known_limits)}")
 
     return Config(
-        specs=_paths(document, "specs", path),
+        specs=_expand(root, _paths(document, "specs", path), path),
         source_roots=_paths(document, "source_roots", path),
         limits=Limits(**limits),
     )
+
+
+def _expand(root: Path, entries: tuple[str, ...], config_path: Path) -> tuple[str, ...]:
+    """Each entry is a file or a glob pattern. Matches are sorted, and a file is listed once."""
+    specs: dict[str, None] = {}  # an ordered set
+    for entry in entries:
+        # An existing file wins, so a name holding [ or * needs no escaping.
+        if (root / entry).is_file() or not any(mark in entry for mark in "*?["):
+            specs[entry] = None
+            continue
+        if Path(entry).is_absolute():
+            raise ConfigError(f"{config_path}: specs: a pattern must be relative: {entry}")
+        matches = sorted(found.relative_to(root).as_posix() for found in root.glob(entry) if found.is_file())
+        if not matches:
+            raise ConfigError(f"{config_path}: specs: nothing matches {entry}")
+        specs.update(dict.fromkeys(matches))
+    return tuple(specs)
 
 
 def _paths(document: dict, key: str, path: Path) -> tuple[str, ...]:

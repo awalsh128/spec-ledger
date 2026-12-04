@@ -29,10 +29,11 @@ def accept_proposal(root: Path, spec: str, digest: str, text: str = "") -> str:
     if block is None:
         raise ValueError("that block is no longer proposed")
     path = ledger_path(root, spec)
+    read = path.read_text(encoding="utf-8") if path.exists() else None
     clause_id = _new_id(root, spec, load_ledger(path) if path.exists() else None)
     anchor = {"file": Path(spec).name, "headings": list(block.headings), "hash": block.hash}
     record = {"id": clause_id, "text": text.strip() or block.text, "anchor": anchor}
-    edit_ledger(path, lambda document: append(document, "clauses", record))
+    edit_ledger(path, lambda document: append(document, "clauses", record), read)
     return clause_id
 
 
@@ -58,6 +59,8 @@ def _discarded(root: Path) -> dict:
 def _new_id(root: Path, spec: str, ledger: Ledger | None) -> str:
     """Never one a record or a recorded failure has held."""
     used = {clause.id for clause in ledger.clauses} if ledger else set()
+    if ledger:
+        used |= {r.clause for r in (*ledger.examples, *ledger.invariants, *ledger.decisions)}
     used |= {entry.clause for entry in load_failures(failures_path(root, spec))}
     number = 1
     while f"c{number}" in used:

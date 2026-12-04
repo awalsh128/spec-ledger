@@ -3,6 +3,8 @@
 import ast
 from pathlib import Path
 
+from ruamel.yaml import YAML
+
 from spec_ledger.config import CONFIG_NAME, load_config
 
 AGENT_LINE = (
@@ -25,9 +27,8 @@ def init_project(root: Path, specs: list[str], source_roots: list[str]) -> Path:
     path = root / CONFIG_NAME
     if path.exists():
         raise ValueError(f"{path} already exists")
-    quoted = ", ".join(f"'{spec}'" for spec in specs)
-    roots = ", ".join(f"'{each}'" for each in source_roots)
-    path.write_text(f"specs: [{quoted}]\nsource_roots: [{roots}]\n", encoding="utf-8")
+    with path.open("x", encoding="utf-8") as file:
+        YAML(typ="safe", pure=True).dump({"specs": specs, "source_roots": source_roots}, file)
     load_config(root)
     return path
 

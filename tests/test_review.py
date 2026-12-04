@@ -7,9 +7,10 @@ import urllib.request
 
 import pytest
 
-from spec_ledger.answers import Answer, answer_question, remove_decision
+from spec_ledger.answers import Answer, answer_question, question_digest, remove_decision
 from spec_ledger.checks import binding_hash
 from spec_ledger.cli import main
+from spec_ledger.confirm import confirm_binding
 from spec_ledger.ledger import LedgerError, load_ledger
 from spec_ledger.ledger_writer import edit_ledger
 from spec_ledger.proposals import accept_proposal, discard_proposal, proposed
@@ -182,7 +183,8 @@ def test_page_answer_is_written(page, project):
     status, body = page("/questions")
     assert "reading2" in body and "(2 candidates)" in body
 
-    status, _ = page("/answer", {"spec": "shipping.md", "clause": "c1", "number": 0, "outcome": "picked", "reading": 1})
+    fields = {"spec": "shipping.md", "clause": "c1", "number": 0, "outcome": "picked", "reading": 1}
+    status, _ = page("/answer", {**fields, "seen": question_digest(QUESTION)})
 
     assert (status, [e.expect for e in ledger_of(project).examples]) == (200, [{"fee": "5"}])
 
@@ -213,3 +215,95 @@ def test_main_bind_drafts_from_the_signature_without_running_the_module(tmp_path
     drafted = capsys.readouterr().out
     for part in ("call: m:f", "n: { type: int }", "x: { type: TODO }", "result: { type: bool }"):
         assert part in drafted
+
+
+# Cases found in review of M7.
+
+
+def test_answer_question_that_is_not_the_one_shown_is_refused(project):
+    store_search(project, "shipping.md", "c1", ledger_of(project), [Question({"total": "7"}, QUESTION.readings)])
+
+    with pytest.raises(ValueError, match="shown"):
+        answer_question(project, "shipping.md", "c1", 0, Answer("either"), seen=question_digest(QUESTION))
+
+    assert ledger_of(project).decisions == ()
+
+
+def test_confirm_binding_other_than_the_one_shown_is_refused(project):
+    with pytest.raises(ValueError, match="shown"):
+        confirm_binding(project, "shipping.md", "c1", seen="another")
+
+
+def test_accept_proposal_never_reuses_an_id_a_record_still_names(project):
+    path = project / "shipping.ledger.yaml"
+    path.write_text(path.read_text() + "  - { id: i9, clause: c2, text: fee >= 0 }\n")
+    (block,) = proposed(project, "shipping.md")
+
+    assert accept_proposal(project, "shipping.md", block.hash) == "c3"
+
+
+def test_answer_question_partial_expect_that_breaks_an_invariant_is_refused(project):
+    path = project / "shipping.ledger.yaml"
+    text = path.read_text().replace("outputs: { fee: { type: int } }", "outputs: { fee: { type: int }, tax: { type: int } }")
+    path.write_text(text)
+    readings = ({"fee": "0", "tax": "1"}, {"fee": "5", "tax": "1"})
+    store_search(project, "shipping.md", "c1", ledger_of(project), [Question({"total": "100"}, readings)])
+
+    with pytest.raises(ValueError, match="i1"):
+        answer_question(project, "shipping.md", "c1", 0, Answer("picked", third={"fee": "-1"}))
+
+
+def test_edit_ledger_change_made_since_the_caller_read_is_refused(project):
+    path = project / "shipping.ledger.yaml"
+
+    with pytest.raises(LedgerError, match="changed"):
+        edit_ledger(path, lambda document: None, read="version: 1\n")
+
+
+def test_edit_ledger_keeps_windows_line_endings(project):
+    path = project / "shipping.ledger.yaml"
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+
+    answer_question(project, "shipping.md", "c1", 0, Answer("either"))
+
+    written = path.read_bytes()
+    assert written.count(b"\r\n") == written.count(b"\n")
+
+
+def test_remove_decision_that_would_drop_a_comment_is_refused_or_keeps_it(project):
+    answer_question(project, "shipping.md", "c1", 0, Answer("either"))
+    path = project / "shipping.ledger.yaml"
+    second = "  # why d2 was dismissed\n  - { id: d2, clause: c1, outcome: either }\n"
+    path.write_text(path.read_text() + second)
+
+    try:
+        remove_decision(project, "shipping.md", "d1")
+    except LedgerError as error:
+        assert "comment" in str(error)
+
+    assert "# why d2 was dismissed" in path.read_text()
+
+
+def test_page_removed_clause_is_confirmed_in_its_own_spec(page, project):
+    (project / "other.md").write_text("Other.\n")
+    (project / "spec-ledger.yaml").write_text("specs: [other.md, shipping.md]\nsource_roots: [src]\n")
+    (project / "shipping.failures.yaml").write_text(failure_text("c7"), encoding="utf-8")
+
+    _, body = page("/")
+
+    assert 'name="spec" value="shipping.md"><input type="hidden" name="clause" value="c7"' in body
+
+
+def failure_text(clause):
+    fields = ("detail", "binding_hash", "code_hash", "check_hash", "env_hash", "oracle_version")
+    lines = "".join(f"    {name}: x\n" for name in fields)
+    return (
+        f"version: 1\nfailures:\n  - clause: {clause}\n    kind: examples\n    result: fail\n"
+        f"    failed: [e1]\n    deleted: []\n    flaky: []\n    recorded_at: '2026-01-01T00:00:00+00:00'\n{lines}"
+    )
+
+
+def test_main_init_quotes_a_name_holding_a_quote(tmp_path):
+    (tmp_path / "bob's.md").write_text("A.\n")
+
+    assert main(["init", str(tmp_path), "--spec", "bob's.md", "--source", "src"]) == 0

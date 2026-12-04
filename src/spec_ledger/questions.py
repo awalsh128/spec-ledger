@@ -75,14 +75,17 @@ def store_search(
         kept = [
             {"inputs": q.inputs, "readings": list(q.readings), "counts": list(q.counts)} for q in questions
         ]
+        current = records_hash(ledger, binding)
         if state != SEARCHED:
+            # Carried questions keep the records they were found under.
             kept = stored.get(key, {}).get("questions", [])
+            current = stored.get(key, {}).get("records_hash", current)
         stored[key] = {
             "spec": spec,
             "clause": clause,
             "state": state,
             "summary": summary,
-            "records_hash": records_hash(ledger, binding),
+            "records_hash": current,
             "questions": kept,
         }
         replace_file(directory / "searches.json", json.dumps(stored, indent=1, default=str))

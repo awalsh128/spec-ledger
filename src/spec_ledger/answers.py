@@ -1,5 +1,7 @@
 """Record the person's answer to an open question: an example and a decision, written together."""
 
+import hashlib
+import json
 from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
@@ -23,9 +25,18 @@ class Answer:
     third: dict | None = None  # or the outputs of a behavior no candidate showed
 
 
-def answer_question(root: Path, spec: str, clause: str, number: int, answer: Answer) -> None:
+def question_digest(question: Question) -> str:
+    """Names what the person was shown, so an answer cannot land on another question."""
+    shown = json.dumps([question.inputs, list(question.readings)], sort_keys=True)
+    return hashlib.sha256(shown.encode()).hexdigest()
+
+
+def answer_question(
+    root: Path, spec: str, clause: str, number: int, answer: Answer, seen: str | None = None, filed_under: str = ""
+) -> None:
     """Raises ValueError, writing nothing, when the question is stale or the answer conflicts."""
     path = ledger_path(root, spec)
+    read = path.read_text(encoding="utf-8")
     ledger = load_ledger(path)
     found = next((c for c in ledger.clauses if c.id == clause), None)
     binding = binding_of(ledger, found) if found else None
@@ -35,15 +46,21 @@ def answer_question(root: Path, spec: str, clause: str, number: int, answer: Ans
     if search.records_hash != records_hash(ledger, binding):
         raise ValueError("the records changed since this question was found; search again")
     question = search.questions[number]
+    if seen is not None and seen != question_digest(question):
+        raise ValueError("the question shown is no longer there; look again")
     if question.settled:
         raise ValueError("the records already settle this question")
 
+    target = filed_under or clause
+    other = next((c for c in ledger.clauses if c.id == target), None)
+    if other is None or binding_of(ledger, other) != binding:
+        raise ValueError(f"{target} does not use this function")
     used = _used_ids(root, spec, ledger)
     decision_id = _next_id("d", used)
     shown = [{"name": f"reading{n + 1}", "output": output} for n, output in enumerate(question.readings)]
     decision = {
         "id": decision_id,
-        "clause": clause,
+        "clause": target,
         "outcome": answer.outcome,
         "question": f"What should {binding.call} give for these inputs?",
     }
@@ -54,12 +71,12 @@ def answer_question(root: Path, spec: str, clause: str, number: int, answer: Ans
             chosen = f"reading{len(shown) + 1}"
         example = {
             "id": _next_id("e", used),
-            "clause": clause,
+            "clause": target,
             "given": question.inputs,
             "expect": expect,
             "source": f"{DECISION_SOURCE_PREFIX}{decision_id}",
         }
-        _refuse_conflicts(ledger, binding, decision_id, example)
+        _refuse_conflicts(ledger, binding, decision_id, example, question.readings[0])
         decision["chosen"] = chosen
         decision["rejected"] = [each["name"] for each in shown if each["name"] != chosen]
         decision["witness"] = example["id"]
@@ -74,7 +91,7 @@ def answer_question(root: Path, spec: str, clause: str, number: int, answer: Ans
             append(document, "examples", example)
         append(document, "decisions", decision)
 
-    edit_ledger(path, write)
+    edit_ledger(path, write, read)
 
 
 def remove_decision(root: Path, spec: str, decision_id: str) -> None:
@@ -120,7 +137,7 @@ def _expected(question: Question, answer: Answer) -> tuple[dict, str | None]:
     return chosen, name
 
 
-def _refuse_conflicts(ledger: Ledger, binding, decision_id: str, written: dict) -> None:
+def _refuse_conflicts(ledger: Ledger, binding, decision_id: str, written: dict, shown: dict) -> None:
     """Check the new example against the binding, the examples and the invariants before writing."""
     example = Example(written["id"], written["clause"], written["given"], written["expect"], written["source"])
     decision = Decision(decision_id, written["clause"], PICKED, {})
@@ -130,18 +147,22 @@ def _refuse_conflicts(ledger: Ledger, binding, decision_id: str, written: dict) 
     errors = record_errors(with_it)
     if errors:
         raise ValueError("; ".join(errors))
-    if RAISES in written["expect"] or written["expect"].keys() != binding.outputs.keys():
+    if RAISES in written["expect"]:
+        return
+    # Fields the readings agree on are judged as they were shown.
+    whole = {**{k: v for k, v in shown.items() if k in binding.outputs}, **written["expect"]}
+    if whole.keys() != binding.outputs.keys():
         return
     inputs = {name: parse_value(t, written["given"][name]) for name, t in binding.inputs.items()}
-    outputs = {name: parse_value(t, written["expect"][name]) for name, t in binding.outputs.items()}
+    outputs = {name: parse_value(t, whole[name]) for name, t in binding.outputs.items()}
     for record in ledger.invariants:
         clause = next((c for c in ledger.clauses if c.id == record.clause), None)
         if clause is None or binding_of(ledger, clause) != binding:
             continue
         try:
             holds = parse_invariant(record.text, binding).evaluate(inputs, outputs)
-        except (InvariantError, ArithmeticError):
-            continue
+        except (InvariantError, ArithmeticError, TypeError) as error:
+            raise ValueError(f"invariant {record.id} cannot be evaluated on it: {error}") from error
         if not holds:
             raise ValueError(f"the example would contradict invariant {record.id}: {record.text}")
 

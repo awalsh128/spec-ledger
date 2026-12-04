@@ -6,6 +6,7 @@ any value other than the intended ones would come out different, or the file cha
 
 import copy
 import io
+from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
 
@@ -15,14 +16,17 @@ from spec_ledger.ledger import FORMAT_VERSION, LedgerError, load_ledger
 from spec_ledger.store import locked, replace_file
 
 
-def edit_ledger(path: Path, change: Callable[[dict], None]) -> None:
+def edit_ledger(path: Path, change: Callable[[dict], None], read: str | None = None) -> None:
     """Apply `change` to the document; a missing file starts as an empty ledger.
 
     `change` is applied twice, to the document that is written and to a plain reading of the old one,
-    and the two must then read the same.
+    and the two must then read the same. `read` is the text the caller decided the change from.
     """
     with locked(path.parent):
-        before = path.read_text(encoding="utf-8") if path.exists() else None
+        before = _text_of(path)
+        if read is not None and before != read:
+            raise LedgerError(f"{path}: changed since it was read; try again")
+        windows = path.exists() and b"\r\n" in path.read_bytes()
         text = before if before is not None else f"version: {FORMAT_VERSION}\n"
         writer = YAML()
         writer.preserve_quotes = True
@@ -44,9 +48,20 @@ def edit_ledger(path: Path, change: Callable[[dict], None]) -> None:
         written = _as_it_was(text, output.getvalue())
         if _plain(written) != _as_text(copy.deepcopy(expected)):
             raise LedgerError(f"{path}: writing would change other values; edit the file by hand")
-        if (path.read_text(encoding="utf-8") if path.exists() else None) != before:
+        if _comments(written) < _comments(text):
+            raise LedgerError(f"{path}: writing would lose a comment; edit the file by hand")
+        if _text_of(path) != before:
             raise LedgerError(f"{path}: changed while it was being written; try again")
-        replace_file(path, written)
+        replace_file(path, written.replace("\n", "\r\n") if windows else written)
+
+
+def _text_of(path: Path) -> str | None:
+    return path.read_text(encoding="utf-8") if path.exists() else None
+
+
+def _comments(text: str) -> Counter:
+    """Each comment, however it moved. A `#` inside a value is counted on both sides alike."""
+    return Counter(line[line.index("#"):].rstrip() for line in text.splitlines() if "#" in line)
 
 
 def append(document: dict, section: str, record: dict) -> None:

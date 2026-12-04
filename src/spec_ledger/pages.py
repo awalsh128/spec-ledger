@@ -4,6 +4,7 @@ outside the machine. No view shows which reading the repository code follows (Q-
 from html import escape
 from pathlib import Path
 
+from spec_ledger.answers import question_digest
 from spec_ledger.checks import binding_hash, failures_path, ledger_path
 from spec_ledger.config import load_config
 from spec_ledger.failures import FailuresError, load_failures
@@ -66,19 +67,38 @@ class Page:
                     parts.append(f"<p>decision {escape(d.id)}: {escape(d.outcome)}{stale}</p>")
             parts.append(self._confirmations(status.spec, status.clause))
             parts.append("</section>")
-        for failure in report.removed:
-            fields = {"spec": self._spec_of(failure.clause), "clause": failure.clause}
-            names = escape(", ".join(failure.failed))
-            parts.append(f"<section>removed clause {escape(failure.clause)}: failed {names}")
+        gone = self._gone()
+        for spec, clause, names in gone:
+            parts.append(f"<section>{escape(spec)}: removed or orphaned clause {escape(clause)}, ")
+            parts.append(f"failed {escape(names)}")
+            fields = {"spec": spec, "clause": clause}
             parts.append(self._form("/confirm/removed-clause", "Meant to go", fields) + "</section>")
+        listed = {clause for _, clause, _ in gone}
+        for failure in report.removed:
+            if failure.clause not in listed:
+                parts.append(f"<p>removed clause {escape(failure.clause)} in a spec no longer configured; ")
+                parts.append("add the spec back to confirm it</p>")
         parts.extend(f"<p>record error: {escape(error)}</p>" for error in report.errors)
         return "".join(parts)
 
-    def _spec_of(self, clause: str) -> str:
-        for spec in load_config(self.root).specs:
-            if any(e.clause == clause for e in load_failures(failures_path(self.root, spec))):
-                return spec
-        return ""
+    def _gone(self) -> list[tuple[str, str, str]]:
+        """(spec, clause, failed checks) for each failure whose clause is removed or orphaned."""
+        found = []
+        for spec, ledger in self._specs():
+            try:
+                entries = load_failures(failures_path(self.root, spec))
+            except FailuresError:
+                continue
+            live = set()
+            if ledger:
+                states = [state for state, _ in self._matches(spec, ledger)]
+                live = {c.id for c, state in zip(ledger.clauses, states) if state != ORPHANED}
+            found += [(spec, e.clause, ", ".join(e.failed)) for e in entries if e.clause not in live]
+        return found
+
+    def _matches(self, spec: str, ledger: Ledger) -> list:
+        reading = read_spec((self.root / spec).read_text(encoding="utf-8"))
+        return anchor_matches([(c.anchor.headings, c.anchor.hash) for c in ledger.clauses], reading)
 
     def _confirmations(self, spec: str, clause: str) -> str:
         try:
@@ -96,7 +116,9 @@ class Page:
                     self._form("/confirm/removed-check", f"{name} was meant to go", {**fields, "name": name})
                 )
             if binding and binding_hash(binding) != entry.binding_hash:
-                parts.append(self._form("/confirm/binding", "Confirm the changed binding", fields))
+                parts.append(f"<p>the failure was recorded with another binding; now: {_described(binding)}</p>")
+                seen = {**fields, "seen": binding_hash(binding)}
+                parts.append(self._form("/confirm/binding", "Confirm the changed binding", seen))
         return "".join(parts)
 
     def _clauses(self) -> str:
@@ -114,21 +136,21 @@ class Page:
         return "".join(parts)
 
     def _existing(self, spec: str, ledger: Ledger) -> list[str]:
-        reading = read_spec((self.root / spec).read_text(encoding="utf-8"))
-        matches = anchor_matches([(c.anchor.headings, c.anchor.hash) for c in ledger.clauses], reading)
-        parts, changed = [], []
+        matches = self._matches(spec, ledger)
+        parts, changed = [], {}
         for clause, (state, block) in zip(ledger.clauses, matches):
             parts.append(f"<section><p>{escape(clause.id)}: {escape(clause.text)}</p>")
             if state == ORPHANED:
                 parts.append("<p>orphaned: its text is no longer in the spec</p>")
             if state == SOURCE_CHANGED:
-                changed.append(clause.id)
+                changed[clause.id] = block.hash
+                was, now = " > ".join(clause.anchor.headings), " > ".join((*block.headings, *block.context))
+                parts.append(f"<p>was under {escape(was)}; now under {escape(now)}</p>")
                 parts.append(f"<p>the spec now says: {escape(block.text)}</p>")
             if isinstance(clause.binding, Binding) and clause.binding.confirmed != binding_hash(clause.binding):
-                b = clause.binding
-                domain = escape(f"{b.call} inputs {b.inputs} outputs {b.outputs} errors {b.errors}")
-                parts.append(f"<p>binding to confirm: {domain}</p>")
-                parts.append(self._form("/confirm/binding", "Confirm binding", {"spec": spec, "clause": clause.id}))
+                parts.append(f"<p>binding to confirm: {_described(clause.binding)}</p>")
+                fields = {"spec": spec, "clause": clause.id, "seen": binding_hash(clause.binding)}
+                parts.append(self._form("/confirm/binding", "Confirm binding", fields))
             parts.append("</section>")
         if changed:
             ticks = "".join(
@@ -141,7 +163,8 @@ class Page:
                 f'<label><input type="checkbox" name="clause" value="{escape(c)}" checked> {escape(c)}</label> '
                 for c in changed
             )
-            parts.append(self._form("/confirm/text", "Confirm new text", {"spec": spec}, ids + "<br>" + ticks))
+            fields = {"spec": spec, **{f"seen.{c}": digest for c, digest in changed.items()}}
+            parts.append(self._form("/confirm/text", "Confirm new text", fields, ids + "<br>" + ticks))
         return parts
 
     def _questions(self) -> str:
@@ -151,11 +174,13 @@ class Page:
         seen = set()
         for status in report.clauses:
             for number, question in enumerate(status.questions):
-                key = (status.spec, written_text(question.inputs), written_text(list(question.readings)))
+                ledger = ledgers.get(status.spec)
+                sharing = _sharing(ledger, status.clause) if ledger else []
+                key = (status.spec, tuple(sharing), question_digest(question))
                 if key in seen:
                     continue  # clauses sharing a function show one question once
                 seen.add(key)
-                parts.append(self._question(status.spec, status.clause, number, question))
+                parts.append(self._question(status.spec, status.clause, number, question, sharing))
         for spec, ledger in ledgers.items():
             for d in ledger.decisions if ledger else ():
                 if d.outcome in ("either", "not_real"):
@@ -165,7 +190,7 @@ class Page:
                     parts.append("</section>")
         return "".join(parts)
 
-    def _question(self, spec: str, clause: str, number: int, question) -> str:
+    def _question(self, spec: str, clause: str, number: int, question, sharing: list[str]) -> str:
         title = f"{spec} {clause}: {written_text(question.inputs)}"
         parts = [f"<section><h2>{escape(title)}</h2>"]
         for index, reading in enumerate(question.readings):
@@ -173,19 +198,37 @@ class Page:
             parts.append(f"<p>reading{index + 1}: {escape(written_text(reading))} ({support} candidates)</p>")
         if question.settled:
             return "".join(parts) + "<p>settled by the records</p></section>"
-        fields = {"spec": spec, "clause": clause, "number": number}
+        fields = {"spec": spec, "clause": clause, "number": number, "seen": question_digest(question)}
+        options = "".join(
+            f'<option{" selected" if c == clause else ""}>{escape(c)}</option>' for c in sharing
+        )
+        choose = f'<label>for clause <select name="for">{options}</select></label> ' 
         for index in range(len(question.readings)):
             pick = {**fields, "reading": index}
-            parts.append(self._form("/answer", f"Pick reading{index + 1}", {**pick, "outcome": "picked"}))
             parts.append(
-                self._form("/answer", f"The spec already says reading{index + 1}", {**pick, "outcome": "in_spec"})
+                self._form("/answer", f"Pick reading{index + 1}", {**pick, "outcome": "picked"}, choose)
+            )
+            parts.append(
+                self._form(
+                    "/answer", f"The spec already says reading{index + 1}", {**pick, "outcome": "in_spec"}, choose
+                )
             )
         outputs = {name for reading in question.readings for name in reading}
         inputs = "".join(
             f'<label>{escape(name)} <input name="third.{escape(name)}"></label> ' for name in sorted(outputs)
         )
-        parts.append(self._form("/answer", "A third behavior", {**fields, "outcome": "picked"}, inputs))
-        parts.append(self._form("/answer", "Either is fine", {**fields, "outcome": "either"}))
-        parts.append(self._form("/answer", "Not a real question", {**fields, "outcome": "not_real"}))
+        parts.append(self._form("/answer", "A third behavior", {**fields, "outcome": "picked"}, choose + inputs))
+        parts.append(self._form("/answer", "Either is fine", {**fields, "outcome": "either"}, choose))
+        parts.append(self._form("/answer", "Not a real question", {**fields, "outcome": "not_real"}, choose))
         parts.append(f'<p><a href="/questions?token={self.token}">Skip</a></p></section>')
         return "".join(parts)
+
+
+def _described(binding: Binding) -> str:
+    return escape(f"{binding.call} inputs {binding.inputs} outputs {binding.outputs} errors {binding.errors}")
+
+
+def _sharing(ledger: Ledger, clause_id: str) -> list[str]:
+    clause = next((c for c in ledger.clauses if c.id == clause_id), None)
+    binding = binding_of(ledger, clause) if clause else None
+    return [c.id for c in ledger.clauses if binding and binding_of(ledger, c) == binding]

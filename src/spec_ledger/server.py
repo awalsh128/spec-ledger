@@ -61,7 +61,7 @@ class _Request(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:
         length = self.headers.get("Content-Length", "")
-        if not length.isdigit() or int(length) > FORM_LIMIT:
+        if not length.isdecimal() or int(length) > FORM_LIMIT:
             self._send(HTTPStatus.BAD_REQUEST, "refused")
             return
         form = parse_qs(self.rfile.read(int(length)).decode(errors="replace"))
@@ -123,7 +123,8 @@ def _answer(root: Path, spec: str, form: dict) -> None:
     }
     reading = form.get("reading", [None])[0]
     answer = Answer(form["outcome"][0], None if reading is None else int(reading), third or None)
-    answer_question(root, spec, form["clause"][0], int(form["number"][0]), answer)
+    clause = form.get("for", form["clause"])[0]
+    answer_question(root, spec, form["clause"][0], int(form["number"][0]), answer, form["seen"][0], clause)
 
 
 # path: (what it writes, the view to show afterwards)
@@ -136,10 +137,12 @@ ACTIONS = {
     ),
     "/discard": (lambda root, spec, f: discard_proposal(root, spec, f["hash"][0]), "/clauses"),
     "/confirm/text": (
-        lambda root, spec, f: confirm_text(root, spec, f["clause"], f.get("keep", ())),
+        lambda root, spec, f: confirm_text(
+            root, spec, f["clause"], f.get("keep", ()), {c: f[f"seen.{c}"][0] for c in f["clause"]}
+        ),
         "/clauses",
     ),
-    "/confirm/binding": (lambda root, spec, f: confirm_binding(root, spec, f["clause"][0]), "/"),
+    "/confirm/binding": (lambda root, spec, f: confirm_binding(root, spec, f["clause"][0], f["seen"][0]), "/"),
     "/confirm/removed-check": (
         lambda root, spec, f: confirm_removed_check(root, spec, f["clause"][0], f["name"][0]),
         "/",

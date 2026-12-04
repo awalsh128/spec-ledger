@@ -41,7 +41,7 @@ def confirm_removed_clause(root: Path, spec: str, clause: str) -> None:
     )
 
 
-def confirm_binding(root: Path, spec: str, clause: str) -> None:
+def confirm_binding(root: Path, spec: str, clause: str, seen: str | None = None) -> None:
     """Accept the binding as written. A recorded failure still needs a pass to clear (Q-41)."""
     path = ledger_path(root, spec)
     ledger = load_ledger(path)
@@ -50,6 +50,8 @@ def confirm_binding(root: Path, spec: str, clause: str) -> None:
     if binding is None:
         raise ValueError(f"{clause} has no binding")
     digest = binding_hash(binding)
+    if seen is not None and seen != digest:
+        raise ValueError("the binding is no longer the one shown; look again")
     holder = found.binding if isinstance(found.binding, str) else clause
 
     if binding.confirmed != digest:
@@ -70,7 +72,9 @@ def confirm_binding(root: Path, spec: str, clause: str) -> None:
     )
 
 
-def confirm_text(root: Path, spec: str, clauses: Sequence[str], keep: Sequence[str] = ()) -> None:
+def confirm_text(
+    root: Path, spec: str, clauses: Sequence[str], keep: Sequence[str] = (), seen: dict | None = None
+) -> None:
     """Accept the spec's new text for these clauses. Earlier passes become out of date, and a pick not
     named in `keep` stops counting (Q-77, Q-166). Raises ValueError for a clause whose text did not change."""
     path = ledger_path(root, spec)
@@ -82,6 +86,8 @@ def confirm_text(root: Path, spec: str, clauses: Sequence[str], keep: Sequence[s
         if position is None or matches[position][0] != SOURCE_CHANGED:
             raise ValueError(f"{clause_id} has no changed text to confirm")
         changed[clause_id] = matches[position][1]
+        if seen is not None and seen.get(clause_id) != changed[clause_id].hash:
+            raise ValueError(f"the text of {clause_id} is no longer the one shown; look again")
 
     def accept(document: dict) -> None:
         for clause_id, block in changed.items():

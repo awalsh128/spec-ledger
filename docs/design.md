@@ -149,6 +149,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-139 | Is the settings block pasted and are the first two oracle files approved? | The files are approved. The block is not used, so nothing prevents an agent from editing approved tests. This replaces the prevention in Q-135 and the "cannot edit" part of Q-36: the rule that agents must not edit them stays, and a change is detected by the hash and review |
 | Q-140 | How are list, record and optional types written in a binding? | `{type: list, items: T}`, `{type: record, fields: {name: T}}`, `{type: optional, of: T}` |
 | Q-141 | Are the M2 oracle tests approved? | Yes |
+| Q-142 | May one line, `pythonpath = .`, be added to the approved oracle `pytest.ini` so the tests load? | Yes |
 
 ## Scope
 

@@ -145,6 +145,8 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-135 | How are agents kept from editing approved oracle tests? | Claude Code deny rules and a sandbox deny-write on `tests/oracle/`, set in the owner's settings, plus a hash manifest. This answers the open point on Q-36 |
 | Q-136 | How is a confirmed binding recorded? | As `confirmed: <hash of the binding>` in the binding, so an edited binding stops counting |
 | Q-137 | Is the build plan approved? | Yes, with its milestone order, oracle test lists, fixtures and proposed defaults ([build plan](build-plan.md)). Each milestone's oracle test files still come to the owner before code is written against them |
+| Q-138 | The test protection stops direct writes only. Is that enough? | Accepted, with the owner comparing the hash of `APPROVED.sha256` on each pull request |
+| Q-139 | Is the settings block pasted and are the first two oracle files approved? | The files are approved. The block is not used, so nothing prevents an agent from editing approved tests. This replaces the prevention in Q-135 and the "cannot edit" part of Q-36: the rule that agents must not edit them stays, and a change is detected by the hash and review |
 
 ## Scope
 
@@ -703,10 +705,10 @@ Development will use an AI workflow for code generation (owner, 2026-11-28). Our
 Agents write the tool's code, the oracle included, under three safeguards (Q-36), which AGENTS.md states as a rule (Q-38):
 
 - the owner approves the oracle's tests before an agent codes against them;
-- agents must not be able to edit those tests while coding;
+- agents must not edit those tests while coding; since Q-139 nothing prevents it, and a change is detected by a hash and review;
 - the owner reviews every change to the judge and the status rules.
 
-The oracle's tests here are those of the judge, outcome comparison, the checks, the invariant parser, evidence keys, the failures file and trust status. A step that touches any of these starts by getting its tests approved. Our proposal is to keep the tests in one directory that the coding agent can only read. Q-135 chooses how: see the [build plan](build-plan.md#keeping-agents-from-editing-approved-tests-q-135-m0).
+The oracle's tests here are those of the judge, outcome comparison, the checks, the invariant parser, evidence keys, the failures file and trust status. A step that touches any of these starts by getting its tests approved. The tests are in `tests/oracle/` with a hash of each approved file. The owner compares the hash of that list on each pull request (Q-138, Q-139).
 
 ### Before the build
 

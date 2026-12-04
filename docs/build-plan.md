@@ -1,6 +1,6 @@
 # Build plan: the spec-ledger prototype
 
-Status: approved by the owner on 2026-12-04 (Q-134 to Q-137), with the recommended options. M0 is in progress.
+Status: approved by the owner on 2026-12-04 (Q-134 to Q-137), with the recommended options. Later on 2026-12-04 the owner dropped the settings block (Q-139), which replaces Q-135's prevention: edits to approved tests are detected, not blocked.
 
 This plans a prototype of the [Phase 1 design](design.md). Phase 1's gates need users and the owner deferred that work on 2026-12-03, so nothing built from this plan counts as Phase 1 passed or approved. Choices below are our proposals. Statements about third-party tools are from memory and unchecked unless marked otherwise.
 
@@ -10,7 +10,7 @@ The order differs from the design's draft [build steps](design.md#build-steps), 
 
 | M | Delivers | Tested by | Done when | Oracle |
 | --- | --- | --- | --- | --- |
-| M0 | `pyproject.toml`, package layout, test runner, the public spec fixtures, the oracle-test protection, and the 2026-12-03 deferral recorded in the proposal and design | Fixture provenance test (every fixture has license, source commit and matching hash); an attempted write to a protected test | `pytest` passes offline; the attempted write is refused | No |
+| M0 | `pyproject.toml`, package layout, test runner, the public spec fixtures, the oracle-test protection, and the 2026-12-03 deferral recorded in the proposal and design | Fixture provenance test (every fixture has license, source commit and matching hash); an attempted write to a protected test | `pytest` passes offline (the write-refusal check was dropped by Q-139) | No |
 | M1 | `spec-ledger read`: Markdown to proposed clauses with anchors; ledger loader for well-formed files; value types | Unit tests over the fixtures and small hand-written cases: block rules, skipped blocks, stable anchors, scalars read as text | `read` on each fixture prints the same clauses twice and lists what it skipped | No |
 | M2 | `spec-ledger check` for examples: image build, container runner, runner protocol, judge, outcome comparison, record errors | Oracle tests O2 with a faked runner, plus container tests | On a demo project a right function passes and a wrong one fails, with no network | Yes |
 | M3 | Evidence keys, failures file, trust status, git check, `report`, `report --fresh` | Oracle tests O3; temp git repositories | The demo reads example-verified, then out of date after a helper edit, then failing after a bug, and stays failing | Yes |
@@ -30,7 +30,7 @@ The suite needs no live model and no network. Container tests need Docker and th
 
 1. The owner approves the lists below, with this plan or per milestone.
 2. At the start of M2, M3, M4, M6 and M7 an agent writes that milestone's test files under `tests/oracle/`, with no product code. They fail. The owner approves the files themselves (D-13).
-3. A manifest, `tests/oracle/APPROVED.sha256`, records the approved hashes. Q-135 decides what stops edits while coding.
+3. A manifest, `tests/oracle/APPROVED.sha256`, records the approved hashes. Nothing blocks edits (Q-139); the owner compares the hash of this file on each pull request (Q-138).
 4. A test that proves wrong while coding stops the work and goes back to the owner.
 5. Every pull request lists changes to the judge, the status rules and `tests/oracle/`.
 
@@ -134,7 +134,7 @@ Recorded after the M0 review, 2026-12-04. The settings block refused, in a throw
 - changing what the tests run against (`src/`, the virtual environment);
 - another worktree or clone, which the block does not cover.
 
-The oracle tests therefore run with their own config (`tests/oracle/pytest.ini`), and each pull request states the hash of `APPROVED.sha256` for the owner to compare with the one last approved. Whether this is enough for Q-36 is Q-138.
+The oracle tests therefore run with their own config (`tests/oracle/pytest.ini`), and each pull request states the hash of `APPROVED.sha256` for the owner to compare with the one last approved. The owner accepted this on 2026-12-04 (Q-138) and does not use the settings block (Q-139), so direct writes are open too. The block's probe results above are kept as a record.
 
 ## Public spec fixtures
 

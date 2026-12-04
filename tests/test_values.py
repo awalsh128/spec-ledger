@@ -1,0 +1,49 @@
+import datetime
+from decimal import Decimal
+
+import pytest
+
+from spec_ledger.values import ValueType, parse_value
+
+
+@pytest.mark.parametrize(
+    ("value_type", "text", "expected"),
+    [
+        pytest.param(ValueType("bool"), "true", True, id="bool"),
+        pytest.param(ValueType("int"), "-7", -7, id="int"),
+        pytest.param(ValueType("decimal", places=2), "200.00", Decimal("200.00"), id="decimal"),
+        pytest.param(ValueType("float", places=2), "0.5", 0.5, id="float"),
+        pytest.param(ValueType("str"), "2026-11-26", "2026-11-26", id="str-stays-text"),
+        pytest.param(ValueType("enum", values=("gold",)), "gold", "gold", id="enum"),
+        pytest.param(ValueType("date"), "2026-11-26", datetime.date(2026, 11, 26), id="date"),
+        pytest.param(
+            ValueType("datetime"),
+            "2026-11-30T23:30-08:00",
+            datetime.datetime(2026, 11, 30, 23, 30, tzinfo=datetime.timezone(datetime.timedelta(hours=-8))),
+            id="datetime",
+        ),
+    ],
+)
+def test_parse_value_valid_text_gives_the_declared_python_type(value_type, text, expected):
+    value = parse_value(value_type, text)
+
+    assert value == expected
+    assert type(value) is type(expected)
+
+
+@pytest.mark.parametrize(
+    ("value_type", "text"),
+    [
+        pytest.param(ValueType("bool"), "yes", id="bool-word"),
+        pytest.param(ValueType("int"), "1.5", id="int-fraction"),
+        pytest.param(ValueType("decimal", places=2), "abc", id="decimal-word"),
+        pytest.param(ValueType("decimal", places=2), "NaN", id="decimal-nan"),
+        pytest.param(ValueType("float", places=2), "inf", id="float-infinity"),
+        pytest.param(ValueType("enum", values=("gold",)), "silver", id="enum-unlisted"),
+        pytest.param(ValueType("date"), "26/11/2026", id="date-format"),
+        pytest.param(ValueType("datetime"), "2026-11-30T23:30", id="datetime-without-offset"),
+    ],
+)
+def test_parse_value_text_outside_the_type_raises(value_type, text):
+    with pytest.raises(ValueError):
+        parse_value(value_type, text)

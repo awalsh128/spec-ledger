@@ -122,3 +122,12 @@ def decimal_places(number: Decimal) -> int:
     if trailing_zeros == len(digits):
         return 0
     return max(0, -(exponent + trailing_zeros))
+
+
+def written_text(value: object) -> str:
+    """Written values for a person to read."""
+    if isinstance(value, dict):
+        return ", ".join(f"{name}={written_text(item)}" for name, item in value.items())
+    if isinstance(value, list | tuple):
+        return f"[{'; '.join(map(written_text, value))}]"
+    return repr(value) if value == "" else str(value)

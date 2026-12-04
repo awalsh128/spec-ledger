@@ -246,7 +246,12 @@ def _split(inputs: dict, answers: list[Run], binding: Binding) -> Split:
 
 
 def _question(binding: Binding, split: Split) -> Question:
-    return Question(to_written(split.inputs), [output for _, output, _ in split.readings()])
+    readings = split.readings()
+    return Question(
+        to_written(split.inputs),
+        [output for _, output, _ in readings],
+        counts=[count for _, _, count in readings],
+    )
 
 
 def _output(answer: Run, binding: Binding) -> dict | None:

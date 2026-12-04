@@ -1,0 +1,151 @@
+"""Serve the review page on the loopback address, to whoever holds this run's token."""
+
+import secrets
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from spec_ledger.answers import Answer, answer_question, remove_decision
+from spec_ledger.config import ConfigError, load_config
+from spec_ledger.confirm import (
+    confirm_binding,
+    confirm_removed_check,
+    confirm_removed_clause,
+    confirm_text,
+)
+from spec_ledger.failures import FailuresError
+from spec_ledger.ledger import LedgerError
+from spec_ledger.pages import Page
+from spec_ledger.proposals import accept_proposal, discard_proposal
+from spec_ledger.runner import Runner
+
+LOOPBACK = "127.0.0.1"
+FORM_LIMIT = 1_000_000
+HEADERS = {
+    "Content-Type": "text/html; charset=utf-8",
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
+    "frame-ancestors 'none'",
+    "Cache-Control": "no-store",
+    "Referrer-Policy": "same-origin",
+}
+
+
+class ReviewServer(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def __init__(self, root: Path, runner: Runner | None = None, port: int = 0):
+        super().__init__((LOOPBACK, port), _Request)
+        self.root = root
+        self.token = secrets.token_urlsafe(32)
+        self.page = Page(root, self.token, runner)
+
+    @property
+    def url(self) -> str:
+        return f"http://{LOOPBACK}:{self.server_address[1]}/?token={self.token}"
+
+
+def make_server(root: Path, runner: Runner | None = None, port: int = 0) -> ReviewServer:
+    return ReviewServer(root, runner, port)
+
+
+class _Request(BaseHTTPRequestHandler):
+    server: ReviewServer
+
+    def do_GET(self) -> None:
+        url = urlsplit(self.path)
+        if not self._from_this_page(parse_qs(url.query)):
+            self._send(HTTPStatus.FORBIDDEN, "refused")
+            return
+        self._show(url.path, HTTPStatus.OK)
+
+    def do_POST(self) -> None:
+        length = self.headers.get("Content-Length", "")
+        if not length.isdigit() or int(length) > FORM_LIMIT:
+            self._send(HTTPStatus.BAD_REQUEST, "refused")
+            return
+        form = parse_qs(self.rfile.read(int(length)).decode(errors="replace"))
+        if not self._from_this_page(form):
+            self._send(HTTPStatus.FORBIDDEN, "refused")
+            return
+        action = ACTIONS.get(urlsplit(self.path).path)
+        if action is None:
+            self._send(HTTPStatus.NOT_FOUND, "no such action")
+            return
+        handler, view = action
+        try:
+            spec = form["spec"][0]
+            # Only a configured spec, so a form cannot name another file.
+            if spec not in load_config(self.server.root).specs:
+                raise ValueError(f"not a configured spec: {spec}")
+            handler(self.server.root, spec, form)
+        except (ValueError, KeyError, LedgerError, FailuresError, ConfigError, OSError) as error:
+            self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {error}")
+            return
+        self._show(view, HTTPStatus.OK, "Written. Review the change and commit it.")
+
+    def _from_this_page(self, fields: dict) -> bool:
+        """The token, and a Host and Origin that are this server, so no other site can ask."""
+        port = self.server.server_address[1]
+        hosts = (f"{LOOPBACK}:{port}", f"localhost:{port}")
+        origin = self.headers.get("Origin")
+        token = fields.get("token", [""])[0]
+        return (
+            self.headers.get("Host") in hosts
+            and (origin is None or origin in [f"http://{host}" for host in hosts])
+            and secrets.compare_digest(token.encode(), self.server.token.encode())
+        )
+
+    def _show(self, path: str, status: HTTPStatus, message: str = "") -> None:
+        try:
+            body = self.server.page.render(path, message)
+        except (ConfigError, LedgerError, FailuresError, OSError, UnicodeDecodeError) as error:
+            self._send(HTTPStatus.INTERNAL_SERVER_ERROR, f"cannot show the page: {type(error).__name__}")
+            return
+        self._send(status, body)
+
+    def _send(self, status: HTTPStatus, body: str) -> None:
+        content = body.encode()
+        self.send_response(status)
+        for name, value in HEADERS.items():
+            self.send_header(name, value)
+        self.send_header("Content-Length", str(len(content)))
+        self.end_headers()
+        self.wfile.write(content)
+
+    def log_message(self, *args) -> None:
+        pass  # a request line holds the token
+
+
+def _answer(root: Path, spec: str, form: dict) -> None:
+    third = {
+        name.removeprefix("third."): values[0] for name, values in form.items() if name.startswith("third.")
+    }
+    reading = form.get("reading", [None])[0]
+    answer = Answer(form["outcome"][0], None if reading is None else int(reading), third or None)
+    answer_question(root, spec, form["clause"][0], int(form["number"][0]), answer)
+
+
+# path: (what it writes, the view to show afterwards)
+ACTIONS = {
+    "/answer": (_answer, "/questions"),
+    "/decision/remove": (lambda root, spec, f: remove_decision(root, spec, f["decision"][0]), "/questions"),
+    "/accept": (
+        lambda root, spec, f: accept_proposal(root, spec, f["hash"][0], f.get("text", [""])[0]),
+        "/clauses",
+    ),
+    "/discard": (lambda root, spec, f: discard_proposal(root, spec, f["hash"][0]), "/clauses"),
+    "/confirm/text": (
+        lambda root, spec, f: confirm_text(root, spec, f["clause"], f.get("keep", ())),
+        "/clauses",
+    ),
+    "/confirm/binding": (lambda root, spec, f: confirm_binding(root, spec, f["clause"][0]), "/"),
+    "/confirm/removed-check": (
+        lambda root, spec, f: confirm_removed_check(root, spec, f["clause"][0], f["name"][0]),
+        "/",
+    ),
+    "/confirm/removed-clause": (
+        lambda root, spec, f: confirm_removed_clause(root, spec, f["clause"][0]),
+        "/",
+    ),
+}

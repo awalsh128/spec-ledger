@@ -46,13 +46,22 @@ MATCHED, SOURCE_CHANGED, ORPHANED = "matched", "source_changed", "orphaned"
 
 def anchor_states(anchors: list[tuple[tuple[str, ...], str]], reading: Reading) -> list[str]:
     """For each (headings, hash) anchor, whether the spec still says what it said, in the same order."""
+    return [state for state, _ in anchor_matches(anchors, reading)]
+
+
+def anchor_matches(
+    anchors: list[tuple[tuple[str, ...], str]], reading: Reading
+) -> list[tuple[str, ProposedClause | None]]:
+    """For each anchor, its state and the block of the spec it now stands for."""
     unmatched = list(reading.clauses)
     states = [ORPHANED] * len(anchors)
+    blocks_taken: list[ProposedClause | None] = [None] * len(anchors)
 
     def take(index: int, state: str, wanted) -> None:
         found = next((clause for clause in unmatched if wanted(clause)), None)
         if found is not None:
             states[index] = state
+            blocks_taken[index] = found
             unmatched.remove(found)
 
     for index, (headings, digest) in enumerate(anchors):
@@ -67,7 +76,7 @@ def anchor_states(anchors: list[tuple[tuple[str, ...], str]], reading: Reading) 
         blocks = [clause for clause in unmatched if clause.headings == headings]
         if states[index] == ORPHANED and left.count(headings) == 1 and len(blocks) == 1:
             take(index, SOURCE_CHANGED, lambda c: c.headings == headings)
-    return states
+    return list(zip(states, blocks_taken))
 
 
 def read_spec(markdown: str) -> Reading:

@@ -147,6 +147,8 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-137 | Is the build plan approved? | Yes, with its milestone order, oracle test lists, fixtures and proposed defaults ([build plan](build-plan.md)). Each milestone's oracle test files still come to the owner before code is written against them |
 | Q-138 | The test protection stops direct writes only. Is that enough? | Accepted, with the owner comparing the hash of `APPROVED.sha256` on each pull request |
 | Q-139 | Is the settings block pasted and are the first two oracle files approved? | The files are approved. The block is not used, so nothing prevents an agent from editing approved tests. This replaces the prevention in Q-135 and the "cannot edit" part of Q-36: the rule that agents must not edit them stays, and a change is detected by the hash and review |
+| Q-140 | How are list, record and optional types written in a binding? | `{type: list, items: T}`, `{type: record, fields: {name: T}}`, `{type: optional, of: T}` |
+| Q-141 | Are the M2 oracle tests approved? | Yes |
 
 ## Scope
 
@@ -840,7 +842,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Approval: staffing, cost and how testers get a tool from a private repository.
 - AGENTS.md asks for an issue with a default and a deadline when the owner defers a decision; none is open for the points here.
 - AGENTS.md says every status names its tier and code hash; statuses without evidence say "not checked".
-- File formats: configuration, state directory, event log, cross-field limits, lists, records, optionals, anchors of merged and split clauses, readings that raise an error, per-invariant counts, and how a ledger records which earlier decisions count after a text change.
+- File formats: configuration, state directory, event log, cross-field limits, anchors of merged and split clauses, readings that raise an error, per-invariant counts, and how a ledger records which earlier decisions count after a text change.
 - Numbers: probe and shrink budgets, case count, time and memory limits, repeats, session cap, and how questions are batched.
 - Float precision. Arithmetic mixing a float and a decimal now makes an invariant "error", and a function that rightly returns infinity cannot be verified.
 - Asynchronous functions and methods; Python versions and operating systems.

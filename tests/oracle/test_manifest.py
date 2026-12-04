@@ -1,7 +1,11 @@
 """The oracle's tests are exactly the files the owner approved.
 
 `APPROVED.sha256` holds one `<sha256>  <path>` line for each file here. Only the owner changes it,
-by approving a change to these tests (D-13, Q-135).
+by approving a change to these tests (Q-36, Q-135). This catches changes to the files; it cannot catch
+someone who changes a file and the manifest together, which only review of the diff does.
+
+Run the oracle with its own config, so no outer conftest or pytest option applies:
+`PYTHONPYCACHEPREFIX="$(mktemp -d)" uv run pytest -c tests/oracle/pytest.ini tests/oracle`
 """
 
 import hashlib
@@ -21,9 +25,14 @@ def differences_from_approval(oracle_dir: Path) -> list[str]:
 
     present = {}
     for path in oracle_dir.rglob("*"):
+        name = path.relative_to(oracle_dir).as_posix()
+        if path.is_symlink():
+            # A link's target can sit outside the protected directory.
+            present[name] = "symlink"
+            continue
         if not path.is_file() or "__pycache__" in path.parts or path.name == MANIFEST_NAME:
             continue
-        present[path.relative_to(oracle_dir).as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+        present[name] = hashlib.sha256(path.read_bytes()).hexdigest()
 
     differences = []
     for name in sorted(approved.keys() | present.keys()):
@@ -63,3 +72,16 @@ def test_differences_from_approval_reports_each_kind_of_change(tmp_path, files, 
     differences = differences_from_approval(tmp_path)
 
     assert differences == expected
+
+
+def test_differences_from_approval_symlink_is_reported_even_with_approved_content(tmp_path):
+    digest = hashlib.sha256(APPROVED_CONTENT).hexdigest()
+    oracle_dir = tmp_path / "oracle"
+    oracle_dir.mkdir()
+    (oracle_dir / MANIFEST_NAME).write_text(f"{digest}  test_a.py\n", encoding="utf-8")
+    (tmp_path / "elsewhere.py").write_bytes(APPROVED_CONTENT)
+    (oracle_dir / "test_a.py").symlink_to(tmp_path / "elsewhere.py")
+
+    differences = differences_from_approval(oracle_dir)
+
+    assert differences == ["changed: test_a.py"]

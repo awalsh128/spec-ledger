@@ -124,6 +124,18 @@ Demo function: `price(tier, subtotal, coupon_pct)` returning `total` and `discou
 | O7.4 | confirmation overlapping a `check` | both changes present |
 | O7.5 | page request without the token, or from the command line | refused; no command confirms or answers |
 
+### What the protection does not stop
+
+Recorded after the M0 review, 2026-12-04. The settings block refused, in a throwaway probe, a Bash redirect, `touch`, the Write tool, a write from Python and a rename of the parent directory. It has not been tried in this worktree. It needs every Unix socket open, because the sandbox otherwise fails to start commands on the owner's machine, so these stay open, none tried:
+
+- a Docker mount of `tests/oracle/`, or driving another terminal through Pane;
+- committing different content for an oracle file with git, without touching the file;
+- changing a test and `APPROVED.sha256` together by any of the routes above;
+- changing what the tests run against (`src/`, the virtual environment);
+- another worktree or clone, which the block does not cover.
+
+The oracle tests therefore run with their own config (`tests/oracle/pytest.ini`), and each pull request states the hash of `APPROVED.sha256` for the owner to compare with the one last approved. Whether this is enough for Q-36 is Q-138.
+
 ## Public spec fixtures
 
 Under `tests/fixtures/specs/<owner>-<repo>/`: the spec file byte for byte, the repository's `LICENSE`, and `SOURCE.toml` (URL, commit, path, license, date fetched, SHA-256). One test checks all of that. No repository code is copied; the functions the tests check are our own and say so.

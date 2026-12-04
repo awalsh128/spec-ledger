@@ -150,6 +150,10 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-140 | How are list, record and optional types written in a binding? | `{type: list, items: T}`, `{type: record, fields: {name: T}}`, `{type: optional, of: T}` |
 | Q-141 | Are the M2 oracle tests approved? | Yes |
 | Q-142 | May one line, `pythonpath = .`, be added to the approved oracle `pytest.ini` so the tests load? | Yes |
+| D-53 | Is the reader fixed now for Spec Kit and Kiro specs? | Yes: a sub-item shows its parent items and a lead-in ending in a colon, and `specs` accepts glob patterns. Framework presets stay Phase 2 (Q-26) |
+| Q-143 | Is a sub-item's parent text part of its anchor? | Yes: the anchor hash covers the parent items and lead-in as well as the item |
+| Q-144 | What does `check` do about lock files? | It installs from `uv.lock`. `poetry.lock` and `Pipfile.lock` stay unsupported and are named |
+| Q-145 | Does `check` exit non-zero when something was not checked? | Only with `--strict` |
 
 ## Scope
 
@@ -183,6 +187,10 @@ The reader is deterministic: the same file gives the same proposed clauses. Phas
 3. Show the proposals. The person accepts, edits, merges, splits or discards each. Only accepted clauses become records, because clauses are human-written.
 4. Give each accepted clause an id that is never reused.
 
+A proposed sub-item shows its parent items, and a lead-in paragraph ending in a colon, as context (D-53). The anchor hash covers that context too (Q-143).
+
+The `specs` entries in the configuration are files or relative glob patterns, expanded in sorted order; a pattern that matches nothing is an error. A spec with no ledger yet is reported as not checked.
+
 Each clause keeps an anchor in the ledger: source file, heading path and a hash of the source text after whitespace normalization. A merged clause keeps one anchor per source block. Whenever a command reads the specs, and always before a status is computed, the reader recomputes anchors, matching by hash under the same heading path first, with identical blocks matched in order:
 
 - Matched: keep the evidence.
@@ -197,7 +205,7 @@ An orphaned clause is treated as changed text too: its recorded failure counts l
 
 The tool never writes to the Markdown file.
 
-Failure modes: one sentence holding two rules, a rule spread over several blocks, and a rule inside a table. The person's edit step is the only defence in Phase 1. A later edit to a lead-in line or a parent list item leaves the anchors of the items under it unchanged, so they keep their evidence; what to do about that is open.
+Failure modes: one sentence holding two rules, a rule spread over several blocks, and a rule inside a table. The person's edit step is the only defence in Phase 1. A later edit to a lead-in line ending in a colon or to a parent list item changes the anchors of the items under it (Q-143). A rule introduced any other way is not covered.
 
 ## Record formats
 

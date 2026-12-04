@@ -1,3 +1,5 @@
+import pytest
+
 from spec_ledger.cli import main
 from spec_ledger.ledger import load_ledger
 from spec_ledger.reader import read_spec
@@ -45,3 +47,35 @@ def test_main_read_prints_an_anchor_that_loads_in_a_ledger(tmp_path, capsys):
     assert loaded.file == "pricing.md"
     assert loaded.headings == ("Pricing: [gold]",)
     assert loaded.hash == read_spec(spec.read_text(encoding="utf-8")).clauses[0].hash
+
+
+def test_main_read_shows_the_rule_a_sub_item_belongs_to(tmp_path, capsys):
+    spec = tmp_path / "refunds.md"
+    spec.write_text("- Refuse when:\n  - it was used.\n", encoding="utf-8")
+
+    main(["read", str(spec)])
+
+    assert "    under: Refuse when:\n    it was used." in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
+def test_main_check_unchecked_clause_fails_only_when_strict(tmp_path, arguments, expected):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "pricing.md").write_text("Rule.\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text("specs: [pricing.md]\nsource_roots: [src]\n", encoding="utf-8")
+
+    exit_code = main(["check", str(tmp_path), *arguments])
+
+    assert exit_code == expected
+
+
+def test_main_check_names_an_unread_lock_even_beside_uv_lock(tmp_path, capsys):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "pricing.md").write_text("Rule.\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text("specs: [pricing.md]\nsource_roots: [src]\n", encoding="utf-8")
+    for name in ("uv.lock", "poetry.lock"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+
+    main(["check", str(tmp_path)])
+
+    assert "Not used: poetry.lock" in capsys.readouterr().out

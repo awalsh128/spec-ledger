@@ -144,3 +144,114 @@ def test_read_spec_public_spec_has_no_unread_lines(spec):
     reading = read_spec(spec.read_text(encoding="utf-8"))
 
     assert [block.line for block in reading.skipped if block.kind == "unread line"] == []
+
+
+def test_read_spec_nested_item_carries_its_parent_items_outermost_first():
+    reading = read_spec("- Fail when:\n  - the plate is blank, such as:\n    - spaces only.\n")
+
+    assert [clause.context for clause in reading.clauses] == [
+        (),
+        ("Fail when:",),
+        ("Fail when:", "the plate is blank, such as:"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("lead_in", "context"),
+    [
+        pytest.param("Refunds are refused when:", ("Refunds are refused when:",), id="ends-with-colon"),
+        pytest.param("**Refused when:**", ("**Refused when:**",), id="emphasised-colon"),
+        pytest.param("Refunds have rules.", (), id="no-colon"),
+    ],
+)
+def test_read_spec_lead_in_paragraph_with_a_colon_is_context_for_its_list(lead_in, context):
+    reading = read_spec(f"{lead_in}\n\n- the order is old.\n- it was used.\n\nLater rule.\n")
+
+    assert [clause.context for clause in reading.clauses] == [(), context, context, ()]
+
+
+@pytest.mark.parametrize(
+    "between",
+    [pytest.param("- old\n* used\n", id="marker-change"), pytest.param("<!-- note -->\n\n- used\n", id="comment")],
+)
+def test_read_spec_lead_in_reaches_a_list_split_by_markers_or_comments(between):
+    reading = read_spec(f"Refused when:\n\n{between}")
+
+    assert reading.clauses[-1].context == ("Refused when:",)
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        pytest.param("Refused when any is true:", "Refused when all are true:", id="lead-in-changed"),
+        pytest.param("- Refused when:", "- Allowed when:", id="parent-changed"),
+    ],
+)
+def test_read_spec_changed_rule_above_a_sub_item_changes_its_hash(before, after):
+    original = read_spec(f"{before}\n\n  - the order is old.\n").clauses[-1]
+
+    edited = read_spec(f"{after}\n\n  - the order is old.\n").clauses[-1]
+
+    assert edited.text == original.text
+    assert edited.hash != original.hash
+
+
+def test_read_spec_rewrapped_rule_above_a_sub_item_keeps_its_hash():
+    original = read_spec("Refused when:\n\n- the order is old.\n").clauses[-1]
+
+    rewrapped = read_spec("Refused\nwhen:\n\n- the order is old.\n").clauses[-1]
+
+    assert rewrapped.hash == original.hash
+
+
+def test_read_spec_kiro_criterion_conditions_carry_the_rule_they_belong_to():
+    text = (SPECS_DIR / "jlhpacheco-kiroween-skeleton-crew" / "spec.md").read_text(encoding="utf-8")
+
+    reading = read_spec(text)
+
+    blank = next(clause for clause in reading.clauses if clause.text.startswith("driver name is blank"))
+    assert blank.context[-1].startswith("THE SYSTEM SHALL fail an application")
+
+
+# Written for this test in the layout we recall Spec Kit using; the layout is unchecked and the text is ours.
+SPEC_KIT_STYLE = """\
+# Feature Specification: Refunds
+
+## Requirements
+
+### Functional Requirements
+
+- **FR-001**: System MUST refuse a refund when:
+  - the order is older than 30 days
+  - the item was used
+- **FR-002**: System MUST record every refund.
+
+**Acceptance Scenarios**:
+
+1. **Given** a new order, **When** a refund is asked, **Then** it is paid.
+"""
+
+
+def test_read_spec_spec_kit_style_requirements_keep_their_context():
+    reading = read_spec(SPEC_KIT_STYLE)
+
+    contexts = {clause.text[:20]: clause.context for clause in reading.clauses}
+    assert contexts["the item was used"] == ("**FR-001**: System MUST refuse a refund when:",)
+    assert contexts["**FR-002**: System M"] == ()
+    assert contexts["**Given** a new orde"] == ("**Acceptance Scenarios**:",)
+
+
+@pytest.mark.parametrize(
+    "template",
+    [
+        pytest.param("Refused when {} is true:\n\n```\nexample\n```\n\n- old.\n", id="code-between"),
+        pytest.param("Refused when {} is `true:`\n\n- old.\n", id="colon-in-code"),
+        pytest.param("Refused when {} is true: <!-- v2 -->\n\n- old.\n", id="trailing-comment"),
+    ],
+)
+def test_read_spec_decorated_lead_in_is_still_part_of_the_hash(template):
+    original = read_spec(template.format("any")).clauses[-1]
+
+    edited = read_spec(template.format("all")).clauses[-1]
+
+    assert edited.hash != original.hash

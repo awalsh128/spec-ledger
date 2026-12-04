@@ -6,7 +6,8 @@ import textwrap
 
 import pytest
 
-from spec_ledger.checks import binding_hash, check_clause, check_project
+from spec_ledger import cli
+from spec_ledger.checks import ClauseCheck, binding_hash, check_clause, check_project
 from spec_ledger.ledger import load_ledger
 from spec_ledger.records import record_errors
 from spec_ledger.runner import CannotStart, RunnerOutput
@@ -129,6 +130,7 @@ def project(tmp_path):
         root = tmp_path / "project"
         (root / "src").mkdir(parents=True)
         (root / "src" / "maths.py").write_text(source, encoding="utf-8")
+        (root / "maths.md").write_text("Doubling doubles.\n", encoding="utf-8")
         (root / "spec-ledger.yaml").write_text(
             "specs: [maths.md]\nsource_roots: [src]\nlimits: { case_seconds: 1 }\n", encoding="utf-8"
         )
@@ -231,3 +233,23 @@ def test_check_project_record_error_in_a_ledger_with_no_clauses_is_reported(proj
     (check,) = check_project(root)
 
     assert check.result == "record_error"
+
+
+def test_check_project_spec_with_no_ledger_yet_does_not_stop_the_others(project):
+    root = project("def double(n):\n    return n * 2\n")
+    (root / "new.md").write_text("Rule.\n", encoding="utf-8")
+    (root / "spec-ledger.yaml").write_text("specs: ['*.md']\nsource_roots: [src]\n", encoding="utf-8")
+    (root / "maths.ledger.yaml").write_text("version: 1\n", encoding="utf-8")
+
+    empty, missing = check_project(root)
+
+    assert (empty.spec, empty.result, empty.reason) == ("maths.md", None, "no accepted clauses")
+    assert (missing.spec, missing.result, missing.reason) == ("new.md", None, "no ledger beside it yet")
+
+
+@pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
+def test_main_check_pass_with_an_unchecked_field_fails_only_when_strict(monkeypatch, tmp_path, arguments, expected):
+    passed = ClauseCheck("c1", "pass", "1 of 1 examples", ("discount",), spec="maths.md")
+    monkeypatch.setattr(cli, "check_project", lambda root: [passed])
+
+    assert cli.main(["check", str(tmp_path), *arguments]) == expected

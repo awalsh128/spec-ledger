@@ -20,6 +20,7 @@ STARTED = '{"started": true}'  # the container script's first line
 OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes of replies kept in memory
 PROXY_VARIABLES = ("http_proxy", "https_proxy", "ftp_proxy", "no_proxy", "all_proxy")
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
+PYPI = "https://pypi.org/simple"
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
 
 
@@ -144,7 +145,7 @@ class DockerRunner:
         return self._image
 
     def _build_image(self) -> str:
-        requirements = _requirements(self.project)
+        requirements = dependency_lines(self.project)
         if not requirements:
             return BASE_IMAGE
 
@@ -174,8 +175,10 @@ def _module_names(source: Path) -> set[str]:
     return names
 
 
-def _requirements(project: Path) -> list[str]:
-    """Lines to install: `requirements*.txt` and the dependencies in `pyproject.toml`."""
+def dependency_lines(project: Path) -> list[str]:
+    """Requirement lines to install: from `uv.lock` when there is one (Q-144), else as declared."""
+    if (project / "uv.lock").is_file():
+        return _installable(_locked_lines(project))
     lines = []
     for path in sorted(project.glob("requirements*.txt")):
         lines.extend(_read_dependency_file(path).splitlines())
@@ -186,7 +189,36 @@ def _requirements(project: Path) -> list[str]:
         except tomllib.TOMLDecodeError as error:
             raise CannotStart(f"pyproject.toml cannot be read: {error}") from error
         lines.extend(declared.get("project", {}).get("dependencies", []))
+    return _installable(lines)
 
+
+def _locked_lines(project: Path) -> list[str]:
+    """The runtime versions the lock pins, exported by uv without touching the network."""
+    _refuse_other_sources(project)
+    # --locked refuses a lock that no longer matches pyproject.toml.
+    command = ["uv", "export", "--locked", "--offline", "--no-dev", "--no-emit-project", "--no-hashes"]
+    try:
+        export = subprocess.run([*command, "--project", str(project)], capture_output=True)
+    except OSError as error:
+        raise CannotStart(f"uv.lock needs uv, which cannot be run: {error}") from error
+    if export.returncode != 0:
+        raise CannotStart(f"uv.lock cannot be exported: {_last_line(export.stderr)}")
+    return export.stdout.decode().splitlines()
+
+
+def _refuse_other_sources(project: Path) -> None:
+    """The export names no index, so pip would fetch a same-named package from PyPI instead."""
+    try:
+        lock = tomllib.loads(_read_dependency_file(project / "uv.lock"))
+    except tomllib.TOMLDecodeError as error:
+        raise CannotStart(f"uv.lock cannot be read: {error}") from error
+    for package in lock.get("package", []):
+        source = package.get("source", {})
+        if source.get("registry", PYPI) != PYPI or "git" in source or "url" in source:
+            raise CannotStart(f"uv.lock: only packages from PyPI are supported, not {package.get('name')}")
+
+
+def _installable(lines: list[str]) -> list[str]:
     wanted = [line for line in lines if line.strip() and not line.lstrip().startswith("#")]
     for line in wanted:
         # The build sees only these lines, so an include or a local path could not be followed.

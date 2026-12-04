@@ -7,7 +7,7 @@ import hashlib
 import json
 import posixpath
 import random
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from spec_ledger.compare import Mismatch, canonical, decode, encode
@@ -29,6 +29,7 @@ class ClauseCheck:
     reason: str = ""
     unchecked_fields: tuple[str, ...] = ()
     seeds: tuple[Seeds, ...] = ()  # of every run, so a result can be reproduced
+    spec: str = ""  # clause ids are unique only within one spec's ledger
 
 
 @dataclass(frozen=True)
@@ -215,9 +216,20 @@ def check_project(root: Path) -> list[ClauseCheck]:
     checks = []
     with DockerRunner(root, config) as runner:
         for spec in config.specs:
-            ledger = load_ledger((root / spec).with_suffix(".ledger.yaml"))
-            errors = record_errors(ledger)
-            if errors and not ledger.clauses:
-                checks.append(ClauseCheck(spec, RECORD_ERROR, "; ".join(errors)))
-            checks.extend(check_clause(ledger, clause.id, runner) for clause in ledger.clauses)
+            found = _check_spec(root, spec, runner)
+            checks.extend(replace(check, spec=spec) for check in found)
     return checks
+
+
+def _check_spec(root: Path, spec: str, runner: Runner) -> list[ClauseCheck]:
+    """Every clause in one spec's ledger, or one line saying why there is none."""
+    ledger_path = (root / spec).with_suffix(".ledger.yaml")
+    if not ledger_path.exists():
+        return [ClauseCheck("-", None, "no ledger beside it yet")]
+    ledger = load_ledger(ledger_path)
+    if ledger.clauses:
+        return [check_clause(ledger, clause.id, runner) for clause in ledger.clauses]
+    errors = record_errors(ledger)
+    if errors:
+        return [ClauseCheck("-", RECORD_ERROR, "; ".join(errors))]
+    return [ClauseCheck("-", None, "no accepted clauses")]

@@ -6,6 +6,8 @@ from pathlib import Path
 from ruamel.yaml import YAML, YAMLError
 
 CONFIG_NAME = "spec-ledger.yaml"
+# A broad pattern would otherwise pick up installed packages and the tool's own files.
+NOT_SPECS = (".git", ".venv", "node_modules", ".spec-ledger")
 
 
 class ConfigError(Exception):
@@ -46,10 +48,48 @@ def load_config(root: Path) -> Config:
         raise ConfigError(f"{path}: limits: expected whole numbers for {', '.join(known_limits)}")
 
     return Config(
-        specs=_paths(document, "specs", path),
+        specs=_expand(root, _paths(document, "specs", path), path),
         source_roots=_paths(document, "source_roots", path),
         limits=Limits(**limits),
     )
+
+
+def _expand(root: Path, entries: tuple[str, ...], config_path: Path) -> tuple[str, ...]:
+    """Each entry is a file or a glob pattern. Matches are sorted, and a file is listed once."""
+    specs: dict[str, None] = {}  # an ordered set
+    for entry in entries:
+        specs.update(dict.fromkeys(_expand_entry(root, entry, config_path)))
+
+    by_ledger: dict[Path, str] = {}
+    for spec in specs:
+        other = by_ledger.setdefault(Path(spec).with_suffix(""), spec)
+        if other != spec:
+            raise ConfigError(f"{config_path}: specs: {other} and {spec} would share the same ledger")
+    return tuple(specs)
+
+
+def _expand_entry(root: Path, entry: str, config_path: Path) -> list[str]:
+    # An existing file wins, so a name holding [ or * needs no escaping.
+    if (root / entry).is_file():
+        return [Path(entry).as_posix()]
+    if not any(mark in entry for mark in "*?["):
+        raise ConfigError(f"{config_path}: specs: no such file: {entry}")
+    if Path(entry).is_absolute():
+        raise ConfigError(f"{config_path}: specs: a pattern must be relative: {entry}")
+    try:
+        found = [path.relative_to(root) for path in root.glob(entry) if path.is_file()]
+    except ValueError as error:
+        raise ConfigError(f"{config_path}: specs: invalid pattern {entry}: {error}") from error
+
+    matches = sorted(
+        path.as_posix()
+        for path in found
+        if not set(path.parts) & set(NOT_SPECS)
+        and not path.name.endswith((CONFIG_NAME, ".ledger.yaml", ".failures.yaml"))
+    )
+    if not matches:
+        raise ConfigError(f"{config_path}: specs: nothing matches {entry}")
+    return matches
 
 
 def _paths(document: dict, key: str, path: Path) -> tuple[str, ...]:

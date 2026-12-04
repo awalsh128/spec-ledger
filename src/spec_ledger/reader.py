@@ -1,6 +1,7 @@
 """Read a Markdown spec into proposed clauses. Deterministic, and it never writes the file."""
 
 import hashlib
+import re
 from dataclasses import dataclass
 
 from markdown_it import MarkdownIt
@@ -23,7 +24,9 @@ class ProposedClause:
     headings: tuple[str, ...]
     text: str
     line: int
-    hash: str  # of the text with whitespace normalized
+    hash: str  # of the context and text, with whitespace normalized (Q-143)
+    # The lead-in and parent items a sub-item belongs under, outermost first.
+    context: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -82,11 +85,21 @@ class _Walker:
         self.skipped: list[SkippedBlock] = []
         self.read_lines: set[int] = set()  # lines that belong to some block
 
-    def walk(self, node: SyntaxTreeNode) -> None:
+    def walk(self, node: SyntaxTreeNode, context: tuple[str, ...] = ()) -> None:
+        lead_in: tuple[str, ...] = ()
         for child in node.children:
-            self._visit(child)
+            if child.type == "paragraph":
+                self._visit(child, context)
+                lead_in = _lead_in(child)
+            elif child.type in ("bullet_list", "ordered_list"):
+                self._visit(child, context + lead_in)
+            else:
+                self._visit(child, context)
+                # A comment or a change of list marker does not end what a lead-in introduces.
+                if child.type not in ("html_block", "fence", "code_block", "table"):
+                    lead_in = ()
 
-    def _visit(self, node: SyntaxTreeNode) -> None:
+    def _visit(self, node: SyntaxTreeNode, context: tuple[str, ...]) -> None:
         if node.type in ("heading", "paragraph", "hr", *SKIPPED_KINDS):
             first, end = node.map
             self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
@@ -97,25 +110,27 @@ class _Walker:
             self._enter_heading(node)
             self.skipped.append(SkippedBlock("heading", self._line_of(node)))
         elif node.type == "paragraph":
-            self._add_clause([node])
+            self._add_clause([node], context)
         elif node.type == "list_item":
-            self._visit_list_item(node)
+            self._visit_list_item(node, context)
         elif node.type in SKIPPED_KINDS:
             self.skipped.append(SkippedBlock(SKIPPED_KINDS[node.type], self._line_of(node)))
         else:
-            self.walk(node)
+            self.walk(node, context)
 
-    def _visit_list_item(self, item: SyntaxTreeNode) -> None:
+    def _visit_list_item(self, item: SyntaxTreeNode, context: tuple[str, ...]) -> None:
         """The item's own paragraphs make one clause; nested lists and other blocks are visited after."""
         paragraphs = [child for child in item.children if child.type == "paragraph"]
+        under_item = context
         if paragraphs:
-            self._add_clause(paragraphs)
+            self._add_clause(paragraphs, context)
+            under_item = (*context, self.clauses[-1].text)
         for paragraph in paragraphs:
             first, end = paragraph.map
             self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
         for child in item.children:
             if child.type != "paragraph":
-                self._visit(child)
+                self._visit(child, under_item)
 
     def _enter_heading(self, node: SyntaxTreeNode) -> None:
         level = int(node.tag.removeprefix("h"))
@@ -123,21 +138,33 @@ class _Walker:
             self.headings.pop()
         self.headings.append((level, _inline_text(node)))
 
-    def _add_clause(self, paragraphs: list[SyntaxTreeNode]) -> None:
+    def _add_clause(self, paragraphs: list[SyntaxTreeNode], context: tuple[str, ...]) -> None:
         text = "\n\n".join(_inline_text(paragraph) for paragraph in paragraphs)
-        normalized = " ".join(text.split())
+        # A changed rule above a condition changes what the condition means.
+        normalized = "\0".join(" ".join(part.split()) for part in (*context, text))
         self.clauses.append(
             ProposedClause(
                 headings=tuple(heading for _, heading in self.headings),
                 text=text,
                 line=self._line_of(paragraphs[0]),
                 hash=hashlib.sha256(normalized.encode()).hexdigest(),
+                context=context,
             )
         )
 
     def _line_of(self, node: SyntaxTreeNode) -> int:
         first_line, _ = node.map
         return self.line_offset + first_line + 1
+
+
+def _lead_in(paragraph: SyntaxTreeNode) -> tuple[str, ...]:
+    """A paragraph ending in a colon introduces the lists that follow it."""
+    text = _inline_text(paragraph)
+    # The colon may sit inside emphasis, as in **Refused when:**
+    visible = re.sub(r"<!--.*?-->", "", text, flags=re.DOTALL)
+    if not visible.rstrip().rstrip("*_`").endswith(":"):
+        return ()
+    return (text,)
 
 
 def _inline_text(node: SyntaxTreeNode) -> str:

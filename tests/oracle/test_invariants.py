@@ -80,7 +80,7 @@ def test_record_errors_rejected_invariant_is_a_record_error(make_ledger):
     [("out_subtotal < subtotal", True), ("subtotal == 200", True)],
 )
 def test_parse_invariant_output_sharing_an_input_name_takes_a_prefix(make_ledger, text, result):
-    shared = DEMO_BINDING.replace("total: { type", "subtotal: { type")
+    shared = DEMO_BINDING.replace("        total: { type", "        subtotal: { type")
     binding = make_ledger(binding=shared, examples="").clauses[0].binding
 
     value = parse_invariant(text, binding).evaluate(

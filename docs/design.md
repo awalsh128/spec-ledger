@@ -161,6 +161,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-153 | Does a replayed failing case that now raises a listed error pass? | No, it stays failing |
 | Q-154 | Are passing outputs compared across the two orders? | Yes, a difference is flaky |
 | Q-155 | Are the M4 oracle test files approved? | Yes, as at commit e5e719a, including the replaced M3 test |
+| Q-156 | Is a one-line fix to an approved M4 test accepted? | Yes: the prefix test renames only the output |
 
 ## Scope
 

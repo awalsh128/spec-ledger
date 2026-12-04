@@ -9,12 +9,14 @@ from ruamel.yaml import YAML
 
 from spec_ledger.checks import NO_EXAMPLE, PASS, ClauseCheck, binding_hash, check_project
 from spec_ledger.claude_sampler import ClaudeSampler
-from spec_ledger.config import ConfigError
+from spec_ledger.config import ConfigError, load_config
 from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
 from spec_ledger.report import report_project
 from spec_ledger.runner import CannotStart
 from spec_ledger.search import CANDIDATES, SearchResult, search_project, searchable
+from spec_ledger.server import make_server
+from spec_ledger.setup import AGENT_LINE, draft_binding, init_project
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 
@@ -34,6 +36,16 @@ def main(argv: list[str] | None = None) -> int:
     search.add_argument("project", nargs="?", type=Path, default=Path("."))
     search.add_argument("--candidates", type=int, default=CANDIDATES)
     search.add_argument("--yes", action="store_true", help="start the sessions without asking")
+    review = commands.add_parser("review", help="serve the review page on this machine")
+    review.add_argument("project", nargs="?", type=Path, default=Path("."))
+    review.add_argument("--port", type=int, default=0)
+    init = commands.add_parser("init", help="write the configuration file")
+    init.add_argument("project", nargs="?", type=Path, default=Path("."))
+    init.add_argument("--spec", action="append", required=True)
+    init.add_argument("--source", action="append", required=True)
+    bind = commands.add_parser("bind", help="draft a binding from a function's signature")
+    bind.add_argument("call", help="module:function")
+    bind.add_argument("project", nargs="?", type=Path, default=Path("."))
     confirm = commands.add_parser("binding-hash", help="print the value that confirms each binding")
     confirm.add_argument("ledger", type=Path)
     arguments = parser.parse_args(argv)
@@ -44,6 +56,10 @@ def main(argv: list[str] | None = None) -> int:
         return _report(arguments.project, arguments.fresh)
     if arguments.command == "search":
         return _search(arguments.project, arguments.candidates, arguments.yes)
+    if arguments.command == "review":
+        return _review(arguments.project, arguments.port)
+    if arguments.command in ("init", "bind"):
+        return _setup(arguments)
     if arguments.command == "binding-hash":
         return _print_binding_hashes(arguments.ledger)
     return _read(arguments.specs)
@@ -108,6 +124,35 @@ def _report(project: Path, fresh: bool) -> int:
     for error in report.errors:
         print(f"record error: {error}")
     return report.exit_code
+
+
+def _review(project: Path, port: int) -> int:
+    try:
+        load_config(project)
+        server = make_server(project, port=port)
+    except (ConfigError, OSError, OverflowError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    with server:
+        print(f"Review page: {server.url}\nOpen it in your browser. Ctrl-C stops it.", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    return 0
+
+
+def _setup(arguments: argparse.Namespace) -> int:
+    try:
+        if arguments.command == "bind":
+            print(draft_binding(arguments.project, arguments.call), end="")
+        else:
+            path = init_project(arguments.project, arguments.spec, arguments.source)
+            print(f"Wrote {path}.\nAdd this line to your agent instructions yourself:\n  {AGENT_LINE}")
+    except (ConfigError, ValueError, OSError, SyntaxError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    return 0
 
 
 QUESTIONS_SHOWN = 3

@@ -154,6 +154,8 @@ class _SpecContext:
             f"{DECISION_SOURCE_PREFIX}{d.id}"
             for d in self.ledger.decisions
             if d.clause == clause.id and d.outcome in CONFIRMING_OUTCOMES
+            # A pick made against text since changed, and not ticked again (Q-166).
+            and "stale" not in d.fields
         }
         binding = binding_of(self.ledger, clause)
         search = search_for(self.root, self.spec, self.ledger, binding) if binding else None

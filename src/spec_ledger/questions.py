@@ -29,6 +29,7 @@ class Question:
     inputs: dict[str, object]
     readings: Sequence[dict[str, object]]  # each output shown, or {"raises": name}
     settled: bool = False  # worked out from the records on each read, never stored
+    counts: Sequence[int] = ()  # candidates behind each reading
 
 
 @dataclass(frozen=True)
@@ -71,15 +72,20 @@ def store_search(
     with locked(directory):
         stored = _load(root)
         key = f"{spec}::{clause}"
-        kept = [{"inputs": q.inputs, "readings": list(q.readings)} for q in questions]
+        kept = [
+            {"inputs": q.inputs, "readings": list(q.readings), "counts": list(q.counts)} for q in questions
+        ]
+        current = records_hash(ledger, binding)
         if state != SEARCHED:
+            # Carried questions keep the records they were found under.
             kept = stored.get(key, {}).get("questions", [])
+            current = stored.get(key, {}).get("records_hash", current)
         stored[key] = {
             "spec": spec,
             "clause": clause,
             "state": state,
             "summary": summary,
-            "records_hash": records_hash(ledger, binding),
+            "records_hash": current,
             "questions": kept,
         }
         replace_file(directory / "searches.json", json.dumps(stored, indent=1, default=str))
@@ -97,7 +103,12 @@ def search_for(root: Path, spec: str, ledger: Ledger, binding: Binding) -> Searc
             if entry["spec"] != spec or entry["clause"] not in ids:
                 continue
             questions = tuple(
-                Question(q["inputs"], q["readings"], is_settled(ledger, binding, q["inputs"], q["readings"]))
+                Question(
+                    q["inputs"],
+                    q["readings"],
+                    is_settled(ledger, binding, q["inputs"], q["readings"]),
+                    q.get("counts", ()),
+                )
                 for q in entry["questions"]
             )
             found.append(Search(entry["state"], questions, entry["records_hash"], entry["summary"]))

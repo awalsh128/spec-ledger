@@ -11,6 +11,8 @@ from spec_ledger.claude_sampler import ClaudeSampler
 from spec_ledger.cli import main
 from spec_ledger.ledger import load_ledger
 from spec_ledger.probes import make_probes
+from spec_ledger.reader import read_spec
+from spec_ledger.report import report_project
 from spec_ledger.runner import CannotStart
 from spec_ledger.sampler import Sample, build_prompt, extract_code
 from spec_ledger.search import search_project, shown_value, source_problem
@@ -22,7 +24,7 @@ version: 1
 clauses:
   - id: c1
     text: Orders of 100 or more ship free.
-    anchor: { file: shipping.md, headings: [], hash: abc }
+    anchor: { file: shipping.md, headings: [], hash: HASH }
     binding:
       call: shipping:fee
       inputs:
@@ -45,9 +47,11 @@ def project(tmp_path):
     (root / "shipping.md").write_text("Orders of 100 or more ship free.\n", encoding="utf-8")
     (root / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
     ledger = root / "shipping.ledger.yaml"
-    ledger.write_text(LEDGER.replace("CONFIRMED", ""), encoding="utf-8")
+    anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
+    written = LEDGER.replace("HASH", anchor)
+    ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
     digest = binding_hash(load_ledger(ledger).clauses[0].binding)
-    ledger.write_text(LEDGER.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
+    ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
 
 
@@ -136,7 +140,7 @@ def test_search_project_candidates_that_differ_give_a_disagreement(project):
     assert (found.state, found.usable) == ("completed", 3)
     assert [reason for reason, _ in found.discarded] == ["failed e1", "does not parse"]
     first = found.disagreements[0]
-    assert first.inputs == {"total": 100}
+    assert first.inputs == {"total": "100"}
     assert sorted((reading.shown, reading.count) for reading in first.readings) == [("fee=0", 2), ("fee=5", 1)]
 
 
@@ -306,3 +310,59 @@ def test_sample_timed_out_session_container_is_removed(monkeypatch):
 
     name = commands[0][commands[0].index("--name") + 1]
     assert commands[-1] == ["docker", "rm", "--force", name]
+
+
+DISMISSED = """\
+decisions:
+  - id: d1
+    clause: c1
+    outcome: either
+    witness: { given: { total: 100 } }
+    readings:
+      - { name: free, output: { fee: 0 } }
+      - { name: paid, output: { fee: 5 } }
+"""
+
+
+@needs_docker
+def test_search_project_dismissed_disagreement_is_suppressed_where_it_was_asked(project):
+    path = project / "shipping.ledger.yaml"
+    path.write_text(path.read_text() + DISMISSED)
+
+    (found,) = search_project(project, FakeSampler(STRICT, INCLUSIVE), count=2)
+
+    assert (found.suppressed, found.disagreements) == (1, ())
+    (status,) = report_project(project).clauses
+    assert status.headline != "ambiguous"
+    assert [question.settled for question in status.questions] == [True]
+
+
+@needs_docker
+def test_search_project_open_question_makes_the_clause_ambiguous_and_repeats_exactly(project):
+    first = search_project(project, FakeSampler(STRICT, INCLUSIVE), count=2)
+    (status,) = report_project(project).clauses
+
+    assert search_project(project, FakeSampler(STRICT, INCLUSIVE), count=2) == first
+    assert status.headline == "ambiguous"
+    assert "search: searched (fake, 2 candidates" in status.line
+
+
+def test_search_project_another_functions_examples_do_not_break_the_search(project):
+    path = project / "shipping.ledger.yaml"
+    other = (
+        "  - id: c9\n    text: Names.\n    anchor: { file: shipping.md, headings: [], hash: z }\n"
+        "    binding: { call: m:name, inputs: { total: { type: str } }, outputs: { name: { type: str } } }\n"
+    )
+    text = path.read_text().replace("examples:\n", f"{other}examples:\n")
+    path.write_text(text + "  - { id: e9, clause: c9, given: { total: abc }, expect: { name: a }, source: human }\n")
+
+    results = search_project(project, FakeSampler("nonsense("), count=2)
+
+    assert [result.reason for result in results] == [""]
+
+
+def test_make_probes_decision_with_a_malformed_witness_is_ignored(project):
+    path = project / "shipping.ledger.yaml"
+    path.write_text(path.read_text() + "decisions:\n  - { id: d1, clause: c1, outcome: either, witness: { given: [total] } }\n")
+
+    assert make_probes(load_ledger(path), "c1", seed=1, budget=20)

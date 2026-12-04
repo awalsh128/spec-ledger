@@ -3,7 +3,7 @@
 import subprocess
 from collections.abc import Iterator
 from contextlib import contextmanager, nullcontext
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -14,6 +14,7 @@ from spec_ledger.docker_runner import DockerRunner
 from spec_ledger.evidence import Evidence, Keys, check_hash, load_evidence
 from spec_ledger.failures import EXAMPLES, PROPERTY, Failure, FailuresError, load_failures
 from spec_ledger.ledger import DECISION_SOURCE_PREFIX, Clause, Ledger, LedgerError, load_ledger
+from spec_ledger.questions import SEARCHED, Question, records_hash, search_for
 from spec_ledger.reader import ORPHANED, SOURCE_CHANGED, anchor_states, read_spec
 from spec_ledger.records import GENERATED, binding_of, record_errors
 from spec_ledger.runner import CannotStart, Runner
@@ -31,6 +32,7 @@ class ClauseStatus:
     headline: str
     line: str
     flags: tuple[str, ...] = ()
+    questions: tuple[Question, ...] = ()  # what the last search found, settled ones included
 
 
 @dataclass(frozen=True)
@@ -94,6 +96,10 @@ def report_project(root: Path, runner: Runner | None = None, fresh: bool = False
     return Report(tuple(clauses), tuple(removed), tuple(errors), exit_code)
 
 
+def _label(name: str) -> str:
+    return "source changed" if name == "source_changed" else name.replace("_", "-")
+
+
 @contextmanager
 def _opened(root: Path, config: Config, runner: Runner | None) -> Iterator[Runner | None]:
     """The runner that says what is current, or None when no run copy can be made."""
@@ -108,6 +114,7 @@ def _opened(root: Path, config: Config, runner: Runner | None) -> Iterator[Runne
 class _SpecContext:
     """What every clause of one spec is judged against."""
 
+    root: Path
     spec: str
     ledger: Ledger
     runner: Runner | None
@@ -133,7 +140,7 @@ class _SpecContext:
             states = [ORPHANED] * len(ledger.clauses)
         records = [root / spec, ledger_path(root, spec), failures_path(root, spec), root / CONFIG_NAME]
         flags = _git_flags(root, records)
-        return cls(spec, ledger, runner, stored, states, failures, tuple(errors), flags)
+        return cls(root, spec, ledger, runner, stored, states, failures, tuple(errors), flags)
 
     def status(self, clause: Clause, anchor_state: str) -> ClauseStatus:
         examples = [e for e in self.ledger.examples if e.clause == clause.id and e.source != GENERATED]
@@ -148,15 +155,23 @@ class _SpecContext:
             for d in self.ledger.decisions
             if d.clause == clause.id and d.outcome in CONFIRMING_OUTCOMES
         }
+        binding = binding_of(self.ledger, clause)
+        search = search_for(self.root, self.spec, self.ledger, binding) if binding else None
+        questions = search.questions if search else ()
+        open_questions = sum(not question.settled for question in questions)
         facts = Facts(
             source_changed=anchor_state == SOURCE_CHANGED,
             failing=bool(failures or self.record_errors),
-            ambiguous=False,  # open questions arrive with search (M6)
+            ambiguous=bool(open_questions),
             property_checked=properties_pass and (not examples or examples_pass),
             example_verified=bool(examples) and examples_pass,
             human_confirmed=not (found or properties) and any(e.source in decisions for e in examples),
         )
         name = status.ORPHANED if anchor_state == ORPHANED else headline(facts)
+        # Under "ambiguous", the line still says what the checks found.
+        ambiguous = name == "ambiguous"
+        if ambiguous:
+            name = headline(replace(facts, ambiguous=False))
 
         parts = []
         if name == "property_checked":
@@ -175,9 +190,20 @@ class _SpecContext:
             parts = ["not checked"]
         for failure in failures:
             parts.extend(self._failure_parts(clause, failure))
-        label = name.replace("_", "-") if name != "source_changed" else "source changed"
-        line = f"{label}: {'; '.join(parts)}"
-        return ClauseStatus(self.spec, clause.id, name, line, self.flags)
+        line = f"{_label(name)}: {'; '.join(parts)}"
+        if ambiguous:
+            line = f"ambiguous: {open_questions} open question(s); beneath it, {line}"
+            name = "ambiguous"
+        line = f"{line}; search: {self._search_line(binding, search)}"
+        return ClauseStatus(self.spec, clause.id, name, line, self.flags, questions)
+
+    def _search_line(self, binding, search) -> str:
+        if search is None:
+            return "not searched"
+        text = search.state
+        if search.records_hash != records_hash(self.ledger, binding):
+            text = "searched before records changed" if search.state == SEARCHED else search.state
+        return f"{text} ({search.summary})" if search.summary else text
 
     def _is_current_pass(self, clause: Clause, found: Evidence | None) -> bool:
         return found is not None and found.result == PASS and not self._why_not_current(clause, found)

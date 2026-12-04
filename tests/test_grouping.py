@@ -1,0 +1,76 @@
+"""Merging, ranking and shrinking over fixed candidate behaviour."""
+
+import pytest
+
+from spec_ledger.grouping import Split, merge, shrink, simpler_values
+from spec_ledger.ledger import Binding
+from spec_ledger.values import ValueType
+
+BINDING = Binding(call="m:f", inputs={"n": ValueType("int", min="0", max="1000")}, outputs={"fee": ValueType("int")}, errors=(), confirmed=None)
+
+
+def split(n, *fees):
+    shown = tuple(None if fee is None else f"fee={fee}" for fee in fees)
+    return Split({"n": n}, shown, tuple(None if fee is None else {"fee": fee} for fee in fees))
+
+
+def test_merge_same_grouping_and_fields_become_one_with_the_shortest_witness():
+    (merged,) = merge([split(500, 0, 5), split(7, 0, 5), split(3, 1, 1)])
+
+    assert (merged.witness.inputs, merged.probes) == ({"n": 7}, 2)
+
+
+def test_merge_ranks_by_probe_share_then_by_even_split():
+    lone = [split(1, 0, 0, 0, 5)]
+    even = [split(2, 0, 0, 5, 5)]
+    common = [split(3, 0, 5, 0, 0), split(4, 0, 5, 0, 0)]
+
+    ranked = merge(lone + even + common)
+
+    assert [m.witness.inputs["n"] for m in ranked] == [3, 2, 1]
+    assert merge(common + even + lone) == ranked
+
+
+def test_shrink_finds_a_simpler_input_that_divides_the_candidates_the_same_way():
+    def split_all(inputs):
+        return [split(i["n"], 0, 5 if i["n"] >= 100 else 0) for i in inputs]
+
+    small = shrink(split(873, 0, 5), BINDING, [{"n": 50}], split_all)
+
+    assert 100 <= small.inputs["n"] < 873
+    assert small.groups == split(873, 0, 5).groups
+
+
+def test_shrink_keeps_the_original_when_nothing_simpler_divides_them():
+    original = split(873, 0, 5)
+
+    assert shrink(original, BINDING, [], lambda inputs: [split(i["n"], 0, 0) for i in inputs]) == original
+
+
+@pytest.mark.parametrize("value", [0, 1, 7, 1000])
+def test_simpler_values_stay_in_the_domain_and_never_return_the_value(value):
+    found = simpler_values(BINDING.inputs["n"], value, [2000])
+
+    assert all(0 <= each <= 1000 and each != value for each in found)
+
+
+@pytest.mark.parametrize(
+    "smaller",
+    [pytest.param((0, 5, None), id="a-crash-in-place-of-a-reading"), pytest.param((0, 5, 5), id="merged")],
+)
+def test_shrink_rejects_an_input_that_loses_a_reading(smaller):
+    original = split(873, 0, 5, 10)
+
+    found = shrink(original, BINDING, [], lambda inputs: [split(i["n"], *smaller) for i in inputs])
+
+    assert found == original
+
+
+def test_shrink_rejects_an_input_where_other_fields_differ():
+    def other_field(inputs):
+        shown = ("tax=0", "tax=5")
+        return [Split(i, shown, ({"tax": 0}, {"tax": 5})) for i in inputs]
+
+    original = split(873, 0, 5)
+
+    assert shrink(original, BINDING, [], other_field) == original

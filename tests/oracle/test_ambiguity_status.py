@@ -127,3 +127,56 @@ def test_report_every_clause_sharing_the_binding_shows_the_open_question(project
     search(project, QUESTION)
 
     assert [len(status.questions) for status in project.report().clauses] == [1, 1]
+
+
+def dismissed(outcome):
+    """An "either is fine" or "not a real question" answer on WITNESS, as the ledger records it."""
+    return f"""\
+decisions:
+  - id: d1
+    clause: c1
+    outcome: {outcome}
+    question: How do the discounts combine?
+    witness: {{ given: {{ tier: gold, subtotal: 200.00, coupon_pct: 21 }} }}
+    readings:
+      - {{ name: lower, output: {{ total: 142.00, discount: 58.00 }} }}
+      - {{ name: higher, output: {{ total: 143.00, discount: 57.00 }} }}
+"""
+
+
+@pytest.mark.parametrize("outcome", ["either", "not_real"])
+def test_report_dismissed_question_found_again_is_not_ambiguous(project, outcome):
+    project.write(more=dismissed(outcome))
+    project.check(right())
+
+    search(project, QUESTION)
+
+    status = project.status()
+    assert status.headline != "ambiguous"
+    assert [question.settled for question in status.questions] == [True]
+
+
+@pytest.mark.parametrize(
+    "question",
+    [
+        pytest.param(
+            Question(WITNESS, ({"total": "142.00", "discount": "58.00"}, {"total": "144.00", "discount": "56.00"})),
+            id="different-amounts",
+        ),
+        pytest.param(
+            Question(WITNESS, ({"total": "142.00", "discount": "58.00"}, {"total": "143.00", "discount": "58.00"})),
+            id="different-fields",
+        ),
+        pytest.param(
+            Question({**WITNESS, "coupon_pct": "22"}, (LOWER, HIGHER)),
+            id="different-input",
+        ),
+    ],
+)  # fmt: skip
+def test_report_question_unlike_the_dismissed_one_is_ambiguous(project, question):
+    project.write(more=dismissed("either"))
+    project.check(right())
+
+    search(project, question)
+
+    assert project.status().headline == "ambiguous"

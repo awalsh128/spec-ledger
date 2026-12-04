@@ -170,6 +170,16 @@ def test_read_spec_lead_in_paragraph_with_a_colon_is_context_for_its_list(lead_i
     assert [clause.context for clause in reading.clauses] == [(), context, context, ()]
 
 
+@pytest.mark.parametrize(
+    "between",
+    [pytest.param("- old\n* used\n", id="marker-change"), pytest.param("<!-- note -->\n\n- used\n", id="comment")],
+)
+def test_read_spec_lead_in_reaches_a_list_split_by_markers_or_comments(between):
+    reading = read_spec(f"Refused when:\n\n{between}")
+
+    assert reading.clauses[-1].context == ("Refused when:",)
+
+
 def test_read_spec_context_does_not_change_the_clause_hash():
     alone = read_spec("- the order is old.\n").clauses[0]
 

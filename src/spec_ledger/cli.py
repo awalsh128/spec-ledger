@@ -45,7 +45,7 @@ def _check(project: Path) -> int:
     if any((project / name).is_file() for name in LOCK_FILES):
         print("Lock files are not used: dependencies are installed from requirements and pyproject.toml.")
     for check in checks:
-        print(f"{check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
+        print(f"{check.spec} {check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
         if check.unchecked_fields:
             print(f"    no example checks: {', '.join(check.unchecked_fields)}")
     return int(any(check.result not in (PASS, None) for check in checks))

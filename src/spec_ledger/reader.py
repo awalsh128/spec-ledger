@@ -85,10 +85,18 @@ class _Walker:
         self.read_lines: set[int] = set()  # lines that belong to some block
 
     def walk(self, node: SyntaxTreeNode, context: tuple[str, ...] = ()) -> None:
-        previous = None
+        lead_in: tuple[str, ...] = ()
         for child in node.children:
-            self._visit(child, context + _lead_in(previous, child))
-            previous = child
+            if child.type == "paragraph":
+                self._visit(child, context)
+                lead_in = _lead_in(child)
+            elif child.type in ("bullet_list", "ordered_list"):
+                self._visit(child, context + lead_in)
+            else:
+                self._visit(child, context)
+                # A comment or a change of list marker does not end what a lead-in introduces.
+                if child.type != "html_block":
+                    lead_in = ()
 
     def _visit(self, node: SyntaxTreeNode, context: tuple[str, ...]) -> None:
         if node.type in ("heading", "paragraph", "hr", *SKIPPED_KINDS):
@@ -147,11 +155,9 @@ class _Walker:
         return self.line_offset + first_line + 1
 
 
-def _lead_in(previous: SyntaxTreeNode | None, node: SyntaxTreeNode) -> tuple[str, ...]:
-    """A paragraph ending in a colon introduces the list that follows it."""
-    if previous is None or previous.type != "paragraph" or node.type not in ("bullet_list", "ordered_list"):
-        return ()
-    text = _inline_text(previous)
+def _lead_in(paragraph: SyntaxTreeNode) -> tuple[str, ...]:
+    """A paragraph ending in a colon introduces the lists that follow it."""
+    text = _inline_text(paragraph)
     # The colon may sit inside emphasis, as in **Refused when:**
     if not text.rstrip().rstrip("*_").endswith(":"):
         return ()

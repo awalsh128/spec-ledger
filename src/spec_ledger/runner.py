@@ -23,6 +23,11 @@ class RunnerOutput:
 class Runner(Protocol):
     run_root: str  # where the run copy of the source sits for the code that runs
     source_modules: tuple[str, ...]  # top-level module names found under the source roots
+    code_hash: str  # of the copy of the source and dependency files that this runner runs
+
+    def environment_hash(self) -> str:
+        """Identify the environment the code runs in. Raises CannotStart when there is none."""
+        ...
 
     def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
         """Run the request lines in one fresh process."""

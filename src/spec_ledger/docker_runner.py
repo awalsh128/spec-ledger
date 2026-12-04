@@ -1,5 +1,6 @@
 """Run repository code in a container with no network, on a read-only copy of the source roots."""
 
+import hashlib
 import json
 import shutil
 import subprocess
@@ -21,6 +22,7 @@ OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes of replies kept in memory
 PROXY_VARIABLES = ("http_proxy", "https_proxy", "ftp_proxy", "no_proxy", "all_proxy")
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
+DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
 
 
@@ -61,6 +63,17 @@ class DockerRunner:
             # Named from the original tree: a module left out of the copy must still not load elsewhere.
             modules.update(_module_names(source))
         self.source_modules = tuple(sorted(modules))
+        # Dependencies are installed from this copy, so the hash covers what the image was given.
+        self._dependencies = workspace / "dependencies"
+        self._dependencies.mkdir()
+        for pattern in DEPENDENCY_FILES:
+            for path in self.project.glob(pattern):
+                if path.is_file():
+                    shutil.copyfile(path, self._dependencies / path.name)
+        self._dependency_hash = _hash_tree(self._dependencies)
+        roots = [[name, _hash_tree(self._copy / str(n))] for n, name in enumerate(self.config.source_roots)]
+        content = json.dumps([roots, self._dependency_hash])
+        self.code_hash = hashlib.sha256(content.encode()).hexdigest()
         # The container's user is not ours, so the copy must be readable by anyone.
         for path in (self._copy, *self._copy.rglob("*")):
             path.chmod(0o755 if path.is_dir() else 0o644)
@@ -83,6 +96,17 @@ class DockerRunner:
             return skipped
 
         shutil.copytree(source, target, ignore=ignore)
+
+    def environment_hash(self) -> str:
+        """The image identifier, which also fixes its Python and installed distributions."""
+        image = self._built_image()
+        try:
+            found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True)
+        except OSError as error:
+            raise CannotStart(f"Docker cannot be run: {error}") from error
+        if found.returncode != 0:
+            raise CannotStart(f"the image cannot be inspected: {_last_line(found.stderr)}")
+        return hashlib.sha256(found.stdout.strip()).hexdigest()
 
     def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
         image = self._built_image()
@@ -145,7 +169,7 @@ class DockerRunner:
         return self._image
 
     def _build_image(self) -> str:
-        requirements = dependency_lines(self.project)
+        requirements = dependency_lines(self._dependencies)
         if not requirements:
             return BASE_IMAGE
 
@@ -153,7 +177,9 @@ class DockerRunner:
         context.mkdir()
         (context / "requirements.txt").write_text("\n".join(requirements) + "\n", encoding="utf-8")
         (context / "Dockerfile").write_text(
-            f"FROM {BASE_IMAGE}\nCOPY requirements.txt /deps.txt\nRUN pip install -r /deps.txt\n",
+            # The label makes any change to a dependency file install again instead of reusing a layer.
+            f"FROM {BASE_IMAGE}\nLABEL spec-ledger.dependencies={self._dependency_hash}\n"
+            "COPY requirements.txt /deps.txt\nRUN pip install -r /deps.txt\n",
             encoding="utf-8",
         )
         try:
@@ -163,6 +189,13 @@ class DockerRunner:
         if build.returncode != 0:
             raise CannotStart(f"the image did not build: {_last_line(build.stderr)}")
         return build.stdout.decode().strip()
+
+
+def _hash_tree(directory: Path) -> str:
+    """Of every file's path and contents."""
+    files = sorted(path for path in directory.rglob("*") if path.is_file())
+    entries = [[path.relative_to(directory).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()] for path in files]
+    return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
 
 
 def _module_names(source: Path) -> set[str]:

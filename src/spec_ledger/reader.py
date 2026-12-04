@@ -41,6 +41,35 @@ class Reading:
     skipped: tuple[SkippedBlock, ...]
 
 
+MATCHED, SOURCE_CHANGED, ORPHANED = "matched", "source_changed", "orphaned"
+
+
+def anchor_states(anchors: list[tuple[tuple[str, ...], str]], reading: Reading) -> list[str]:
+    """For each (headings, hash) anchor, whether the spec still says what it said, in the same order."""
+    unmatched = list(reading.clauses)
+    states = [ORPHANED] * len(anchors)
+
+    def take(index: int, state: str, wanted) -> None:
+        found = next((clause for clause in unmatched if wanted(clause)), None)
+        if found is not None:
+            states[index] = state
+            unmatched.remove(found)
+
+    for index, (headings, digest) in enumerate(anchors):
+        take(index, MATCHED, lambda c: c.hash == digest and c.headings == headings)
+    # The same text under other headings: a heading can change what a sentence means.
+    for index, (_, digest) in enumerate(anchors):
+        if states[index] == ORPHANED:
+            take(index, SOURCE_CHANGED, lambda c: c.hash == digest)
+    # One anchor and one block left under the same headings: the text changed.
+    left = [headings for (headings, _), state in zip(anchors, states) if state == ORPHANED]
+    for index, (headings, _) in enumerate(anchors):
+        blocks = [clause for clause in unmatched if clause.headings == headings]
+        if states[index] == ORPHANED and left.count(headings) == 1 and len(blocks) == 1:
+            take(index, SOURCE_CHANGED, lambda c: c.headings == headings)
+    return states
+
+
 def read_spec(markdown: str) -> Reading:
     """Propose one clause for each list item and each paragraph outside a list."""
     # Only these end a line in Markdown; str.splitlines would also split on U+2028 and others.

@@ -154,6 +154,8 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-143 | Is a sub-item's parent text part of its anchor? | Yes: the anchor hash covers the parent items and lead-in as well as the item |
 | Q-144 | What does `check` do about lock files? | It installs from `uv.lock`. `poetry.lock` and `Pipfile.lock` stay unsupported and are named |
 | Q-145 | Does `check` exit non-zero when something was not checked? | Only with `--strict` |
+| Q-147 | What headline does an orphaned clause get? | Its own, orphaned: never verified, with any recorded failure shown under it |
+| Q-148 | Are the M3 oracle test files approved? | Yes, as at commit fd911a3 |
 
 ## Scope
 
@@ -201,7 +203,7 @@ Each clause keeps an anchor in the ledger: source file, heading path and a hash 
 
 A source-changed clause's evidence, decisions and open questions stop counting toward status until the person confirms the new text. A recorded failure stays visible meanwhile (Q-37). Confirming it updates the anchor, which is part of the check hash, so earlier passes become out of date (Q-42). Several changed clauses, such as all those under a renamed heading, can be confirmed in one action after the old and new text of each is shown. An earlier decision that counted toward "human-confirmed" counts again only if the person ticks it in the same confirmation (Q-77). Whether confirming also rewrites the clause's `text` and marks the search as made before a change is open.
 
-An orphaned clause is treated as changed text too: its recorded failure counts like that of a removed clause ([Trust status](#trust-status)). Its headline and how it could be attached to new text are open. The report also lists blocks still waiting to be accepted. Discarded blocks are remembered in the state directory, so deleting that directory proposes them again.
+An orphaned clause is treated as changed text too: its recorded failure counts like that of a removed clause ([Trust status](#trust-status)). Its headline is orphaned (Q-147); how it could be attached to new text is open. The report also lists blocks still waiting to be accepted. Discarded blocks are remembered in the state directory, so deleting that directory proposes them again.
 
 The tool never writes to the Markdown file.
 
@@ -565,7 +567,8 @@ Status is computed on each read and never stored. The headline is the first row 
 
 | Status | Condition | Evidence tier shown |
 | --- | --- | --- |
-| Source changed | The Markdown no longer matches the clause's anchor. This row does not cover an orphaned clause, whose headline is open | none |
+| Orphaned | The clause's text is gone from the spec (Q-147). It is outside the table's order and is never verified; a recorded failure shows under it | none |
+| Source changed | The Markdown no longer matches the clause's anchor. This row does not cover an orphaned clause, which has its own headline | none |
 | Failing | A check failed, was flaky or gave an error, and the failure has been neither cleared as described below nor had its removal confirmed, even if the evidence is now out of date; or a record error | the failing kind; none for a record error |
 | Ambiguous | An open question that the records have not settled exists | any current tier, listed under it |
 | Property-checked | At least one invariant exists, every invariant has a current pass on at least 100 evaluated cases or on every input of a smaller domain, and every accepted example has a current pass | property, with case and example counts, including zero examples |
@@ -814,7 +817,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Rewriting an anchor's hash in the ledger avoids "source changed", so a failure can clear and old picks count; only the git flag shows it.
 - What makes a candidate "usable", which decides whether a new search completes and so removes open questions.
 - Whether each of a flaky property check's twenty runs also needs the replay and a full pass.
-- An orphaned clause has no defined headline and no way back to its new text; confirming its removal drops its failure, and the re-proposed block starts clean.
+- An orphaned clause has no way back to its new text; confirming its removal drops its failure, and the re-proposed block starts clean.
 - With `report --fresh`, which ignores stored evidence, a clause with a counting decision whose check cannot start, for instance because its function was removed, reads "human-confirmed".
 - Whether confirming changed text rewrites the clause's `text` and marks the search as made before a change.
 - Whether a replayed case that now raises a listed error passes, which would clear a failure without evaluating it.

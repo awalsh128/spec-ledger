@@ -11,6 +11,7 @@ from spec_ledger.checks import PASS, binding_hash, check_project
 from spec_ledger.config import ConfigError
 from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
+from spec_ledger.report import report_project
 from spec_ledger.runner import CannotStart
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
@@ -24,12 +25,17 @@ def main(argv: list[str] | None = None) -> int:
     check = commands.add_parser("check", help="run the accepted examples against the code")
     check.add_argument("project", nargs="?", type=Path, default=Path("."))
     check.add_argument("--strict", action="store_true", help="also fail unless every accepted clause and output field was checked")
+    report = commands.add_parser("report", help="print the trust status of every clause")
+    report.add_argument("project", nargs="?", type=Path, default=Path("."))
+    report.add_argument("--fresh", action="store_true", help="run the checks again instead of trusting stored evidence")
     confirm = commands.add_parser("binding-hash", help="print the value that confirms each binding")
     confirm.add_argument("ledger", type=Path)
     arguments = parser.parse_args(argv)
 
     if arguments.command == "check":
         return _check(arguments.project, arguments.strict)
+    if arguments.command == "report":
+        return _report(arguments.project, arguments.fresh)
     if arguments.command == "binding-hash":
         return _print_binding_hashes(arguments.ledger)
     return _read(arguments.specs)
@@ -38,12 +44,13 @@ def main(argv: list[str] | None = None) -> int:
 def _check(project: Path, strict: bool) -> int:
     try:
         checks = check_project(project)
+        # A failure stays until cleared, so it counts even when this run did not see it.
+        recorded = report_project(project)
     except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
         return 1
-    # Nothing is kept until evidence and code hashes exist, so no line here is a trust status.
-    print("Results of this run only: not recorded, and not tied to a code hash.")
-    print("The spec text is not compared with the ledger's anchors yet.")
+    # No line here is a trust status; those come from `report`.
+    print("Results of this run. For the trust status of each clause, run report.")
     unread = [name for name in UNREAD_LOCK_FILES if (project / name).is_file()]
     if unread:
         locked = (project / "uv.lock").is_file()
@@ -53,9 +60,30 @@ def _check(project: Path, strict: bool) -> int:
         print(f"{check.spec} {check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
         if check.unchecked_fields:
             print(f"    no example checks: {', '.join(check.unchecked_fields)}")
+    if recorded.exit_code:
+        print("A failure or record error is outstanding: see report.")
+    failed = recorded.exit_code or any(check.result not in (PASS, None) for check in checks)
     if strict:
-        return int(not checks or any(check.result != PASS or check.unchecked_fields for check in checks))
-    return int(any(check.result not in (PASS, None) for check in checks))
+        unchecked = any(check.result != PASS or check.unchecked_fields for check in checks)
+        return int(bool(failed or not checks or unchecked))
+    return int(bool(failed))
+
+
+def _report(project: Path, fresh: bool) -> int:
+    try:
+        report = report_project(project, fresh=fresh)
+    except ConfigError as error:
+        print(error, file=sys.stderr)
+        return 1
+    for status in report.clauses:
+        flags = f" [{', '.join(status.flags)}]" if status.flags else ""
+        print(f"{status.spec} {status.clause}: {status.line}{flags}")
+    for failure in report.removed:
+        names = ", ".join(failure.failed)
+        print(f"removed clause {failure.clause}: recorded {failure.result} ({names}), awaiting your confirmation")
+    for error in report.errors:
+        print(f"record error: {error}")
+    return report.exit_code
 
 
 def _print_binding_hashes(path: Path) -> int:

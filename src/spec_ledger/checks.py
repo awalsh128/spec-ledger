@@ -7,12 +7,18 @@ import hashlib
 import json
 import posixpath
 import random
+from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
+from datetime import UTC, datetime
 from pathlib import Path
 
 from spec_ledger.compare import Mismatch, canonical, decode, encode
 from spec_ledger.config import load_config
-from spec_ledger.ledger import Binding, Example, Ledger, load_ledger
+from spec_ledger import evidence
+from spec_ledger.evidence import Evidence, Keys, check_hash, store_evidence
+from spec_ledger.failures import ClauseRun, FailuresError, after_run, load_failures, update_failures
+from spec_ledger.ledger import Binding, Example, Ledger, LedgerError, load_ledger
+from spec_ledger.reader import MATCHED, anchor_states, read_spec
 from spec_ledger.records import GENERATED, RAISES, binding_of, record_errors
 from spec_ledger.runner import CannotStart, Runner, Seeds
 from spec_ledger.values import ValueType, parse_value
@@ -30,6 +36,7 @@ class ClauseCheck:
     unchecked_fields: tuple[str, ...] = ()
     seeds: tuple[Seeds, ...] = ()  # of every run, so a result can be reproduced
     spec: str = ""  # clause ids are unique only within one spec's ledger
+    verdicts: tuple[tuple[str, str], ...] = ()  # (example id, verdict) for each example that was judged
 
 
 @dataclass(frozen=True)
@@ -37,6 +44,7 @@ class _Run:
     verdict: str
     outcome: object  # what came back, for telling runs apart
     reason: str = ""
+    intermittent: bool = False  # the repeats did not all end the same way
 
 
 def binding_hash(binding: Binding) -> str:
@@ -74,15 +82,19 @@ def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
             results.append((example.id, _Run(ERROR, None, str(error))))
             break
 
+    # An intermittent error clears like a flaky one: one lucky run is not enough.
+    verdicts = tuple((i, FLAKY if run.intermittent else run.verdict) for i, run in results)
     listed = {name for example in examples for name in example.expect}
     unchecked = tuple(name for name in binding.outputs if name not in listed)
     # The clearest finding leads: a wrong answer, then no answer, then answers that differ.
     for verdict in (FAIL, ERROR, FLAKY):
         reasons = [f"{example_id}: {run.reason}" for example_id, run in results if run.verdict == verdict]
         if reasons:
-            return ClauseCheck(clause_id, verdict, "; ".join(reasons), unchecked, tuple(seeds))
+            return ClauseCheck(
+                clause_id, verdict, "; ".join(reasons), unchecked, tuple(seeds), verdicts=verdicts
+            )
     summary = f"{len(results)} of {len(results)} examples"
-    return ClauseCheck(clause_id, PASS, summary, unchecked, tuple(seeds))
+    return ClauseCheck(clause_id, PASS, summary, unchecked, tuple(seeds), verdicts=verdicts)
 
 
 def _checkable_binding(ledger: Ledger, clause_id: str) -> tuple[Binding | None, str]:
@@ -125,10 +137,11 @@ def _check_example(example: Example, binding: Binding, runner: Runner, used: lis
             continue
         runs.append(_judge_reply(output.lines, example, binding, runner))
 
+    differ = any(run.outcome != runs[0].outcome for run in runs)
     for run in runs:
         if run.verdict == ERROR:
-            return run
-    if any(run.outcome != runs[0].outcome for run in runs):
+            return replace(run, intermittent=differ)
+    if differ:
         return _Run(FLAKY, None, "runs gave different outcomes")
     return runs[0]
 
@@ -207,29 +220,125 @@ def _read_outputs(encoded: object, declared: dict[str, ValueType]) -> dict[str, 
     return {name: canonical(t, decode(t, parts[name])) for name, t in declared.items()}
 
 
-def check_project(root: Path) -> list[ClauseCheck]:
-    """Check every clause of every spec the configuration names, in containers."""
+def check_project(root: Path, runner: Runner | None = None) -> list[ClauseCheck]:
+    """Check every clause of every spec, then write the evidence and update the failures files."""
     # Imported here so that judging, and its tests, need no container code.
     from spec_ledger.docker_runner import DockerRunner
 
     config = load_config(root)
+    started = datetime.now(UTC)
     checks = []
-    with DockerRunner(root, config) as runner:
+    with nullcontext(runner) if runner else DockerRunner(root, config) as opened:
         for spec in config.specs:
-            found = _check_spec(root, spec, runner)
+            try:
+                found = _check_spec(root, spec, opened, started)
+            except LedgerError as error:
+                found = [ClauseCheck("-", RECORD_ERROR, str(error))]
             checks.extend(replace(check, spec=spec) for check in found)
     return checks
 
 
-def _check_spec(root: Path, spec: str, runner: Runner) -> list[ClauseCheck]:
+def ledger_path(root: Path, spec: str) -> Path:
+    return (root / spec).with_suffix(".ledger.yaml")
+
+
+def failures_path(root: Path, spec: str) -> Path:
+    return (root / spec).with_suffix(".failures.yaml")
+
+
+def _check_spec(root: Path, spec: str, runner: Runner, started: datetime) -> list[ClauseCheck]:
     """Every clause in one spec's ledger, or one line saying why there is none."""
-    ledger_path = (root / spec).with_suffix(".ledger.yaml")
-    if not ledger_path.exists():
+    path = ledger_path(root, spec)
+    if not path.exists():
         return [ClauseCheck("-", None, "no ledger beside it yet")]
-    ledger = load_ledger(ledger_path)
-    if ledger.clauses:
-        return [check_clause(ledger, clause.id, runner) for clause in ledger.clauses]
+    ledger = load_ledger(path)
     errors = record_errors(ledger)
-    if errors:
-        return [ClauseCheck("-", RECORD_ERROR, "; ".join(errors))]
-    return [ClauseCheck("-", None, "no accepted clauses")]
+    if not ledger.clauses:
+        if errors:
+            return [ClauseCheck("-", RECORD_ERROR, "; ".join(errors))]
+        return [ClauseCheck("-", None, "no accepted clauses")]
+    try:
+        load_failures(failures_path(root, spec))
+    except FailuresError as error:
+        return [ClauseCheck(clause.id, RECORD_ERROR, str(error)) for clause in ledger.clauses]
+
+    checks = [check_clause(ledger, clause.id, runner) for clause in ledger.clauses]
+    if not errors:
+        try:
+            _record(root, spec, ledger, checks, runner, started)
+        except (OSError, FailuresError) as error:
+            checks.append(ClauseCheck("-", RECORD_ERROR, f"results could not be recorded: {error}"))
+    return checks
+
+
+def _record(
+    root: Path, spec: str, ledger: Ledger, checks: list[ClauseCheck], runner: Runner, started: datetime
+) -> None:
+    runs = _clause_runs(root, spec, ledger, checks, runner, started)
+    now = datetime.now(UTC)
+
+    def apply(entries):
+        by_clause = {entry.clause: entry for entry in entries}
+        for run in runs:
+            by_clause[run.clause] = after_run(by_clause.get(run.clause), run, now)
+        return tuple(entry for entry in by_clause.values() if entry is not None)
+
+    # Failures first: if writing stops part way, a failure must not be the thing lost.
+    update_failures(failures_path(root, spec), apply)
+    store_evidence(
+        root,
+        [
+            Evidence(
+                spec=spec,
+                clause=run.clause,
+                result=run.result,
+                detail=run.detail,
+                keys=Keys(run.code_hash, run.check_hash, run.env_hash, run.oracle_version),
+                runs=tuple(asdict(seeds) for seeds in check.seeds),
+                checked_at=now.isoformat(),
+            )
+            for run, check in zip(runs, checks)
+            # A check that could not start leaves no evidence.
+            if run.result is not None
+        ],
+    )
+
+
+def _clause_runs(
+    root: Path, spec: str, ledger: Ledger, checks: list[ClauseCheck], runner: Runner, started: datetime
+) -> list[ClauseRun]:
+    try:
+        reading = read_spec((root / spec).read_text(encoding="utf-8"))
+        anchors = [(clause.anchor.headings, clause.anchor.hash) for clause in ledger.clauses]
+        states = anchor_states(anchors, reading)
+    except (OSError, UnicodeDecodeError):
+        states = [None] * len(ledger.clauses)
+
+    runs = []
+    for clause, check, state in zip(ledger.clauses, checks, states):
+        binding = binding_of(ledger, clause)
+        environment = ""
+        if check.result is not None:
+            try:
+                environment = runner.environment_hash()
+            except CannotStart:
+                environment = "unknown"  # never equal to a current one
+        runs.append(
+            ClauseRun(
+                clause=clause.id,
+                started=started,
+                accepted=tuple(
+                    e.id for e in ledger.examples if e.clause == clause.id and e.source != GENERATED
+                ),
+                verdicts=dict(check.verdicts),
+                result=check.result,
+                detail=check.reason,
+                binding_hash=binding_hash(binding) if binding else "",
+                code_hash=runner.code_hash if check.result is not None else "",
+                check_hash=check_hash(ledger, clause.id),
+                env_hash=environment,
+                oracle_version=evidence.ORACLE_VERSION,
+                anchor_matched=state == MATCHED,
+            )
+        )
+    return runs

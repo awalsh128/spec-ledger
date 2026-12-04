@@ -4,6 +4,7 @@ records have since settled each one.
 Values are kept as a ledger writes them, and read by declared type only to be compared.
 """
 
+import datetime
 import hashlib
 import json
 from collections.abc import Sequence
@@ -16,7 +17,7 @@ from spec_ledger.invariants import InvariantError, parse_invariant
 from spec_ledger.ledger import Binding, Ledger
 from spec_ledger.records import GENERATED, binding_of
 from spec_ledger.store import locked, replace_file
-from spec_ledger.values import parse_value
+from spec_ledger.values import EMPTY_SPELLINGS, ValueType, parse_value
 
 DISMISSING = ("either", "not_real")
 RAISES = "raises"
@@ -158,7 +159,7 @@ def _keeps_invariants(ledger: Ledger, binding: Binding, ids: set, inputs: dict, 
 
 
 def _dismissed(ledger: Ledger, binding: Binding, ids: set, given: dict, outputs: list) -> bool:
-    if any(output is None for output in outputs):
+    if not outputs or any(output is None for output in outputs):
         return False
     for decision in ledger.decisions:
         if decision.clause not in ids or decision.outcome not in DISMISSING:
@@ -184,15 +185,37 @@ def _differing(outputs: list) -> set[str]:
 def _typed_inputs(binding: Binding, written: object) -> dict | None:
     if not isinstance(written, dict) or written.keys() != binding.inputs.keys():
         return None
-    try:
-        # In the compared form, so that one instant at two offsets stays two inputs.
-        return {
-            name: canonical(t, parse_value(t, written[name])) if t.name == "datetime" else
-            parse_value(t, written[name])
-            for name, t in binding.inputs.items()
-        }
-    except (ValueError, ArithmeticError, Mismatch):
+    if any(_may_be_either(t, written[name]) for name, t in binding.inputs.items()):
         return None
+    try:
+        return {name: _identity(parse_value(t, written[name])) for name, t in binding.inputs.items()}
+    except (ValueError, ArithmeticError):
+        return None
+
+
+def _identity(value: object) -> object:
+    """Date-times by their text, at any depth, so that one instant at two offsets stays two inputs."""
+    if isinstance(value, datetime.datetime):
+        return value.isoformat()
+    if isinstance(value, list):
+        return [_identity(item) for item in value]
+    if isinstance(value, dict):
+        return {name: _identity(item) for name, item in value.items()}
+    return value
+
+
+def _may_be_either(value_type: ValueType, written: object) -> bool:
+    """Whether an optional string could be text or no value: "", "~" and "null" are written like it.
+    Such a value is matched to nothing, which leaves its question open."""
+    if value_type.name == "optional":
+        if value_type.of.name == "str":
+            return written is None or written in EMPTY_SPELLINGS
+        return written is not None and _may_be_either(value_type.of, written)
+    if value_type.name == "list" and isinstance(written, list):
+        return any(_may_be_either(value_type.items, item) for item in written)
+    if value_type.name == "record" and isinstance(written, dict):
+        return any(_may_be_either(t, written.get(name)) for name, t in value_type.fields.items())
+    return False
 
 
 def _typed_output(binding: Binding, written: object) -> dict | None:
@@ -201,6 +224,11 @@ def _typed_output(binding: Binding, written: object) -> dict | None:
         return None
     if RAISES in written:
         return {RAISES: written[RAISES]}
+    if any(
+        name in binding.outputs and _may_be_either(binding.outputs[name], value)
+        for name, value in written.items()
+    ):
+        return None
     try:
         return {
             name: canonical(binding.outputs[name], parse_value(binding.outputs[name], value))

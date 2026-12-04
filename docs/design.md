@@ -164,7 +164,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-156 | Is a one-line fix to an approved M4 test accepted? | Yes: the prefix test renames only the output |
 | Q-157 | How does a float compare with a number written in an invariant? | The number is read as a float. Float arithmetic with a written number is still an error |
 | Q-161 | When is an open question settled? | An accepted example fixes the output at its witness, or the records rule out all readings but one |
-| Q-162 | How is a dismissed question recognized in a new sample? | At its witness input, by the same differing fields and amounts; any other input is asked |
+| Q-162 | How is a dismissed question recognized in a new sample? | At its witness input, by the same differing fields and amounts (narrowed by Q-164); any other input is asked |
 | Q-164 | Does a dismissal cover new outputs with the same differences? | No, only the outputs dismissed |
 | Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
@@ -470,9 +470,9 @@ For each probe, group the usable candidates by canonical output. More than one g
 
 The result is a local minimum, not a proven smallest input. If nothing shrinks, show the original.
 
-**Merging.** Disagreements with the same candidate grouping and the same differing output fields become one question, shown with its shortest witness and a probe count. Suppression, described next, is applied to each disagreement before merging. After an `either` or `not_real` answer, any disagreement merged into the question that does not match the answered output pattern is regrouped and asked (Q-58, Q-78).
+**Merging.** Disagreements with the same candidate grouping and the same differing output fields become one question, shown with its shortest witness and a probe count. Suppression, described next, is applied to each disagreement before merging. After an `either` or `not_real` answer, any disagreement merged into the question that does not match the answered outputs is regrouped and asked (Q-58, Q-78).
 
-**Already answered.** An `either` or `not_real` decision suppresses a disagreement at its witness input, and only where every shown output is one the decision recorded (Q-58, Q-162, Q-164). A new output, even one differing by the same amounts, or a different input is asked. The search tries each decision's witness again, so the match needs no stored candidate grouping.
+**Already answered.** An `either` or `not_real` decision suppresses a disagreement at its witness input, and only where every shown output is one the decision recorded (Q-58, Q-162, Q-164). A new output, even one differing by the same amounts, or a different input is asked. A disagreement with an invalid value cannot be dismissed. In the prototype, no value, empty text, `~` and `null` in an optional string match no record, because a ledger writes them alike. The search tries each decision's witness again, so the match needs no stored candidate grouping.
 
 A new output at the witness asks again. The search state counts suppressed questions, and the review page lists each with a witness of its own, so a person can see it and remove the decision. A matching rule can still hide a different disagreement that looks the same.
 

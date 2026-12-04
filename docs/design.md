@@ -166,6 +166,10 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-161 | When is an open question settled? | An accepted example fixes the output at its witness, or the records rule out all readings but one |
 | Q-162 | How is a dismissed question recognized in a new sample? | At its witness input, by the same differing fields and amounts (narrowed by Q-164); any other input is asked |
 | Q-164 | Does a dismissal cover new outputs with the same differences? | No, only the outputs dismissed |
+| Q-166 | How is a pick recorded that was not ticked when confirming changed text? | The decision is marked `stale: true` and stops counting |
+| Q-167 | Does confirming moved text rewrite the clause's text? | Yes |
+| Q-170 | Are the M7 confirmation oracle tests approved? | Yes, as at commit 51bccf6 |
+| Q-171 | Is a two-line fix to one approved M7 test accepted? | Yes |
 | Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
 ## Scope
@@ -212,7 +216,7 @@ Each clause keeps an anchor in the ledger: source file, heading path and a hash 
 - Any other unmatched anchor: mark the clause **orphaned**, show it apart from the live clauses and keep its records.
 - Any other unmatched block: propose it.
 
-A source-changed clause's evidence, decisions and open questions stop counting toward status until the person confirms the new text. A recorded failure stays visible meanwhile (Q-37). Confirming it updates the anchor, which is part of the check hash, so earlier passes become out of date (Q-42). Several changed clauses, such as all those under a renamed heading, can be confirmed in one action after the old and new text of each is shown. An earlier decision that counted toward "human-confirmed" counts again only if the person ticks it in the same confirmation (Q-77). Whether confirming also rewrites the clause's `text` and marks the search as made before a change is open.
+A source-changed clause's evidence, decisions and open questions stop counting toward status until the person confirms the new text. A recorded failure stays visible meanwhile (Q-37). Confirming it updates the anchor, which is part of the check hash, so earlier passes become out of date (Q-42). Several changed clauses, such as all those under a renamed heading, can be confirmed in one action after the old and new text of each is shown. An earlier decision that counted toward "human-confirmed" counts again only if the person ticks it in the same confirmation (Q-77). Confirming rewrites the clause's `text` (Q-167) and marks an unticked decision `stale: true` (Q-166); the changed records mark the search as made before the change.
 
 An orphaned clause is treated as changed text too: its recorded failure counts like that of a removed clause ([Trust status](#trust-status)). Its headline is orphaned (Q-147); how it could be attached to new text is open. The report also lists blocks still waiting to be accepted. Discarded blocks are remembered in the state directory, so deleting that directory proposes them again.
 
@@ -829,7 +833,6 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Whether each of a flaky property check's twenty runs also needs the replay and a full pass.
 - An orphaned clause has no way back to its new text; confirming its removal drops its failure, and the re-proposed block starts clean.
 - With `report --fresh`, which ignores stored evidence, a clause with a counting decision whose check cannot start, for instance because its function was removed, reads "human-confirmed".
-- Whether confirming changed text rewrites the clause's `text` and marks the search as made before a change.
 - Editing a lead-in line or parent list item leaves the items under it matched, with their evidence.
 - Whether replay is required for each failed name or for the whole entry.
 - Whether `check`, like `report`, reads every failures file in the repository.

@@ -106,8 +106,9 @@ def test_confirm_binding_moves_the_hash_and_the_failure_still_needs_a_pass(proje
 
 
 def test_confirm_binding_drops_stored_cases_that_no_longer_fit(project):
+    project.write(examples="", binding=BINDING, more=INVARIANT)
     check(project, wrong_above(10))
-    narrowed = BINDING.replace("max: 100", "max: 10")
+    narrowed = BINDING.replace("max: 1000000", "max: 10")
     assert narrowed != BINDING
     project.write(examples=EXAMPLE, binding=narrowed, more=INVARIANT)
 

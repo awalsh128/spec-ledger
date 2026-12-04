@@ -163,6 +163,9 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-155 | Are the M4 oracle test files approved? | Yes, as at commit e5e719a, including the replaced M3 test |
 | Q-156 | Is a one-line fix to an approved M4 test accepted? | Yes: the prefix test renames only the output |
 | Q-157 | How does a float compare with a number written in an invariant? | The number is read as a float. Float arithmetic with a written number is still an error |
+| Q-161 | When is an open question settled? | An accepted example fixes the output at its witness, or the records rule out all readings but one |
+| Q-162 | How is a dismissed question recognized in a new sample? | At its witness input, by the same differing fields and amounts; any other input is asked |
+| Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
 ## Scope
 
@@ -468,9 +471,9 @@ The result is a local minimum, not a proven smallest input. If nothing shrinks, 
 
 **Merging.** Disagreements with the same candidate grouping and the same differing output fields become one question, shown with its shortest witness and a probe count. Suppression, described next, is applied to each disagreement before merging. After an `either` or `not_real` answer, any disagreement merged into the question that does not match the answered output pattern is regrouped and asked (Q-58, Q-78).
 
-**Already answered.** For each `either` or `not_real` decision, run the candidates on its witness. If every output there is one of the recorded outputs, a disagreement with that grouping and those differing fields is suppressed, and only where its own shown outputs also match the recorded output pattern (Q-58): the same fields differ between readings by the same numeric amounts, and other values are identical (Q-78). A rounding dispute that recurs with the same difference stays quiet, and one of a different size is asked.
+**Already answered.** An `either` or `not_real` decision suppresses a disagreement at its witness input, and only where the shown outputs match the recorded output pattern (Q-58, Q-162): the same fields differ between readings by the same numeric amounts, and other values are identical (Q-78). A different amount, different fields or a different input is asked. The search tries each decision's witness again, so the match needs no stored candidate grouping.
 
-A decision stores no candidate grouping, so how the grouping is recovered in a new sample is open. A new output at the witness asks again. The search state counts suppressed questions, and the review page lists each with a witness of its own, so a person can see it and remove the decision. A matching rule can still hide a different disagreement that looks the same.
+A new output at the witness asks again. The search state counts suppressed questions, and the review page lists each with a witness of its own, so a person can see it and remove the decision. A matching rule can still hide a different disagreement that looks the same.
 
 **Clause attribution.** A disagreement belongs to a bound function. When several clauses share it, the tool suggests a clause and the person confirms it while answering. Until then every clause on the function shows the open question.
 
@@ -497,7 +500,7 @@ All records from one answer go into the spec's ledger file in one replace of the
 
 After a `picked` or `in_spec` answer, candidates that contradict the new example are set aside, and the remaining disagreements are grouped and shrunk again, which runs containers. One example settles one input, so other disagreements on the same function stay open. A pick can still settle a disagreement that was merged into the same question, without asking it; what to do about that is open. A new sampling round with the updated records starts only when the person asks; the page offers one when fewer than two candidates remain.
 
-An open question stays until it is answered or a new search completes (Q-44), even if the candidates behind it have been set aside. A question the new records have settled is not asked as if live: the page lists it as settled. Our reading, not yet confirmed, is that settled means an accepted example fixes the output at its witness, or the records rule out all but one of its readings. A settled question no longer makes the clause "ambiguous" (Q-79). A new search can miss a disagreement by chance and so drop its question. What happens to a kept question that can no longer be regenerated is open.
+An open question stays until it is answered or a new search completes (Q-44), even if the candidates behind it have been set aside. A question the new records have settled is not asked as if live: the page lists it as settled. Settled means an accepted example fixes the output at its witness, or the records rule out all but one of its readings (Q-161); a dismissed question is settled too. A settled question no longer makes the clause "ambiguous" (Q-79). A new search can miss a disagreement by chance and so drop its question. What happens to a kept question that can no longer be regenerated is open.
 
 ## The oracle and evidence
 

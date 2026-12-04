@@ -27,6 +27,14 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
     given = [
         _parsed(binding, e.given) for e in ledger.examples if e.clause in ids and e.source != GENERATED
     ]
+    # A dismissed question is recognized only where it was asked, so those inputs are tried again.
+    witnesses = [d.fields.get("witness") for d in ledger.decisions if d.clause in ids]
+    for witness in witnesses:
+        if isinstance(witness, dict) and set(witness.get("given") or ()) == set(binding.inputs):
+            try:
+                given.append(_parsed(binding, witness["given"]))
+            except (ValueError, ArithmeticError):
+                continue
     boundaries = {name: _boundaries(t) for name, t in binding.inputs.items()}
     texts = [c.text for c in ledger.clauses if c.id in ids]
     texts += [i.text for i in ledger.invariants if i.clause in ids]

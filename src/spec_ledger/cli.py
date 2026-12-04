@@ -110,6 +110,9 @@ def _report(project: Path, fresh: bool) -> int:
     return report.exit_code
 
 
+QUESTIONS_SHOWN = 3
+
+
 def _search(project: Path, count: int, confirmed: bool) -> int:
     try:
         functions = searchable(project)
@@ -145,14 +148,18 @@ def _print_search(result: SearchResult) -> None:
         first = result.failures[0]
         inputs = ", ".join(f"{name}={value}" for name, value in first.inputs.items())
         print(f"    candidates crashed or gave no answer on {len(result.failures)} probes, e.g. {inputs}")
+    if result.suppressed:
+        print(f"    {result.suppressed} disagreements are settled or suppressed by the records")
     if not result.disagreements:
-        print(f"    no disagreement found with {result.usable} candidates and {result.compared} probes compared")
+        counts = f"{result.usable} candidates and {result.compared} probes compared"
+        print(f"    no {'open ' if result.suppressed else ''}disagreement found with {counts}")
         return
-    print(f"    candidates disagree on {len(result.disagreements)} of {result.probes} probes, for example:")
-    for found in result.disagreements[:3]:
+    shown = result.disagreements[:QUESTIONS_SHOWN]
+    print(f"    {len(result.disagreements)} open question(s), showing {len(shown)}:")
+    for found in shown:
         inputs = ", ".join(f"{name}={value}" for name, value in found.inputs.items())
         readings = "; ".join(f"{reading.shown} ({reading.count})" for reading in found.readings)
-        print(f"      {inputs}: {readings}")
+        print(f"      {inputs}: {readings}  [{found.probes} of {result.probes} probes]")
 
 
 def _print_binding_hashes(path: Path) -> int:

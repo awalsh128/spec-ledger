@@ -60,6 +60,7 @@ class ClauseRun:
     anchor_matched: bool
     kind: str = EXAMPLES
     sequences: dict[str, dict] = field(default_factory=dict)  # a new failing sequence for each name
+    replay_failed: tuple[str, ...] = ()  # names whose stored sequences did not pass again
 
 
 def after_run(entry: Failure | None, run: ClauseRun, now: datetime) -> Failure | None:
@@ -110,6 +111,8 @@ def _clear(entry: Failure, run: ClauseRun) -> Failure:
     cleared = set()
     passes = dict(entry.passes)
     for name in entry.failed:
+        if name in run.replay_failed and name in passes:
+            passes[name] = 0  # twenty in a row (Q-75)
         if name in deleted or run.verdicts.get(name) != "pass":
             continue
         if name in entry.flaky:
@@ -163,7 +166,7 @@ def _parse_entry(item: dict) -> Failure:
         values[name] = tuple(values[name])
     values["passes"] = {name: int(count) for name, count in values["passes"].items()}
     for sequences in values["replay"].values():
-        if not all(isinstance(each, dict) and set(each) == {"seeds", "cases"} for each in sequences):
+        if not all(_is_sequence(each) for each in sequences):
             raise ValueError("replay: expected seeds and cases")
     for name in required - {"failed", "deleted", "flaky"}:
         if not isinstance(values[name], str):
@@ -173,6 +176,15 @@ def _parse_entry(item: dict) -> Failure:
     if not values["failed"]:
         raise ValueError("failed: is empty")
     return Failure(**values)
+
+
+def _is_sequence(value: object) -> bool:
+    if not isinstance(value, dict) or set(value) != {"seeds", "cases"}:
+        return False
+    seeds, cases = value["seeds"], value["cases"]
+    if not isinstance(seeds, dict) or set(seeds) != {"random", "hash"}:
+        return False
+    return isinstance(cases, list) and bool(cases) and all(isinstance(case, dict) for case in cases)
 
 
 def update_failures(path: Path, change: Callable[[tuple[Failure, ...]], tuple[Failure, ...]]) -> None:

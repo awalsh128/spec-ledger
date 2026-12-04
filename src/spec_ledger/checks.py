@@ -37,6 +37,7 @@ if TYPE_CHECKING:
 
 PASS, FAIL, FLAKY, ERROR, RECORD_ERROR = "pass", "fail", "flaky", "error", "record_error"
 REPEATS = 2
+NO_EXAMPLE = "no checks: the clause has no accepted example"
 SEED_LIMIT = 2**32  # the largest hash seed Python accepts, plus one
 
 
@@ -57,6 +58,7 @@ class Run:
     verdict: str
     outcome: object  # what came back, for telling runs apart
     reason: str = ""
+    returned: dict | None = None  # outputs as returned, before the form they are compared in
     intermittent: bool = False  # the repeats did not all end the same way
 
 
@@ -81,7 +83,7 @@ def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
     if binding is None:
         return ClauseCheck(clause_id, None, reason)
     if not examples:
-        return ClauseCheck(clause_id, None, "no checks: the clause has no accepted example")
+        return ClauseCheck(clause_id, None, NO_EXAMPLE)
 
     results: list[tuple[str, Run]] = []
     seeds: list[Seeds] = []
@@ -189,10 +191,11 @@ def read_reply(line: str, case_id: str, binding: Binding, runner: Runner) -> Run
         case "value":
             encoded = reply.get("value")
             try:
-                outputs = _read_outputs(encoded, binding.outputs)
+                returned = _read_outputs(encoded, binding.outputs)
+                outputs = {name: canonical(t, returned[name]) for name, t in binding.outputs.items()}
             except Mismatch as mismatch:
                 return Run(FAIL, ("invalid", json.dumps(encoded, sort_keys=True)), str(mismatch))
-            return Run(PASS, ("value", outputs))
+            return Run(PASS, ("value", outputs), returned=returned)
         case "error":
             name = reply.get("error")
             if name not in binding.errors:
@@ -241,7 +244,7 @@ def _read_outputs(encoded: object, declared: dict[str, ValueType]) -> dict[str, 
         if len(declared) != 1:
             raise Mismatch(f"expected the outputs {', '.join(declared)}")
         parts = {next(iter(declared)): encoded}
-    return {name: canonical(t, decode(t, parts[name])) for name, t in declared.items()}
+    return {name: decode(t, parts[name]) for name, t in declared.items()}
 
 
 def check_project(root: Path, runner: Runner | None = None) -> list[ClauseCheck]:
@@ -387,6 +390,9 @@ def _recorded(root, spec, ledger, checks, runner, started, replayed) -> list[tup
                 anchor_matched=state == MATCHED,
                 kind=kind,
                 sequences=sequences,
+                replay_failed=tuple(n for (c, n), clean in replayed.items() if c == clause.id and not clean)
+                if kind == PROPERTY
+                else (),
             )
 
         examples = tuple(e.id for e in ledger.examples if e.clause == clause.id and e.source != GENERATED)

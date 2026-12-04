@@ -7,7 +7,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.checks import PASS, ClauseCheck, binding_hash, check_project
+from spec_ledger.checks import NO_EXAMPLE, PASS, ClauseCheck, binding_hash, check_project
 from spec_ledger.config import ConfigError
 from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
@@ -79,8 +79,8 @@ def _not_checked(check: ClauseCheck) -> bool:
     properties = check.properties.result if check.properties else None
     if check.properties and properties != PASS:
         return True
-    # A clause may rest on invariants alone; its example result is then empty.
-    if check.result is None and properties == PASS:
+    # A clause may rest on invariants alone: there is then no example to run.
+    if check.result is None and properties == PASS and check.reason.startswith(NO_EXAMPLE):
         return False
     return check.result != PASS or bool(check.unchecked_fields)
 

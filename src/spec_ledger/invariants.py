@@ -151,6 +151,9 @@ def _value(node: ast.expr, source: str, scope: dict) -> object:
             first = _present(_value(left, source, scope))
             for op, comparator in zip(ops, rest):
                 second = _present(_value(comparator, source, scope))
+                # Python calls unlike things unequal, which would let `!=` pass whatever was returned.
+                if _kind(first) != _kind(second):
+                    raise InvariantError("the two sides of a comparison are of different kinds")
                 if not COMPARISONS[type(op)](first, second):
                     return False
                 first = second
@@ -177,6 +180,10 @@ def _present(value: object) -> object:
     if isinstance(value, datetime.datetime) and value.tzinfo is None:
         raise InvariantError("a date-time without an offset cannot be used")
     return _exact(value)
+
+
+def _kind(value: object) -> type:
+    return Decimal if isinstance(value, float) else type(value)
 
 
 def _number(value: object) -> object:

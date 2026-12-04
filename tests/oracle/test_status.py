@@ -1,7 +1,10 @@
 """O3.4, O3.5, O3.17 to O3.20: the status table and what a status line says."""
 
+from decimal import Decimal
+
 import pytest
 from conftest import DEMO_EXAMPLE
+from functions import FunctionRunner
 from projects import CODE_1, CODE_2, SECOND_EXAMPLE, Project, right, wrong
 
 from spec_ledger.status import Facts, headline
@@ -87,14 +90,25 @@ def test_report_out_of_date_line_names_the_old_hash_and_the_key_that_changed(pro
         assert part in status.line
 
 
-def test_report_invariant_not_yet_checked_is_noted_and_not_property_checked(project):
+class InvalidCoupon(Exception):
+    pass
+
+
+def only_the_example(tier, subtotal, coupon_pct):
+    if (tier, str(subtotal), coupon_pct) != ("gold", "200.00", 20):
+        raise InvalidCoupon
+    return {"total": Decimal("144.00"), "discount": Decimal("56.00")}
+
+
+def test_report_invariant_without_a_pass_is_noted_and_not_property_checked(project):
     project.write(more="invariants:\n  - { id: i1, clause: c1, text: total >= 0 }\n")
 
-    project.check(right())
+    project.check(FunctionRunner(only_the_example))
 
-    status = project.status()
+    status = project.status(FunctionRunner(only_the_example))
     assert status.headline == "example_verified"
-    assert "i1 not checked" in status.line
+    assert "i1" in status.line
+    assert "too few" in status.line
 
 
 def test_report_text_changed_in_the_spec_is_source_changed_and_keeps_the_failure_visible(project):

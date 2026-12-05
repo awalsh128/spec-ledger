@@ -32,7 +32,14 @@ def question_digest(question: Question) -> str:
 
 
 def answer_question(
-    root: Path, spec: str, clause: str, number: int, answer: Answer, seen: str | None = None, filed_under: str = ""
+    root: Path,
+    spec: str,
+    clause: str,
+    number: int,
+    answer: Answer,
+    seen: str | None = None,
+    filed_under: str = "",
+    today: date | None = None,
 ) -> None:
     """Raises ValueError, writing nothing, when the question is stale or the answer conflicts."""
     path = ledger_path(root, spec)
@@ -84,7 +91,7 @@ def answer_question(
         decision["witness"] = {"given": question.inputs}
     else:
         raise ValueError(f"unknown answer: {answer.outcome}")
-    decision |= {"readings": shown, "by": "user", "at": date.today().isoformat()}
+    decision |= {"readings": shown, "by": "user", "at": (today or date.today()).isoformat()}
 
     def write(document: dict) -> None:
         if example:

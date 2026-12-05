@@ -1,19 +1,20 @@
 """Cases found in review of the judge and the runner, beyond the owner-approved oracle tests."""
 
 import json
-import shutil
 import textwrap
 
 import pytest
 
+from support import DEMO_EXAMPLE, Project, right
+
 from spec_ledger import cli
-from spec_ledger.checks import ClauseCheck, binding_hash, check_clause, check_project
+from support import needs_docker
+
+from spec_ledger.checks import binding_hash, check_clause, check_project
 from spec_ledger.ledger import load_ledger
 from spec_ledger.records import record_errors
-from spec_ledger.report import Report
 from spec_ledger.runner import CannotStart, RunnerOutput
 
-needs_docker = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
 
 def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):
@@ -249,9 +250,10 @@ def test_check_project_spec_with_no_ledger_yet_does_not_stop_the_others(project)
 
 
 @pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
-def test_main_check_pass_with_an_unchecked_field_fails_only_when_strict(monkeypatch, tmp_path, arguments, expected):
-    passed = ClauseCheck("c1", "pass", "1 of 1 examples", ("discount",), spec="maths.md")
-    monkeypatch.setattr(cli, "check_project", lambda root: [passed])
-    monkeypatch.setattr(cli, "report_project", lambda root: Report((), (), (), 0))
+def test_main_check_pass_with_an_unchecked_field_fails_only_when_strict(tmp_path, arguments, expected):
+    project = Project(tmp_path / "project")
+    project.write(examples=DEMO_EXAMPLE.replace(", discount: 56.00", ""))
 
-    assert cli.main(["check", str(tmp_path), *arguments]) == expected
+    exit_code = cli.main(["check", str(project.root), *arguments], runner=right())
+
+    assert exit_code == expected

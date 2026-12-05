@@ -1,7 +1,7 @@
 """The trust status of every clause, computed on each read and never stored."""
 
 import subprocess
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -43,14 +43,20 @@ class Report:
     exit_code: int
 
 
-def report_project(root: Path, runner: Runner | None = None, fresh: bool = False) -> Report:
+def report_project(
+    root: Path,
+    runner: Runner | None = None,
+    fresh: bool = False,
+    clock: Callable[[], datetime] | None = None,
+) -> Report:
     """With `fresh`, run the oracle first and count only what that run recorded."""
     config = load_config(root)
     since = None
     if fresh:
-        since = datetime.now(UTC)
+        clock = clock or (lambda: datetime.now(UTC))
+        since = clock()
         try:
-            check_project(root, runner)
+            check_project(root, runner, clock)
         except CannotStart:
             pass  # nothing newer than `since` exists, so nothing stored is counted
 

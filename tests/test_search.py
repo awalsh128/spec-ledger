@@ -1,10 +1,11 @@
 """M5: probes, candidate checks, grouping and the search report, with a fake sampler."""
 
-import shutil
 import subprocess
 from decimal import Decimal
 
 import pytest
+
+from support import needs_docker
 
 from spec_ledger.checks import binding_hash
 from spec_ledger.claude_sampler import ClaudeSampler
@@ -17,7 +18,6 @@ from spec_ledger.runner import CannotStart
 from spec_ledger.sampler import Sample, build_prompt, extract_code
 from spec_ledger.search import search_project, shown_value, source_problem
 
-needs_docker = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
 LEDGER = """\
 version: 1
@@ -302,8 +302,7 @@ def test_sample_timed_out_session_container_is_removed(monkeypatch):
         return subprocess.CompletedProcess(command, 0, b"", b"")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    sampler = ClaudeSampler()
-    sampler._image = "image"
+    sampler = ClaudeSampler(image="image")
 
     with pytest.raises(CannotStart):
         sampler.sample("p")

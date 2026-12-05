@@ -31,9 +31,10 @@ class DockerRunner:
 
     run_root = f"{RUN_DIR}/source"
 
-    def __init__(self, project: Path, config: Config):
+    def __init__(self, project: Path, config: Config, output_limit: int = OUTPUT_LIMIT):
         self.project = project.resolve()
         self.config = config
+        self.output_limit = output_limit
         self.source_modules: tuple[str, ...] = ()
         self._image: str | None = None
         self._image_failure: CannotStart | None = None
@@ -132,7 +133,7 @@ class DockerRunner:
         ]  # fmt: skip
         stdin = "".join(f"{request}\n" for request in requests).encode()
         try:
-            finished = _run_capped(command, stdin, limits.process_seconds)
+            finished = _run_capped(command, stdin, limits.process_seconds, self.output_limit)
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if finished.stopped:
@@ -293,8 +294,8 @@ class _Finished:
     stopped: str | None  # why the process was killed
 
 
-def _run_capped(command: list[str], stdin: bytes, seconds: int) -> _Finished:
-    """Run with a time limit, keeping no more than OUTPUT_LIMIT bytes of either stream."""
+def _run_capped(command: list[str], stdin: bytes, seconds: int, limit: int) -> _Finished:
+    """Run with a time limit, keeping no more than `limit` bytes of either stream."""
     process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     kept = {"stdout": bytearray(), "stderr": bytearray()}
     stopped: list[str] = []
@@ -306,7 +307,7 @@ def _run_capped(command: list[str], stdin: bytes, seconds: int) -> _Finished:
     def drain(name: str) -> None:
         stream = getattr(process, name)
         while chunk := stream.read(65536):
-            if len(kept[name]) + len(chunk) > OUTPUT_LIMIT:
+            if len(kept[name]) + len(chunk) > limit:
                 stop("the process wrote too much output")
                 break
             kept[name] += chunk

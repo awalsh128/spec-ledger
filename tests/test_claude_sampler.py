@@ -59,8 +59,7 @@ def test_sample_runs_the_cli_only_inside_a_container_without_mounting_the_reposi
         return subprocess.CompletedProcess(command, 0, stream(INIT, DONE).encode(), b"")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    sampler = ClaudeSampler()
-    sampler._image = "sampling-image"
+    sampler = ClaudeSampler(image="sampling-image")
 
     sampler.sample("write it")
 
@@ -80,3 +79,16 @@ def test_sign_in_command_is_for_the_person_to_run():
     assert command.startswith("docker run")
     assert "-it" in command
     assert "spec-ledger-claude-login" in command
+
+
+@pytest.mark.parametrize(("spare", "refused"), [(-1, True), (0, False), (1, False)], ids=["over", "at", "under"])
+def test_sample_output_longer_than_the_cap_cannot_be_checked(monkeypatch, spare, refused):
+    output = stream(INIT, DONE)
+    monkeypatch.setattr(subprocess, "run", lambda c, **o: subprocess.CompletedProcess(c, 0, output.encode(), b""))
+    sampler = ClaudeSampler(image="image", output_limit=len(output) + spare)
+
+    if refused:
+        with pytest.raises(CannotStart, match="too much"):
+            sampler.sample("p")
+        return
+    assert sampler.sample("p").text == DONE["result"]

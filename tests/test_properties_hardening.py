@@ -1,17 +1,14 @@
 """Cases found in review of M4, beyond the owner-approved oracle tests."""
 
 import datetime
+import random
 
 import pytest
-from conftest import make_ledger  # noqa: F401  (the oracle fixture)
-from functions import BINDING, INVARIANT, FunctionRunner, double
-from projects import Project
+from support import BINDING, INVARIANT, FunctionRunner, NeverStartsFirst, Project, double, make_ledger  # noqa: F401
 
 from spec_ledger import cli
-from spec_ledger.checks import ClauseCheck
 from spec_ledger.failures import FailuresError, load_failures
-from spec_ledger.properties import PropertyCheck, check_properties
-from spec_ledger.report import Report
+from spec_ledger.properties import check_properties
 from spec_ledger.runner import CannotStart, RunnerOutput
 
 
@@ -136,12 +133,14 @@ def test_check_properties_extreme_domain_does_not_crash(make_ledger, binding, fu
     assert found.result in ("fail", "error")
 
 
-def test_main_check_strict_fails_when_accepted_examples_did_not_run(monkeypatch, tmp_path):
-    never_ran = ClauseCheck("c1", None, "Docker", spec="a.md", properties=PropertyCheck("c1", "pass"))
-    monkeypatch.setattr(cli, "check_project", lambda root: [never_ran])
-    monkeypatch.setattr(cli, "report_project", lambda root: Report((), (), (), 0))
+def test_main_check_strict_fails_when_accepted_examples_did_not_run(tmp_path):
+    project = Project(tmp_path / "project")
+    example = "  - { id: e1, clause: c1, given: { n: 1 }, expect: { out: 2 }, source: human }\n"
+    project.write(examples=example, binding=BINDING, more=INVARIANT)
 
-    assert cli.main(["check", str(tmp_path), "--strict"]) == 1
+    exit_code = cli.main(["check", str(project.root), "--strict"], runner=NeverStartsFirst(double))
+
+    assert exit_code == 1
 
 
 @pytest.mark.parametrize(
@@ -184,3 +183,25 @@ def test_check_properties_written_number_inside_min_max_or_out_of_range(make_led
     found = check(make_ledger, lambda n: returned, quoted, "{ type: float, places: 2 }")
 
     assert found.result == result
+
+
+def test_check_properties_given_a_seeded_random_source_repeats_its_cases_and_seeds(make_ledger):
+    ledger = make_ledger(binding=BINDING, examples=f"  []\n{INVARIANT}")
+    first, second = FunctionRunner(double), FunctionRunner(double)
+
+    for runner in (first, second):
+        check_properties(ledger, "c1", runner, rng=random.Random(7))
+
+    assert (first.batches, first.seeds) == (second.batches, second.seeds)
+
+
+# The shrink cap at three points. Over the whole domain 0..3 only 3 is wrong, so shrinking has two
+# simpler values to try, 0 and 1, after the two orders and the repeat alone.
+@pytest.mark.parametrize(("cap", "tried"), [(1, 1), (2, 2), (3, 2)], ids=["below", "at", "above"])
+def test_check_properties_shrinks_with_no_more_than_the_runs_allowed(make_ledger, cap, tried):
+    ledger = make_ledger(binding=BINDING.replace("max: 1000000", "max: 3"), examples=f"  []\n{INVARIANT}")
+    runner = FunctionRunner(lambda n: n * 2 + (n >= 3))
+
+    check_properties(ledger, "c1", runner, seed=1, shrink_runs=cap)
+
+    assert len(runner.batches) == 3 + tried

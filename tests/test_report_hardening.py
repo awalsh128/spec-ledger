@@ -1,10 +1,11 @@
 """Cases found in review of M3, beyond the owner-approved oracle tests."""
 
+import datetime
+import random
 import subprocess
 
 import pytest
-from conftest import DEMO_EXAMPLE, RIGHT_REPLY
-from projects import SECOND_EXAMPLE, HashedRunner, Project, right, wrong
+from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, Project, right, wrong
 
 from spec_ledger.checks import check_project
 from spec_ledger.config import load_config
@@ -103,7 +104,6 @@ def test_check_unwritable_state_is_reported_and_keeps_the_failure(project):
 
 @pytest.mark.parametrize("limit", ["case_seconds: 9", "process_seconds: 99", "memory_mb: 1024"])
 def test_environment_hash_changed_run_limit_changes_it(project, monkeypatch, limit):
-    monkeypatch.setattr(DockerRunner, "_built_image", lambda self: "image")
     monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, b"sha256:1\n"))
 
     def environment_hash():
@@ -115,3 +115,28 @@ def test_environment_hash_changed_run_limit_changes_it(project, monkeypatch, lim
     config.write_text(config.read_text() + f"limits: {{ {limit} }}\n", encoding="utf-8")
 
     assert environment_hash() != before
+
+
+NOON = datetime.datetime(2026, 1, 2, 12, tzinfo=datetime.UTC)
+
+
+def test_check_project_given_a_clock_records_its_time(project):
+    project.check(wrong(), clock=lambda: NOON)
+
+    (entry,) = load_failures(project.failures)
+    assert entry.recorded_at == NOON.isoformat()
+
+
+def test_check_project_given_a_seeded_random_source_draws_the_same_seeds(tmp_path):
+    runners = (right(), right())
+
+    for number, runner in enumerate(runners):
+        Project(tmp_path / str(number)).check(runner, rng=random.Random(7))
+
+    assert runners[0].seeds == runners[1].seeds
+
+
+def test_report_fresh_given_a_clock_counts_what_that_run_recorded(project):
+    report = project.report(fresh=True, clock=lambda: NOON)
+
+    assert report.clauses[0].headline == "example_verified"

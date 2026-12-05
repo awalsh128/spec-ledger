@@ -1,15 +1,14 @@
 """M3's done-when, in real containers, plus anchor matching and command line behavior."""
 
-import shutil
-
 import pytest
+
+from support import needs_docker
 
 from spec_ledger.checks import binding_hash
 from spec_ledger.cli import main
 from spec_ledger.ledger import load_ledger
 from spec_ledger.reader import anchor_states, read_spec
 
-needs_docker = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 RIGHT = "from helper import factor\n\ndef double(n):\n    return n * factor()\n"
 
 
@@ -37,6 +36,7 @@ def demo(tmp_path):
 
 
 @needs_docker
+# An end-to-end scenario by design: milestone M3's done-when, so it acts several times.
 def test_report_demo_goes_verified_out_of_date_failing_and_stays_failing(demo, capsys):
     def output_of(*command):
         exit_code = main([*command, str(demo)])

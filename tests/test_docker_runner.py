@@ -1,0 +1,38 @@
+"""The container runner, with the process faked."""
+
+import io
+import subprocess
+
+import pytest
+
+from spec_ledger.config import load_config
+from spec_ledger.docker_runner import STARTED, DockerRunner
+from spec_ledger.runner import Seeds
+
+LIMIT = 100
+
+
+class FakeProcess:
+    def __init__(self, stdout):
+        self.stdin, self.stdout, self.stderr = io.BytesIO(), io.BytesIO(stdout), io.BytesIO()
+
+    def kill(self):
+        pass
+
+    def wait(self):
+        return 0
+
+
+@pytest.mark.parametrize(("size", "stopped"), [(LIMIT - 1, False), (LIMIT, False), (LIMIT + 1, True)], ids=["below", "at", "above"])
+def test_run_output_longer_than_the_cap_stops_the_run(tmp_path, monkeypatch, size, stopped):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "a.md").write_text("A.\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text("specs: [a.md]\nsource_roots: [src]\n", encoding="utf-8")
+    output = f"{STARTED}\n".encode().ljust(size, b"x")
+    monkeypatch.setattr(subprocess, "Popen", lambda *a, **k: FakeProcess(output))
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, b"", b""))
+
+    with DockerRunner(tmp_path, load_config(tmp_path), output_limit=LIMIT) as runner:
+        found = runner.run(["{}"], Seeds(random=1, hash=1))
+
+    assert (found.failure == "the process wrote too much output") is stopped

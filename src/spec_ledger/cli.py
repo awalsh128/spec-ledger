@@ -13,7 +13,7 @@ from spec_ledger.config import ConfigError, load_config
 from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
 from spec_ledger.report import report_project
-from spec_ledger.runner import CannotStart
+from spec_ledger.runner import CannotStart, Runner
 from spec_ledger.search import CANDIDATES, SearchResult, search_project, searchable
 from spec_ledger.server import make_server
 from spec_ledger.setup import AGENT_LINE, draft_binding, init_project
@@ -21,7 +21,7 @@ from spec_ledger.setup import AGENT_LINE, draft_binding, init_project
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, runner: Runner | None = None) -> int:
     parser = argparse.ArgumentParser(prog="spec-ledger")
     commands = parser.add_subparsers(dest="command", required=True)
     read = commands.add_parser("read", help="propose clauses from Markdown specs")
@@ -51,9 +51,9 @@ def main(argv: list[str] | None = None) -> int:
     arguments = parser.parse_args(argv)
 
     if arguments.command == "check":
-        return _check(arguments.project, arguments.strict)
+        return _check(arguments.project, arguments.strict, runner)
     if arguments.command == "report":
-        return _report(arguments.project, arguments.fresh)
+        return _report(arguments.project, arguments.fresh, runner)
     if arguments.command == "search":
         return _search(arguments.project, arguments.candidates, arguments.yes)
     if arguments.command == "review":
@@ -65,11 +65,11 @@ def main(argv: list[str] | None = None) -> int:
     return _read(arguments.specs)
 
 
-def _check(project: Path, strict: bool) -> int:
+def _check(project: Path, strict: bool, runner: Runner | None) -> int:
     try:
-        checks = check_project(project)
+        checks = check_project(project, runner)
         # A failure stays until cleared, so it counts even when this run did not see it.
-        recorded = report_project(project)
+        recorded = report_project(project, runner)
     except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
         return 1
@@ -109,9 +109,9 @@ def _not_checked(check: ClauseCheck) -> bool:
     return check.result != PASS or bool(check.unchecked_fields)
 
 
-def _report(project: Path, fresh: bool) -> int:
+def _report(project: Path, fresh: bool, runner: Runner | None) -> int:
     try:
-        report = report_project(project, fresh=fresh)
+        report = report_project(project, runner, fresh=fresh)
     except ConfigError as error:
         print(error, file=sys.stderr)
         return 1
@@ -173,11 +173,11 @@ def _search(project: Path, count: int, confirmed: bool) -> int:
         print(error, file=sys.stderr)
         return 1
     for result in results:
-        _print_search(result)
+        print_search(result)
     return int(any(result.state != "completed" for result in results))
 
 
-def _print_search(result: SearchResult) -> None:
+def print_search(result: SearchResult) -> None:
     print(f"{result.spec} {result.clause}: {result.usable} candidates, {result.probes} probes")
     if result.reason:
         print(f"    not completed: {result.reason}")

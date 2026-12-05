@@ -1,8 +1,9 @@
 """M4 behavior beyond the owner-approved oracle tests: containers, shrinking and the command line."""
 
-import shutil
 
 import pytest
+
+from support import needs_docker
 
 from spec_ledger.checks import binding_hash
 from spec_ledger.cli import main
@@ -10,7 +11,6 @@ from spec_ledger.generator import generate_cases, list_domain
 from spec_ledger.ledger import load_ledger
 from spec_ledger.reader import read_spec
 
-needs_docker = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
 
 def write_project(root, source, invariant="out == n * 2", input_type="{ type: int, min: 0, max: 1000000 }"):
@@ -33,6 +33,7 @@ def write_project(root, source, invariant="out == n * 2", input_type="{ type: in
 
 
 @needs_docker
+# An end-to-end scenario by design: milestone M4's done-when, so it acts several times.
 def test_check_property_failure_in_a_container_is_shrunk_replayed_and_cleared(tmp_path, capsys):
     root = write_project(tmp_path / "demo", "def double(n):\n    return n * 2 + (n > 10)\n")
 

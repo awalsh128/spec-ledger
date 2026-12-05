@@ -49,12 +49,14 @@ class _Session:
     binding: Binding
     runner: Runner
     used: list[Seeds]
+    rng: random.Random
+    shrink_runs: int = SHRINK_RUNS
 
     def run(self, cases: list[dict], seeds: Seeds | None = None) -> list[Run]:
         """The outcome of each case, run in this order in one fresh process."""
         if seeds is None:
-            drawn = random.SystemRandom()
-            seeds = Seeds(random=drawn.randrange(1, SEED_LIMIT), hash=drawn.randrange(1, SEED_LIMIT))
+            drawn = (self.rng.randrange(1, SEED_LIMIT), self.rng.randrange(1, SEED_LIMIT))
+            seeds = Seeds(random=drawn[0], hash=drawn[1])
         requests = [
             json.dumps({"id": str(number), "call": self.binding.call, "inputs": self._encoded(case)})
             for number, case in enumerate(cases)
@@ -73,7 +75,14 @@ class _Session:
         return {name: encode(value_type, case[name]) for name, value_type in self.binding.inputs.items()}
 
 
-def check_properties(ledger: Ledger, clause_id: str, runner: Runner, seed: int | None = None) -> PropertyCheck:
+def check_properties(
+    ledger: Ledger,
+    clause_id: str,
+    runner: Runner,
+    seed: int | None = None,
+    rng: random.Random | None = None,
+    shrink_runs: int = SHRINK_RUNS,
+) -> PropertyCheck:
     errors = record_errors(ledger)
     if errors:
         return PropertyCheck(clause_id, RECORD_ERROR, reason="; ".join(errors))
@@ -81,15 +90,16 @@ def check_properties(ledger: Ledger, clause_id: str, runner: Runner, seed: int |
     records = [i for i in ledger.invariants if i.clause == clause_id]
     if binding is None or not records:
         return PropertyCheck(clause_id, None, reason=reason or "no invariant")
+    rng = rng or random.SystemRandom()
     if seed is None:
-        seed = random.SystemRandom().randrange(1, SEED_LIMIT)
+        seed = rng.randrange(1, SEED_LIMIT)
 
     try:
         domain = list_domain(binding)
         cases = generate_cases(binding, seed) if domain is None else domain
     except (ArithmeticError, ValueError) as error:
         return PropertyCheck(clause_id, ERROR, reason=f"no cases can be made from the domain: {error}")
-    session = _Session(binding, runner, [])
+    session = _Session(binding, runner, [], rng, shrink_runs)
     try:
         first = session.run(cases) if cases else []
         # The other order, so that a result depending on earlier calls shows (Q-57).
@@ -209,12 +219,12 @@ def _shrink(invariant: ParsedInvariant, session: _Session, case: dict) -> dict:
     """Try simpler values one input at a time, keeping a change only if the case still fails."""
     runs = 0
     improved = True
-    while improved and runs < SHRINK_RUNS:
+    while improved and runs < session.shrink_runs:
         improved = False
         for name, value_type in session.binding.inputs.items():
             for simpler in _simpler(case[name]):
                 candidate = {**case, name: simpler}
-                if runs >= SHRINK_RUNS or not _allowed(value_type, simpler):
+                if runs >= session.shrink_runs or not _allowed(value_type, simpler):
                     continue
                 runs += 1
                 outcome = session.run([candidate])[0]
@@ -249,7 +259,14 @@ def _allowed(value_type, value: object) -> bool:
     return low <= value <= high
 
 
-def replays_clean(ledger: Ledger, clause_id: str, invariant_id: str, sequences: list, runner: Runner) -> bool:
+def replays_clean(
+    ledger: Ledger,
+    clause_id: str,
+    invariant_id: str,
+    sequences: list,
+    runner: Runner,
+    rng: random.Random | None = None,
+) -> bool:
     """Whether every stored sequence passes again, in order and with its seeds (Q-40).
 
     The last case is the one that failed, so it must be evaluated: refusing it does not pass (Q-153).
@@ -259,7 +276,7 @@ def replays_clean(ledger: Ledger, clause_id: str, invariant_id: str, sequences: 
     if binding is None or record is None:
         return False
     invariant = parse_invariant(record.text, binding)
-    session = _Session(binding, runner, [])
+    session = _Session(binding, runner, [], rng or random.SystemRandom())
     for sequence in sequences:
         try:
             cases = [

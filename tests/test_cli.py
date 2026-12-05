@@ -1,8 +1,9 @@
 import pytest
 
-from spec_ledger.cli import main
+from spec_ledger.cli import QUESTIONS_SHOWN, main, print_search
 from spec_ledger.ledger import load_ledger
 from spec_ledger.reader import read_spec
+from spec_ledger.search import COMPLETED, Disagreement, Reading, SearchResult
 
 
 def test_main_read_prints_clauses_and_skipped_blocks(tmp_path, capsys):
@@ -79,3 +80,16 @@ def test_main_check_names_an_unread_lock_even_beside_uv_lock(tmp_path, capsys):
     main(["check", str(tmp_path)])
 
     assert "Not used: poetry.lock" in capsys.readouterr().out
+
+
+# The questions shown, at three points around QUESTIONS_SHOWN.
+@pytest.mark.parametrize(("open_questions", "shown"), [(2, 2), (3, 3), (4, 3)], ids=["below", "at", "above"])
+def test_print_search_shows_at_most_the_first_questions(capsys, open_questions, shown):
+    found = tuple(Disagreement({"n": str(n)}, (Reading("a", 1, {}), Reading("b", 1, {})), 1) for n in range(open_questions))
+    assert QUESTIONS_SHOWN == 3
+
+    print_search(SearchResult("a.md", "c1", COMPLETED, usable=2, probes=4, disagreements=found))
+
+    printed = capsys.readouterr().out
+    assert f"{open_questions} open question(s), showing {shown}" in printed
+    assert printed.count("probes]") == shown

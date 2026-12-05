@@ -75,11 +75,15 @@ def merge(splits: list[Split]) -> list[Merged]:
 
 
 def shrink(
-    witness: Split, binding: Binding, examples: list[dict], split_all: Callable[[list[dict]], list[Split]]
+    witness: Split,
+    binding: Binding,
+    examples: list[dict],
+    split_all: Callable[[list[dict]], list[Split]],
+    rounds: int = SHRINK_ROUNDS,
 ) -> Split:
     """A simpler input on which the candidates divide the same way. A local minimum, not a proof."""
     best = witness
-    for _ in range(SHRINK_ROUNDS):
+    for _ in range(rounds):
         changed = False
         for name, value_type in binding.inputs.items():
             used = [e[name] for e in examples]

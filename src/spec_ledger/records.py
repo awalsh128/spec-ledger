@@ -6,7 +6,7 @@ from itertools import combinations
 
 from spec_ledger.compare import Mismatch, canonical
 from spec_ledger.invariants import InvariantError, parse_invariant
-from spec_ledger.ledger import Binding, Clause, Example, Invariant, Ledger
+from spec_ledger.ledger import DECISION_SOURCE_PREFIX, Binding, Clause, Example, Invariant, Ledger
 from spec_ledger.values import UnsupportedTypeError, ValueType, decimal_places, parse_value
 
 RAISES = "raises"
@@ -33,8 +33,18 @@ def sharing(ledger: Ledger, binding: Binding) -> list[Clause]:
 
 
 def accepted_examples(ledger: Ledger, clause_ids: Collection[str]) -> list[Example]:
-    """The examples that count for these clauses: a generated one does not."""
-    return [e for e in ledger.examples if e.clause in clause_ids and e.source != GENERATED]
+    """The examples that count for these clauses."""
+    stale = _stale_sources(ledger)
+    return [e for e in ledger.examples if e.clause in clause_ids and _counts(e, stale)]
+
+
+def _counts(example: Example, stale_sources: set[str]) -> bool:
+    """A generated example never does, nor one whose pick is stale until ticked again (Q-176, Q-179)."""
+    return example.source != GENERATED and example.source not in stale_sources
+
+
+def _stale_sources(ledger: Ledger) -> set[str]:
+    return {f"{DECISION_SOURCE_PREFIX}{decision.id}" for decision in ledger.decisions if decision.stale}
 
 
 def record_errors(ledger: Ledger) -> list[str]:
@@ -71,6 +81,7 @@ def _example_errors(ledger: Ledger) -> list[str]:
     errors: list[str] = []
     clauses = {clause.id: clause for clause in ledger.clauses}
     comparable: list[tuple[Example, dict, dict | str]] = []
+    stale = _stale_sources(ledger)
     for example in ledger.examples:
         clause = clauses.get(example.clause)
         if clause is None:
@@ -82,7 +93,7 @@ def _example_errors(ledger: Ledger) -> list[str]:
         if binding is None:
             continue
         parsed = _parse_example(example, binding, errors)
-        if parsed is not None and example.source != GENERATED:
+        if parsed is not None and _counts(example, stale):
             comparable.append((example, *parsed))
 
     errors.extend(_contradictions(comparable))

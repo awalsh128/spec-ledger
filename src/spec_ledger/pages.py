@@ -155,9 +155,9 @@ class Page:
         if changed:
             ticks = "".join(
                 f'<label><input type="checkbox" name="keep" value="{escape(d.id)}"> '
-                f"{escape(d.id)} ({escape(d.clause)}) still holds</label><br>"
+                f"{escape(d.id)} ({escape(d.clause)}, {escape(d.outcome)}) still holds</label><br>"
                 for d in ledger.decisions
-                if d.clause in changed and d.outcome in ("picked", "in_spec")
+                if d.clause in changed
             )
             ids = "".join(
                 f'<label><input type="checkbox" name="clause" value="{escape(c)}" checked> {escape(c)}</label> '
@@ -185,7 +185,8 @@ class Page:
             for d in ledger.decisions if ledger else ():
                 if d.outcome in ("either", "not_real"):
                     witness = escape(written_text(d.fields.get("witness")))
-                    parts.append(f"<section>dismissed {escape(d.id)} ({escape(d.outcome)}) at {witness}")
+                    stale = ", stale: no longer silences" if "stale" in d.fields else ""
+                    parts.append(f"<section>dismissed {escape(d.id)} ({escape(d.outcome)}{stale}) at {witness}")
                     parts.append(self._form("/decision/remove", "Ask again", {"spec": spec, "decision": d.id}))
                     parts.append("</section>")
         return "".join(parts)

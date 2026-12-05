@@ -12,9 +12,6 @@ from spec_ledger.reader import SOURCE_CHANGED, anchor_matches, read_spec
 from spec_ledger.records import binding_of
 from spec_ledger.values import parse_value
 
-CONFIRMING_OUTCOMES = ("picked", "in_spec")
-
-
 def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None:
     """The person meant this deleted check to go (Q-31, Q-32). Raises ValueError for any other name."""
 
@@ -75,8 +72,9 @@ def confirm_binding(root: Path, spec: str, clause: str, seen: str | None = None)
 def confirm_text(
     root: Path, spec: str, clauses: Sequence[str], keep: Sequence[str] = (), seen: dict | None = None
 ) -> None:
-    """Accept the spec's new text for these clauses. Earlier passes become out of date, and a pick not
-    named in `keep` stops counting (Q-77, Q-166). Raises ValueError for a clause whose text did not change."""
+    """Accept the spec's new text for these clauses. Earlier passes become out of date, and a decision not
+    named in `keep` stops counting or silencing (Q-77, Q-166, Q-172). Raises ValueError for a clause whose
+    text did not change."""
     path = ledger_path(root, spec)
     ledger = load_ledger(path)
     matches = _matches(root, spec, ledger)
@@ -96,7 +94,7 @@ def confirm_text(
             record["anchor"]["headings"] = list(block.headings)
             record["anchor"]["hash"] = block.hash
         for decision in document.get("decisions", []):
-            if decision["clause"] not in changed or decision["outcome"] not in CONFIRMING_OUTCOMES:
+            if decision["clause"] not in changed:
                 continue
             if decision["id"] not in keep:
                 decision["stale"] = "true"

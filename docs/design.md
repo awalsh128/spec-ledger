@@ -181,6 +181,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-188 | Are the tests for Q-184 and Q-186 approved? | Yes, as at commit 38da0a5 (rebased since) |
 | Q-191 | Are decimal places checked inside optionals, lists and records? | Yes, in every example value (decided under the owner's D-86) |
 | Q-192 | Are the tests for Q-191 approved? | Yes, as at commit 804ba90 (decided under D-86) |
+| Q-193 | Do searches probe past a decimal's declared places? | No (decided under D-86) |
 | D-86 | Who decides the approvals that follow? | The owner, 2026-12-05: "Continue with recommended for all future approvals and automate until finished" |
 | Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
@@ -432,11 +433,13 @@ Probes come from these sources, in this order, de-duplicated after canonical ser
 
 1. The `given` of each accepted example, the witness of each decision, and the input a stale pick answered.
 2. Variants of those with one field replaced by a boundary value.
-3. Boundary values per type, combined pairwise: zero, one, domain minimum and maximum, empty values, every enumeration member, rounding midpoints for decimals, day, month and year edges and offset differences for dates.
+3. Boundary values per type, combined pairwise: zero, one, domain minimum and maximum, empty values, every enumeration member, rounding midpoints for floats and for decimals with no declared places, day, month and year edges and offset differences for dates.
 4. Numbers and quoted words from the clause text and invariants, with their neighbors.
 5. Random inputs from the binding's domain, from a recorded seed.
 
 The prototype was run on 2026-12-04 with Hypothesis 6.170.28: one seed gave identical cases in two processes, but different cases after an unrelated edit to a module it imported, so the tool has its own generator. The rule was: Hypothesis only if an early prototype shows that one seed gives an identical list of cases in two processes and after an unrelated edit to the source, with the generator driven from the judge side and its saved-example store off. Otherwise the tool has its own generator (Q-50). Neither has been tried. The prototype comes before property checks are built.
+
+No probe has more decimal places than its type declares, at any depth, since no pick could record it (Q-193).
 
 The search records how many probes each source produced and how many found a disagreement.
 

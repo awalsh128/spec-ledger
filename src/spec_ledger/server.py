@@ -14,6 +14,7 @@ from spec_ledger.confirm import (
     confirm_removed_clause,
     confirm_text,
 )
+from spec_ledger.events import PAGE, log_event
 from spec_ledger.failures import FailuresError
 from spec_ledger.ledger import LedgerError
 from spec_ledger.pages import Page
@@ -57,7 +58,14 @@ class _Request(BaseHTTPRequestHandler):
         if not self._from_this_page(parse_qs(url.query)):
             self._send(HTTPStatus.FORBIDDEN, "refused")
             return
+        self._log_skip(parse_qs(url.query))
         self._show(url.path, HTTPStatus.OK)
+
+    def _log_skip(self, query: dict) -> None:
+        if "skip" not in query:
+            return
+        spec, clause = query.get("spec", [None])[0], query.get("clause", [None])[0]
+        log_event(self.server.root, "skip", PAGE, spec=spec, clause=clause, question=query["skip"][0])
 
     def do_POST(self) -> None:
         length = self.headers.get("Content-Length", "")
@@ -82,6 +90,7 @@ class _Request(BaseHTTPRequestHandler):
         except (ValueError, KeyError, LedgerError, FailuresError, ConfigError, OSError) as error:
             self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {error}")
             return
+        _log_action(self.server.root, urlsplit(self.path).path, spec, form)
         self._show(view, HTTPStatus.OK, "Written. Review the change and commit it.")
 
     def _from_this_page(self, fields: dict) -> bool:
@@ -125,6 +134,26 @@ def _answer(root: Path, spec: str, form: dict) -> None:
     answer = Answer(form["outcome"][0], None if reading is None else int(reading), third or None)
     clause = form.get("for", form["clause"])[0]
     answer_question(root, spec, form["clause"][0], int(form["number"][0]), answer, form["seen"][0], clause)
+
+
+def _log_action(root: Path, path: str, spec: str, form: dict) -> None:
+    """What the person did on the page, once it is written."""
+    clause = form.get("for", form.get("clause", [None]))[0]
+    if path == "/answer":
+        third = any(name.startswith("third.") for name in form)
+        answer = "third" if third else form["outcome"][0]
+        log_event(root, "answer", PAGE, spec=spec, clause=clause, answer=answer, question=form["seen"][0])
+    elif path.startswith("/confirm/"):
+        kind = path.removeprefix("/confirm/")
+        for each in form.get("clause", []):
+            log_event(root, "confirm", PAGE, spec=spec, clause=each, kind=kind)
+    else:
+        event = {
+            "/decision/remove": "decision_removed",
+            "/accept": "proposal_accepted",
+            "/discard": "proposal_discarded",
+        }[path]
+        log_event(root, event, PAGE, spec=spec)
 
 
 # path: (what it writes, the view to show afterwards)

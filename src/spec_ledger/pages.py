@@ -4,10 +4,12 @@ outside the machine. No view shows which reading the repository code follows (Q-
 from html import escape
 from pathlib import Path
 from typing import NamedTuple
+from urllib.parse import urlencode
 
 from spec_ledger.answers import question_digest
 from spec_ledger.judge import binding_hash
 from spec_ledger.config import load_config
+from spec_ledger.events import PAGE, log_event
 from spec_ledger.failures import FailuresError, failures_path, load_failures
 from spec_ledger.ledger import (
     DISMISSING_OUTCOMES,
@@ -226,7 +228,9 @@ class Page:
             parts.append(f"<p>reading{index + 1}: {escape(written_text(reading))} ({support} candidates)</p>")
         if question.settled:
             return "".join(parts) + "<p>settled by the records</p></section>"
-        fields = {"spec": spec, "clause": clause, "number": number, "seen": question_digest(question)}
+        digest = question_digest(question)
+        log_event(self.root, "question_shown", PAGE, spec=spec, clause=clause, question=digest)
+        fields = {"spec": spec, "clause": clause, "number": number, "seen": digest}
         options = "".join(
             f'<option{" selected" if c == clause else ""}>{escape(c)}</option>' for c in sharing
         )
@@ -248,7 +252,8 @@ class Page:
         parts.append(self._form("/answer", "A third behavior", {**fields, "outcome": PICKED}, choose + inputs))
         parts.append(self._form("/answer", "Either is fine", {**fields, "outcome": EITHER}, choose))
         parts.append(self._form("/answer", "Not a real question", {**fields, "outcome": NOT_REAL}, choose))
-        parts.append(f'<p><a href="/questions?token={self.token}">Skip</a></p></section>')
+        skip = urlencode({"token": self.token, "skip": digest, "spec": spec, "clause": clause})
+        parts.append(f'<p><a href="/questions?{escape(skip)}">Skip</a></p></section>')
         return "".join(parts)
 
 

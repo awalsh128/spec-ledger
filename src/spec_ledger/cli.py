@@ -11,10 +11,12 @@ from spec_ledger.checks import check_project
 from spec_ledger.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
 from spec_ledger.claude_sampler import ClaudeSampler
 from spec_ledger.config import ConfigError, load_config
+from spec_ledger.events import command_origin, log_event
 from spec_ledger.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.reader import ProposedClause, Reading, read_spec
 from spec_ledger.report import report_project
 from spec_ledger.runner import CannotStart, Runner
+from spec_ledger.sampler import Sampler
 from spec_ledger.search import CANDIDATES, SearchResult, search_project, searchable
 from spec_ledger.server import make_server
 from spec_ledger.setup import AGENT_LINE, draft_binding, init_project
@@ -22,7 +24,7 @@ from spec_ledger.setup import AGENT_LINE, draft_binding, init_project
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 
 
-def main(argv: list[str] | None = None, runner: Runner | None = None) -> int:
+def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: Sampler | None = None) -> int:
     parser = argparse.ArgumentParser(prog="spec-ledger")
     commands = parser.add_subparsers(dest="command", required=True)
     read = commands.add_parser("read", help="propose clauses from Markdown specs")
@@ -56,7 +58,7 @@ def main(argv: list[str] | None = None, runner: Runner | None = None) -> int:
     if arguments.command == "report":
         return _report(arguments.project, arguments.fresh, runner)
     if arguments.command == "search":
-        return _search(arguments.project, arguments.candidates, arguments.yes)
+        return _search(arguments.project, arguments.candidates, arguments.yes, sampler)
     if arguments.command == "review":
         return _review(arguments.project, arguments.port)
     if arguments.command in ("init", "bind"):
@@ -69,6 +71,9 @@ def main(argv: list[str] | None = None, runner: Runner | None = None) -> int:
 def _check(project: Path, strict: bool, runner: Runner | None) -> int:
     try:
         checks = check_project(project, runner)
+        for check in checks:
+            origin = command_origin()
+            log_event(project, "check", origin, spec=check.spec, clause=check.clause, result=check.result)
         # A failure stays until cleared, so it counts even when this run did not see it.
         recorded = report_project(project, runner)
     except (ConfigError, LedgerError, CannotStart) as error:
@@ -149,9 +154,12 @@ def _setup(arguments: argparse.Namespace) -> int:
             print(draft_binding(arguments.project, arguments.call), end="")
         else:
             path = init_project(arguments.project, arguments.spec, arguments.source)
+            log_event(arguments.project, "init", command_origin(), result="ok")
             print(f"Wrote {path}.\nAdd this line to your agent instructions yourself:\n  {AGENT_LINE}")
     except (ConfigError, ValueError, OSError, SyntaxError) as error:
         print(error, file=sys.stderr)
+        if arguments.command == "init":
+            log_event(arguments.project, "init", command_origin(), result="failed")
         return 1
     return 0
 
@@ -159,7 +167,7 @@ def _setup(arguments: argparse.Namespace) -> int:
 QUESTIONS_SHOWN = 3
 
 
-def _search(project: Path, count: int, confirmed: bool) -> int:
+def _search(project: Path, count: int, confirmed: bool, sampler: Sampler | None) -> int:
     try:
         functions = searchable(project)
         if not functions:
@@ -169,13 +177,29 @@ def _search(project: Path, count: int, confirmed: bool) -> int:
         print(f"A search runs up to {sessions} sessions of Claude Code, which may count against your usage.")
         if not confirmed and input("Start them? [y/N] ").strip().lower() != "y":
             return 1
-        results = search_project(project, ClaudeSampler(), count)
+        log_event(project, "search_started", command_origin(), sessions=sessions)
+        results = search_project(project, sampler or ClaudeSampler(), count)
     except (ConfigError, LedgerError, CannotStart, EOFError) as error:
         print(error, file=sys.stderr)
         return 1
     for result in results:
         print_search(result)
+        _log_search(project, result)
     return int(any(result.state != "completed" for result in results))
+
+
+def _log_search(project: Path, result: SearchResult) -> None:
+    log_event(
+        project,
+        "search_finished",
+        command_origin(),
+        spec=result.spec,
+        clause=result.clause,
+        state=result.state,
+        usable=result.usable,
+        probes=result.probes,
+        questions=len(result.disagreements),
+    )
 
 
 def print_search(result: SearchResult) -> None:

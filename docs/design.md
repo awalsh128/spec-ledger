@@ -179,6 +179,8 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-185 | Is there a way to re-tick a stale pick? | No, unchanged |
 | Q-186 | Must a stale example still fit the binding? | No, format checks skip it |
 | Q-188 | Are the tests for Q-184 and Q-186 approved? | Yes, as at commit 38da0a5 (rebased since) |
+| Q-191 | Are decimal places checked inside optionals, lists and records? | Yes, in every example value (decided under the owner's D-86) |
+| Q-192 | Are the tests for Q-191 approved? | Yes, as at commit 804ba90 (decided under D-86) |
 | Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
 ## Scope
@@ -840,7 +842,6 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - A stale pick is offered a tick only when text at stake for it changes again, so a mistaken untick cannot be undone from the page. To drop its recorded failure, delete the example by hand, run `check`, then confirm on the page.
 - A stale pick's failure that an earlier version marked deleted keeps that mark, and no pass clears it. The same workaround applies. Nothing is migrated: in our judgment it is not worth it, since no failures file is tracked in this repository and the prototype has no users.
 - A deleted check whose id a stale example takes shows as both, and cannot be confirmed until the new example is removed or renamed. It needs an id to be reused, which Q-41 forbids.
-- Decimal places are enforced only on an input that is itself a decimal, not on one inside an optional, list or record.
 - Confirming that an orphaned or removed clause was meant to go also drops a stale pick's failure.
 - The tick for a decision shows its id, clause and outcome, not its witness or outputs.
 - Rewriting an anchor's hash in the ledger avoids "source changed", so a failure can clear and old picks count; only the git flag shows it.

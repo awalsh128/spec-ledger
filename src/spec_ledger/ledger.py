@@ -14,6 +14,10 @@ from spec_ledger.values import EMPTY_SPELLINGS, ValueType
 
 FORMAT_VERSION = "1"
 DECISION_SOURCE_PREFIX = "decision:"
+# A decision's outcomes: the first two confirm a behavior, the last two dismiss a question.
+PICKED, IN_SPEC, EITHER, NOT_REAL = "picked", "in_spec", "either", "not_real"
+CONFIRMING_OUTCOMES = (PICKED, IN_SPEC)
+DISMISSING_OUTCOMES = (EITHER, NOT_REAL)
 
 
 class LedgerError(Exception):
@@ -61,11 +65,30 @@ class Invariant:
 
 
 @dataclass(frozen=True)
+class Witness:
+    """Where a dismissal was asked. A pick names its example instead and has none."""
+
+    given: object  # as written; typed by the binding when compared
+
+
+@dataclass(frozen=True)
+class ShownReading:
+    output: object  # as written
+
+
+@dataclass(frozen=True)
 class Decision:
     id: str
     clause: str
     outcome: str
-    fields: dict[str, object]  # the rest, as written; typed when answers are written (M7)
+    fields: dict[str, object]  # the rest, as written
+    witness: Witness | None = None
+    readings: tuple[ShownReading, ...] | None = None  # None when none are listed
+
+    @property
+    def stale(self) -> bool:
+        """Made against text since changed, and not ticked again (Q-166)."""
+        return "stale" in self.fields
 
 
 @dataclass(frozen=True)
@@ -74,6 +97,10 @@ class Ledger:
     examples: tuple[Example, ...]
     invariants: tuple[Invariant, ...]
     decisions: tuple[Decision, ...]
+
+
+def ledger_path(root: Path, spec: str) -> Path:
+    return (root / spec).with_suffix(".ledger.yaml")
 
 
 def load_ledger(path: Path) -> Ledger:
@@ -213,11 +240,19 @@ def _parse_invariant(record: dict, where: str, problems: list[str]) -> Invariant
 
 def _parse_decision(record: dict, where: str, problems: list[str]) -> Decision:
     named = ("id", "clause", "outcome")
+    # A witness or reading of another shape matches nothing; it is not a loading problem.
+    witness = record.get("witness")
+    shown = record.get("readings")
+    readings = None
+    if isinstance(shown, list):
+        readings = tuple(ShownReading(each.get("output")) for each in shown if isinstance(each, dict))
     return Decision(
         id=_text(record, "id", where, problems),
         clause=_text(record, "clause", where, problems),
         outcome=_text(record, "outcome", where, problems),
         fields={key: value for key, value in record.items() if key not in named},
+        witness=Witness(witness.get("given")) if isinstance(witness, dict) else None,
+        readings=readings,
     )
 
 

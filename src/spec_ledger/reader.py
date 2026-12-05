@@ -1,5 +1,7 @@
 """Read a Markdown spec into proposed clauses. Deterministic, and it never writes the file."""
 
+from collections.abc import Sequence
+from pathlib import Path
 import hashlib
 import re
 from dataclasses import dataclass
@@ -7,6 +9,8 @@ from dataclasses import dataclass
 from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
 from ruamel.yaml import YAML, YAMLError
+
+from spec_ledger.ledger import Clause
 
 SKIPPED_KINDS = {
     "fence": "code block",
@@ -42,6 +46,16 @@ class Reading:
 
 
 MATCHED, SOURCE_CHANGED, ORPHANED = "matched", "source_changed", "orphaned"
+
+
+def match_reading(clauses: Sequence[Clause], reading: Reading) -> list:
+    """`anchor_matches` for these clauses' anchors."""
+    return anchor_matches([(c.anchor.headings, c.anchor.hash) for c in clauses], reading)
+
+
+def match_clauses(root: Path, spec: str, clauses: Sequence[Clause]) -> list:
+    """`match_reading` against the spec's file. Raises OSError or UnicodeDecodeError."""
+    return match_reading(clauses, read_spec((root / spec).read_text(encoding="utf-8")))
 
 
 def anchor_states(anchors: list[tuple[tuple[str, ...], str]], reading: Reading) -> list[str]:
@@ -133,9 +147,7 @@ class _Walker:
                 self._visit(child, context + lead_in)
             else:
                 self._visit(child, context)
-                # A comment or a change of list marker does not end what a lead-in introduces.
-                if child.type not in ("html_block", "fence", "code_block", "table"):
-                    lead_in = ()
+                lead_in = _lead_in_after(child, lead_in)
 
     def _visit(self, node: SyntaxTreeNode, context: tuple[str, ...]) -> None:
         if node.type in ("heading", "paragraph", "hr", *SKIPPED_KINDS):
@@ -193,6 +205,13 @@ class _Walker:
     def _line_of(self, node: SyntaxTreeNode) -> int:
         first_line, _ = node.map
         return self.line_offset + first_line + 1
+
+
+def _lead_in_after(node: SyntaxTreeNode, lead_in: tuple[str, ...]) -> tuple[str, ...]:
+    """A comment or a change of list marker does not end what a lead-in introduces."""
+    if node.type in ("html_block", "fence", "code_block", "table"):
+        return lead_in
+    return ()
 
 
 def _lead_in(paragraph: SyntaxTreeNode) -> tuple[str, ...]:

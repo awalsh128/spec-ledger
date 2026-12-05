@@ -6,17 +6,23 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
-from spec_ledger.checks import failures_path, ledger_path
-from spec_ledger.failures import load_failures
+from spec_ledger.failures import failures_path, load_failures
 from spec_ledger.invariants import InvariantError, parse_invariant
-from spec_ledger.ledger import DECISION_SOURCE_PREFIX, Decision, Example, Ledger, load_ledger
+from spec_ledger.ledger import (
+    CONFIRMING_OUTCOMES,
+    DECISION_SOURCE_PREFIX,
+    DISMISSING_OUTCOMES,
+    PICKED,
+    Decision,
+    Example,
+    Ledger,
+    ledger_path,
+    load_ledger,
+)
 from spec_ledger.ledger_writer import append, edit_ledger
 from spec_ledger.questions import RAISES, Question, records_hash, search_for
-from spec_ledger.records import binding_of, record_errors
+from spec_ledger.records import binding_of, clause_by_id, record_errors
 from spec_ledger.values import parse_value
-
-PICKED, EITHER, NOT_REAL, IN_SPEC = "picked", "either", "not_real", "in_spec"
-
 
 @dataclass(frozen=True)
 class Answer:
@@ -45,7 +51,7 @@ def answer_question(
     path = ledger_path(root, spec)
     read = path.read_text(encoding="utf-8")
     ledger = load_ledger(path)
-    found = next((c for c in ledger.clauses if c.id == clause), None)
+    found = clause_by_id(ledger, clause)
     binding = binding_of(ledger, found) if found else None
     search = search_for(root, spec, ledger, binding) if binding else None
     if search is None or not 0 <= number < len(search.questions):
@@ -59,7 +65,7 @@ def answer_question(
         raise ValueError("the records already settle this question")
 
     target = filed_under or clause
-    other = next((c for c in ledger.clauses if c.id == target), None)
+    other = clause_by_id(ledger, target)
     if other is None or binding_of(ledger, other) != binding:
         raise ValueError(f"{target} does not use this function")
     used = _used_ids(root, spec, ledger)
@@ -72,7 +78,7 @@ def answer_question(
         "question": f"What should {binding.call} give for these inputs?",
     }
     example = None
-    if answer.outcome in (PICKED, IN_SPEC):
+    if answer.outcome in CONFIRMING_OUTCOMES:
         expect, chosen = _expected(question, answer)
         if chosen is None:
             chosen = f"reading{len(shown) + 1}"
@@ -87,7 +93,7 @@ def answer_question(
         decision["chosen"] = chosen
         decision["rejected"] = [each["name"] for each in shown if each["name"] != chosen]
         decision["witness"] = example["id"]
-    elif answer.outcome in (EITHER, NOT_REAL):
+    elif answer.outcome in DISMISSING_OUTCOMES:
         decision["witness"] = {"given": question.inputs}
     else:
         raise ValueError(f"unknown answer: {answer.outcome}")
@@ -105,7 +111,7 @@ def remove_decision(root: Path, spec: str, decision_id: str) -> None:
     """Take back a dismissal, so that its question is asked again."""
     path = ledger_path(root, spec)
     ledger = load_ledger(path)
-    if not any(d.id == decision_id and d.outcome in (EITHER, NOT_REAL) for d in ledger.decisions):
+    if not any(d.id == decision_id and d.outcome in DISMISSING_OUTCOMES for d in ledger.decisions):
         raise ValueError(f"{decision_id} is not a dismissal")
 
     def remove(document: dict) -> None:
@@ -163,7 +169,7 @@ def _refuse_conflicts(ledger: Ledger, binding, decision_id: str, written: dict, 
     inputs = {name: parse_value(t, written["given"][name]) for name, t in binding.inputs.items()}
     outputs = {name: parse_value(t, whole[name]) for name, t in binding.outputs.items()}
     for record in ledger.invariants:
-        clause = next((c for c in ledger.clauses if c.id == record.clause), None)
+        clause = clause_by_id(ledger, record.clause)
         if clause is None or binding_of(ledger, clause) != binding:
             continue
         try:

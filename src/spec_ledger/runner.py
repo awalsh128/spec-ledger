@@ -4,6 +4,9 @@ from dataclasses import dataclass
 from typing import Protocol
 
 
+SEED_LIMIT = 2**32  # the largest hash seed Python accepts, plus one
+
+
 class CannotStart(Exception):
     """No code was run, so there is nothing to judge."""
 

@@ -133,6 +133,7 @@ def _value(node: ast.expr, source: str, scope: dict) -> object:
         case ast.Name(id=name):
             return scope[name]
         case ast.BoolOp(op=op, values=parts):
+            # A loop, not any/all over a generator, which would take another stack frame at each level.
             stop_at = isinstance(op, ast.Or)
             for part in parts:
                 if _truth(_value(part, source, scope)) == stop_at:

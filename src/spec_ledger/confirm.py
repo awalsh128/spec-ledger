@@ -4,14 +4,14 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from spec_ledger.checks import binding_hash, failures_path, ledger_path
-from spec_ledger.failures import Failure, load_failures, update_failures
-from spec_ledger.ledger import Binding, Ledger, load_ledger
+from spec_ledger.judge import binding_hash
+from spec_ledger.failures import Failure, failures_path, update_failures
+from spec_ledger.ledger import Binding, Ledger, ledger_path, load_ledger
 from spec_ledger.ledger_writer import edit_ledger
 from spec_ledger.questions import decisions_at_stake
-from spec_ledger.reader import SOURCE_CHANGED, anchor_matches, read_spec
-from spec_ledger.records import binding_of
-from spec_ledger.values import parse_value
+from spec_ledger.reader import SOURCE_CHANGED, match_clauses
+from spec_ledger.records import binding_of, clause_by_id
+from spec_ledger.values import ValueType, bounds, parse_value
 
 def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None:
     """The person meant this deleted check to go (Q-31, Q-32). Raises ValueError for any other name."""
@@ -43,7 +43,7 @@ def confirm_binding(root: Path, spec: str, clause: str, seen: str | None = None)
     """Accept the binding as written. A recorded failure still needs a pass to clear (Q-41)."""
     path = ledger_path(root, spec)
     ledger = load_ledger(path)
-    found = next((c for c in ledger.clauses if c.id == clause), None)
+    found = clause_by_id(ledger, clause)
     binding = binding_of(ledger, found) if found else None
     if binding is None:
         raise ValueError(f"{clause} has no binding")
@@ -78,7 +78,7 @@ def confirm_text(
     for a clause whose text did not change."""
     path = ledger_path(root, spec)
     ledger = load_ledger(path)
-    matches = _matches(root, spec, ledger)
+    matches = match_clauses(root, spec, ledger.clauses)
     changed = {}
     for clause_id in clauses:
         position = next((n for n, c in enumerate(ledger.clauses) if c.id == clause_id), None)
@@ -107,14 +107,9 @@ def confirm_text(
     edit_ledger(path, accept)
 
 
-def _matches(root: Path, spec: str, ledger: Ledger) -> list:
-    reading = read_spec((root / spec).read_text(encoding="utf-8"))
-    return anchor_matches([(c.anchor.headings, c.anchor.hash) for c in ledger.clauses], reading)
-
-
 def _is_orphaned(root: Path, spec: str, ledger: Ledger, position: int) -> bool:
     try:
-        state, _ = _matches(root, spec, ledger)[position]
+        state, _ = match_clauses(root, spec, ledger.clauses)[position]
     except (OSError, UnicodeDecodeError):
         return True
     return state == "orphaned"
@@ -137,30 +132,32 @@ def _without(entry: Failure, name: str) -> Failure:
 
 def _still_fitting(replay: dict, binding: Binding) -> dict:
     """Stored cases outside the confirmed binding are dropped (Q-76)."""
-    kept = {}
-    for name, sequences in replay.items():
-        trimmed = []
-        for sequence in sequences:
-            cases = [case for case in sequence["cases"] if _fits(case, binding)]
-            if cases:
-                trimmed.append({**sequence, "cases": cases})
-        if trimmed:
-            kept[name] = trimmed
+    trimmed = {name: _trimmed(sequences, binding) for name, sequences in replay.items()}
+    return {name: sequences for name, sequences in trimmed.items() if sequences}
+
+
+def _trimmed(sequences: list, binding: Binding) -> list:
+    """The sequences with their cases that fit, leaving out any with none."""
+    kept = []
+    for sequence in sequences:
+        cases = [case for case in sequence["cases"] if _fits(case, binding)]
+        if cases:
+            kept.append({**sequence, "cases": cases})
     return kept
 
 
 def _fits(case: dict, binding: Binding) -> bool:
     if case.keys() != binding.inputs.keys():
         return False
-    for name, value_type in binding.inputs.items():
-        try:
-            value = parse_value(value_type, case[name])
-            for bound, below in ((value_type.min, True), (value_type.max, False)):
-                if bound is None or value is None:
-                    continue
-                limit = parse_value(value_type, bound)
-                if (value < limit) if below else (value > limit):
-                    return False
-        except (ValueError, ArithmeticError, TypeError):
-            return False
-    return True
+    return all(_within_domain(value_type, case[name]) for name, value_type in binding.inputs.items())
+
+
+def _within_domain(value_type: ValueType, written: object) -> bool:
+    try:
+        value = parse_value(value_type, written)
+        if value is None:
+            return True
+        low, high = bounds(value_type)
+        return not (low is not None and value < low) and not (high is not None and value > high)
+    except (ValueError, ArithmeticError, TypeError):
+        return False

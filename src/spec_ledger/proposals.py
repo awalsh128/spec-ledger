@@ -3,13 +3,11 @@
 import json
 from pathlib import Path
 
-from spec_ledger.checks import failures_path, ledger_path
-from spec_ledger.evidence import STATE_DIR
-from spec_ledger.failures import load_failures
-from spec_ledger.ledger import Ledger, load_ledger
+from spec_ledger.failures import failures_path, load_failures
+from spec_ledger.ledger import Ledger, ledger_path, load_ledger
 from spec_ledger.ledger_writer import append, edit_ledger
-from spec_ledger.reader import ProposedClause, anchor_matches, read_spec
-from spec_ledger.store import locked, replace_file
+from spec_ledger.reader import ProposedClause, match_reading, read_spec
+from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 
 
 def proposed(root: Path, spec: str) -> list[ProposedClause]:
@@ -17,7 +15,7 @@ def proposed(root: Path, spec: str) -> list[ProposedClause]:
     reading = read_spec((root / spec).read_text(encoding="utf-8"))
     path = ledger_path(root, spec)
     clauses = load_ledger(path).clauses if path.exists() else ()
-    matches = anchor_matches([(c.anchor.headings, c.anchor.hash) for c in clauses], reading)
+    matches = match_reading(clauses, reading)
     taken = [block for _, block in matches]
     discarded = set(_discarded(root).get(spec, []))
     return [block for block in reading.clauses if block not in taken and block.hash not in discarded]
@@ -39,9 +37,7 @@ def accept_proposal(root: Path, spec: str, digest: str, text: str = "") -> str:
 
 def discard_proposal(root: Path, spec: str, digest: str) -> None:
     """Remembered in the disposable state, so deleting that proposes the block again."""
-    directory = root / STATE_DIR
-    directory.mkdir(exist_ok=True)
-    (directory / ".gitignore").write_text("*\n", encoding="utf-8")
+    directory = state_dir(root)
     with locked(directory):
         found = _discarded(root)
         found[spec] = sorted({*found.get(spec, []), digest})

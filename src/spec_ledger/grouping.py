@@ -5,11 +5,18 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
+from typing import NamedTuple
 
 from spec_ledger.ledger import Binding
-from spec_ledger.values import ValueType, parse_value
+from spec_ledger.values import bounds, ValueType
 
 SHRINK_ROUNDS = 20
+
+
+class ReadingGroup(NamedTuple):
+    shown: str
+    output: dict
+    candidates: int
 
 
 @dataclass(frozen=True)
@@ -47,11 +54,11 @@ class Split:
         names = {name for o in known for name in o}
         return frozenset(n for n in names if any(o.get(n) != known[0].get(n) for o in known))
 
-    def readings(self) -> list[tuple[str, dict, int]]:
+    def readings(self) -> list[ReadingGroup]:
         """(shown, output, candidates), the most supported first."""
         counts = Counter(s for s in self.shown if s is not None)
         outputs = dict(zip(self.shown, self.outputs))
-        return [(s, outputs[s], n) for s, n in sorted(counts.items(), key=lambda c: (-c[1], c[0]))]
+        return [ReadingGroup(s, outputs[s], n) for s, n in sorted(counts.items(), key=lambda c: (-c[1], c[0]))]
 
 
 @dataclass(frozen=True)
@@ -84,19 +91,29 @@ def shrink(
     """A simpler input on which the candidates divide the same way. A local minimum, not a proof."""
     best = witness
     for _ in range(rounds):
-        changed = False
+        before = best
         for name, value_type in binding.inputs.items():
             used = [e[name] for e in examples]
-            simpler = simpler_values(value_type, best.inputs[name], used)
-            if not simpler:
-                continue
-            tried = split_all([{**best.inputs, name: value} for value in simpler])
-            kept = next((s for s in tried if s.same_dispute(witness)), None)
-            if kept is not None:
-                best, changed = kept, True
-        if not changed:
+            best = _simplified(best, witness, name, value_type, used, split_all)
+        if best is before:
             break
     return best
+
+
+def _simplified(
+    best: Split,
+    witness: Split,
+    name: str,
+    value_type: ValueType,
+    used: list,
+    split_all: Callable[[list[dict]], list[Split]],
+) -> Split:
+    """`best` with this input made simpler if the dispute stays the same, else `best`."""
+    simpler = simpler_values(value_type, best.inputs[name], used)
+    if not simpler:
+        return best
+    tried = split_all([{**best.inputs, name: value} for value in simpler])
+    return next((split for split in tried if split.same_dispute(witness)), best)
 
 
 def simpler_values(value_type: ValueType, value: object, used: list) -> list:
@@ -121,8 +138,7 @@ def simpler_values(value_type: ValueType, value: object, used: list) -> list:
         case _:
             return []
     rank = _simplicity(value_type, used)
-    low = None if value_type.min is None else parse_value(value_type, value_type.min)
-    high = None if value_type.max is None else parse_value(value_type, value_type.max)
+    low, high = bounds(value_type)
     found = []
     for choice in sorted((c for c in choices if c is not None), key=rank):
         inside = (low is None or choice >= low) and (high is None or choice <= high)

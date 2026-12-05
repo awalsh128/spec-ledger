@@ -117,9 +117,8 @@ def _clear(entry: Failure, run: ClauseRun) -> Failure:
             continue
         if name in entry.flaky:
             passes[name] = passes.get(name, 0) + 1
-            if passes[name] < FLAKY_PASSES_TO_CLEAR:
-                continue
-        cleared.add(name)
+        if name not in entry.flaky or passes[name] >= FLAKY_PASSES_TO_CLEAR:
+            cleared.add(name)
 
     return replace(
         entry,
@@ -132,6 +131,10 @@ def _clear(entry: Failure, run: ClauseRun) -> Failure:
 
 def _joined(first: tuple[str, ...], more) -> tuple[str, ...]:
     return tuple(dict.fromkeys((*first, *more)))
+
+
+def failures_path(root: Path, spec: str) -> Path:
+    return (root / spec).with_suffix(".failures.yaml")
 
 
 def load_failures(path: Path) -> tuple[Failure, ...]:

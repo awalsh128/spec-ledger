@@ -7,7 +7,8 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.checks import NO_EXAMPLE, PASS, ClauseCheck, binding_hash, check_project
+from spec_ledger.checks import check_project
+from spec_ledger.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
 from spec_ledger.claude_sampler import ClaudeSampler
 from spec_ledger.config import ConfigError, load_config
 from spec_ledger.ledger import Binding, LedgerError, load_ledger

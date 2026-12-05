@@ -5,8 +5,8 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
-from spec_ledger.ledger import Binding, Ledger
-from spec_ledger.records import GENERATED, binding_of
+from spec_ledger.ledger import Ledger
+from spec_ledger.records import accepted_examples, binding_of, sharing
 from spec_ledger.values import ValueType
 
 TEMPLATE_VERSION = "1"
@@ -46,7 +46,7 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
     """Signature, types, every clause on the function and the records. Never repository code."""
     clause = next(c for c in ledger.clauses if c.id == clause_id)
     binding = binding_of(ledger, clause)
-    clauses = [c for c in ledger.clauses if binding_of(ledger, c) == binding]
+    clauses = sharing(ledger, binding)
     ids = {c.id for c in clauses}
     instruction, reversed_order = VARIANTS[variant % len(VARIANTS)]
     if reversed_order:
@@ -73,13 +73,12 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
     records = [
         *(
             f"- given {_written(e.given)} expect {_written(e.expect)}"
-            for e in ledger.examples
-            if e.clause in ids and e.source != GENERATED
+            for e in accepted_examples(ledger, ids)
         ),
         *(f"- always: {i.text}" for i in ledger.invariants if i.clause in ids),
         *(f"- decided {d.outcome}: {_written(d.fields)}" # One made against text since changed would steer candidates to agree with it (Q-172).
             for d in ledger.decisions
-            if d.clause in ids and "stale" not in d.fields
+            if d.clause in ids and not d.stale
         ),
     ]
     if records:

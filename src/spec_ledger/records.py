@@ -1,6 +1,7 @@
 """Record errors: a ledger that is invalid or contradicts itself. Nothing in such a ledger passes."""
 
 from collections import Counter
+from collections.abc import Collection
 from itertools import combinations
 
 from spec_ledger.compare import Mismatch, canonical
@@ -22,6 +23,20 @@ def binding_of(ledger: Ledger, clause: Clause) -> Binding | None:
     return None
 
 
+def clause_by_id(ledger: Ledger, clause_id: str) -> Clause | None:
+    return next((clause for clause in ledger.clauses if clause.id == clause_id), None)
+
+
+def sharing(ledger: Ledger, binding: Binding) -> list[Clause]:
+    """The clauses on this bound function, in ledger order."""
+    return [clause for clause in ledger.clauses if binding_of(ledger, clause) == binding]
+
+
+def accepted_examples(ledger: Ledger, clause_ids: Collection[str]) -> list[Example]:
+    """The examples that count for these clauses: a generated one does not."""
+    return [e for e in ledger.examples if e.clause in clause_ids and e.source != GENERATED]
+
+
 def record_errors(ledger: Ledger) -> list[str]:
     errors = []
     records = (*ledger.clauses, *ledger.examples, *ledger.invariants, *ledger.decisions)
@@ -31,7 +46,14 @@ def record_errors(ledger: Ledger) -> list[str]:
 
     for clause in ledger.clauses:
         errors.extend(_binding_errors(ledger, clause))
+    errors.extend(_reference_errors(ledger))
+    errors.extend(_example_errors(ledger))
+    return errors
 
+
+def _reference_errors(ledger: Ledger) -> list[str]:
+    """What names a record that is not there, and what is wrong with each invariant."""
+    errors = []
     clauses = {clause.id: clause for clause in ledger.clauses}
     for record in (*ledger.invariants, *ledger.decisions):
         if record.clause not in clauses:
@@ -42,6 +64,12 @@ def record_errors(ledger: Ledger) -> list[str]:
     for example in ledger.examples:
         if example.source.startswith("decision:") and example.source not in decisions:
             errors.append(f"{example.id}: no {example.source.replace(':', ' ')}")
+    return errors
+
+
+def _example_errors(ledger: Ledger) -> list[str]:
+    errors: list[str] = []
+    clauses = {clause.id: clause for clause in ledger.clauses}
     comparable: list[tuple[Example, dict, dict | str]] = []
     for example in ledger.examples:
         clause = clauses.get(example.clause)
@@ -49,9 +77,9 @@ def record_errors(ledger: Ledger) -> list[str]:
             errors.append(f"{example.id}: no clause {example.clause}")
             continue
         binding = binding_of(ledger, clause)
+        if binding is None and not example.expect:
+            errors.append(f"{example.id}: expect is empty")
         if binding is None:
-            if not example.expect:
-                errors.append(f"{example.id}: expect is empty")
             continue
         parsed = _parse_example(example, binding, errors)
         if parsed is not None and example.source != GENERATED:
@@ -118,29 +146,40 @@ def _parse_example(example: Example, binding: Binding, errors: list[str]) -> tup
         if name in binding.inputs:
             given[name] = _read(binding.inputs[name], raw, f"{example.id}: given {name}", errors)
             _check_domain(binding.inputs[name], given[name], f"{example.id}: given {name}", errors)
-
-    expect: dict | str = {}
-    if not example.expect:
-        errors.append(f"{example.id}: expect is empty")
-    elif RAISES in example.expect:
-        expect = example.expect[RAISES]
-        if len(example.expect) > 1:
-            errors.append(f"{example.id}: expect has both {RAISES} and output fields")
-        elif expect not in binding.errors:
-            errors.append(f"{example.id}: the binding does not list the error {expect}")
-    else:
-        for name, raw in example.expect.items():
-            if name not in binding.outputs:
-                errors.append(f"{example.id}: unknown output {name}")
-                continue
-            value = _read(binding.outputs[name], raw, f"{example.id}: expect {name}", errors)
-            # Compared as the judge compares, so values it treats as equal do not contradict.
-            try:
-                expect[name] = canonical(binding.outputs[name], value)
-            except (Mismatch, TypeError, AttributeError, KeyError):
-                expect[name] = value
+    expect = _parse_expect(example, binding, errors)
 
     return (given, expect) if len(errors) == found else None
+
+
+def _parse_expect(example: Example, binding: Binding, errors: list[str]) -> dict | str:
+    """The expected error's name, or each expected output in the form the judge compares."""
+    if not example.expect:
+        errors.append(f"{example.id}: expect is empty")
+        return {}
+    if RAISES in example.expect:
+        name = example.expect[RAISES]
+        if len(example.expect) > 1:
+            errors.append(f"{example.id}: expect has both {RAISES} and output fields")
+        elif name not in binding.errors:
+            errors.append(f"{example.id}: the binding does not list the error {name}")
+        return name
+
+    expect = {}
+    for name, raw in example.expect.items():
+        if name not in binding.outputs:
+            errors.append(f"{example.id}: unknown output {name}")
+            continue
+        value = _read(binding.outputs[name], raw, f"{example.id}: expect {name}", errors)
+        expect[name] = _compared(binding.outputs[name], value)
+    return expect
+
+
+def _compared(value_type: ValueType, value: object) -> object:
+    """As the judge compares, so values it treats as equal do not contradict."""
+    try:
+        return canonical(value_type, value)
+    except (Mismatch, TypeError, AttributeError, KeyError):
+        return value
 
 
 def _read(value_type: ValueType, raw: object, where: str, errors: list[str]) -> object:

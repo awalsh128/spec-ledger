@@ -1,8 +1,10 @@
 """The failures file, beyond the owner-approved oracle tests."""
 
 import pytest
-from support import BINDING, INVARIANT, RIGHT_REPLY, FunctionRunner, HashedRunner, Project, double, right, wrong
+from support import BINDING, DEMO_EXAMPLE, INVARIANT, RIGHT_REPLY, FunctionRunner, HashedRunner, Project, double, right, wrong
 
+from projects import SECOND_EXAMPLE
+from spec_ledger.confirm import confirm_removed_check
 from spec_ledger.failures import FailuresError, load_failures
 from spec_ledger.runner import RunnerOutput
 
@@ -83,3 +85,32 @@ def test_check_intermittent_error_needs_twenty_passing_runs(project):
 
     (entry,) = load_failures(project.failures)
     assert (entry.result, entry.failed, entry.flaky) == ("error", ("e1",), ("e1",))
+
+
+STALE_E2 = "  - { id: e2, clause: c1, given: { tier: gold, subtotal: 200.00, coupon_pct: 21 }, "
+STALE_E2 += "expect: { total: 143.00, discount: 57.00 }, source: 'decision:d1' }\n"
+STALE_PICK = "decisions:\n  - { id: d1, clause: c1, outcome: picked, witness: e2, stale: 'true' }\n"
+
+
+def test_check_stale_example_reusing_a_deleted_id_leaves_the_deleted_mark(project):
+    project.write(examples=DEMO_EXAMPLE + SECOND_EXAMPLE)
+    project.check(wrong())
+    project.write(examples=DEMO_EXAMPLE)
+    project.check(right())
+
+    project.write(examples=DEMO_EXAMPLE + STALE_E2, more=STALE_PICK)
+    project.check(right())
+
+    (entry,) = load_failures(project.failures)
+    assert entry.deleted == ("e2",)
+
+
+def test_confirm_removed_check_of_a_stale_example_restored_since_the_last_check_is_refused(project):
+    project.write(examples=DEMO_EXAMPLE + SECOND_EXAMPLE)
+    project.check(wrong())
+    project.write(examples=DEMO_EXAMPLE)
+    project.check(right())
+    project.write(examples=DEMO_EXAMPLE + STALE_E2, more=STALE_PICK)
+
+    with pytest.raises(ValueError, match="e2"):
+        confirm_removed_check(project.root, "pricing.md", "c1", "e2")

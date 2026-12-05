@@ -104,8 +104,9 @@ def _clear(entry: Failure, run: ClauseRun) -> Failure:
     # A run that began before the failure was recorded may have seen older code or records (Q-43).
     if datetime.fromisoformat(entry.recorded_at) >= run.started:
         return entry
-    gone = [name for name in entry.failed if name not in run.accepted]
-    deleted = tuple(name for name in _joined(entry.deleted, gone) if name not in run.stale)
+    # A stale example is unused but not gone (Q-184). A mark already made stays, whatever reuses the id (Q-80).
+    gone = [name for name in entry.failed if name not in run.accepted and name not in run.stale]
+    deleted = _joined(entry.deleted, gone)
     entry = replace(entry, deleted=deleted)
     if not run.anchor_matched or run.binding_hash != entry.binding_hash:
         return entry

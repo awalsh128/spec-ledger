@@ -178,7 +178,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-184 | What happens to a failure whose pick goes stale? | It is shown as a stale pick and kept |
 | Q-185 | Is there a way to re-tick a stale pick? | No, unchanged |
 | Q-186 | Must a stale example still fit the binding? | No, format checks skip it |
-| Q-188 | Are the tests for Q-184 and Q-186 approved? | Yes, as at commit 38da0a5 |
+| Q-188 | Are the tests for Q-184 and Q-186 approved? | Yes, as at commit 38da0a5 (rebased since) |
 | Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
 ## Scope
@@ -225,7 +225,7 @@ Each clause keeps an anchor in the ledger: source file, heading path and a hash 
 - Any other unmatched anchor: mark the clause **orphaned**, show it apart from the live clauses and keep its records.
 - Any other unmatched block: propose it.
 
-A source-changed clause's evidence, decisions and open questions stop counting toward status until the person confirms the new text. A recorded failure stays visible meanwhile (Q-37). Confirming it updates the anchor, which is part of the check hash, so earlier passes become out of date (Q-42). Several changed clauses, such as all those under a renamed heading, can be confirmed in one action after the old and new text of each is shown. An earlier decision that counted toward "human-confirmed" counts again only if the person ticks it in the same confirmation (Q-77). Confirming rewrites the clause's `text` (Q-167). It offers every decision filed under the changed clauses or under another clause whose binding calls the same function and that is not already stale (Q-174), and marks an unticked one, a dismissal included, `stale: true` (Q-166, Q-172). Until ticked again, the example a stale pick wrote stays in the ledger but counts for nothing: it settles no question, goes into no prompt, is not judged and is not checked for contradictions (Q-176, Q-179). It is also not held to the binding's format (Q-186). A failure already recorded for it stays, shown as "stale pick" rather than as a deleted check, and cannot be confirmed away while the example is in the ledger (Q-184). A search still tries its input. A tick that would leave a record error is refused. The changed records mark the search as made before the change.
+A source-changed clause's evidence, decisions and open questions stop counting toward status until the person confirms the new text. A recorded failure stays visible meanwhile (Q-37). Confirming it updates the anchor, which is part of the check hash, so earlier passes become out of date (Q-42). Several changed clauses, such as all those under a renamed heading, can be confirmed in one action after the old and new text of each is shown. An earlier decision that counted toward "human-confirmed" counts again only if the person ticks it in the same confirmation (Q-77). Confirming rewrites the clause's `text` (Q-167). It offers every decision filed under the changed clauses or under another clause whose binding calls the same function and that is not already stale (Q-174), and marks an unticked one, a dismissal included, `stale: true` (Q-166, Q-172). Until ticked again, the example a stale pick wrote stays in the ledger but counts for nothing: it settles no question, goes into no prompt, is not judged and is not checked for contradictions (Q-176, Q-179). It is also not held to the binding's format (Q-186). A failure already recorded for it stays, shown as "stale pick" rather than as a deleted check, and cannot be confirmed away as a deleted check while the ledger holds it as one (Q-184). A search still tries its input if it fits the binding. A tick that would leave a record error is refused. The changed records mark the search as made before the change.
 
 An orphaned clause is treated as changed text too: its recorded failure counts like that of a removed clause ([Trust status](#trust-status)). Its headline is orphaned (Q-147); how it could be attached to new text is open. The report also lists blocks still waiting to be accepted. Discarded blocks are remembered in the state directory, so deleting that directory proposes them again.
 
@@ -604,7 +604,7 @@ Status is computed on each read and never stored. The headline is the first row 
 
 **A failure stays until it is cleared** (Q-19). A change to code, records or environment makes the failure out of date but does not remove it. The failure names the checks that did not pass, and a name is cleared when that check later passes, including after an edit to it (Q-32), within the limits below. A check that cannot start, or ends "too few", leaves its name.
 
-Deleting a named check does not clear it: the clause stays failing until the person confirms on the review page that the check was meant to go (Q-31, Q-32). A check counts as deleted when the clause no longer uses it, which includes moving it to another clause and marking an example `source: generated`. Its id is not used again (Q-41). Once a `check` sees it gone, the name is marked deleted, and only that confirmation clears it, whatever is later added under the same id (Q-80). The failure is cleared when no name is left, and the status then falls to the first row that applies.
+Deleting a named check does not clear it: the clause stays failing until the person confirms on the review page that the check was meant to go (Q-31, Q-32). A check counts as deleted when the clause no longer uses it (a stale pick's example excepted, Q-184), which includes moving it to another clause and marking an example `source: generated`. Its id is not used again (Q-41). Once a `check` sees it gone, the name is marked deleted, and only that confirmation clears it, whatever is later added under the same id (Q-80). The failure is cleared when no name is left, and the status then falls to the first row that applies.
 
 What a clearing pass needs:
 
@@ -837,7 +837,8 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Deleted state, or a fresh clone, removes out-of-date evidence, so a clause that read as out of date can read "human-confirmed".
 - Only verified lines say that authorship is not established, so an agent-written decision and example read "human-confirmed" without that notice.
 - After a text change and before it is confirmed, an unticked example can still count toward "example-verified", and a dismissal keeps suppressing a question on another clause that shares the function.
-- A stale pick is offered a tick only when text at stake for it changes again, so a mistaken untick cannot be undone from the page.
+- A stale pick is offered a tick only when text at stake for it changes again, so a mistaken untick cannot be undone from the page. To drop its recorded failure, delete the example by hand, run `check`, then confirm on the page.
+- Confirming that an orphaned or removed clause was meant to go also drops a stale pick's failure.
 - The tick for a decision shows its id, clause and outcome, not its witness or outputs.
 - Rewriting an anchor's hash in the ledger avoids "source changed", so a failure can clear and old picks count; only the git flag shows it.
 - What makes a candidate "usable", which decides whether a new search completes and so removes open questions.

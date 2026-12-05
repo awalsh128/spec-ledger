@@ -10,11 +10,15 @@ from spec_ledger.ledger import Binding, Ledger, ledger_path, load_ledger
 from spec_ledger.ledger_writer import edit_ledger
 from spec_ledger.questions import decisions_at_stake
 from spec_ledger.reader import SOURCE_CHANGED, match_clauses
-from spec_ledger.records import binding_of, clause_by_id, record_errors
+from spec_ledger.records import binding_of, clause_by_id, record_errors, stale_examples
 from spec_ledger.values import ValueType, bounds, parse_value
 
 def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None:
-    """The person meant this deleted check to go (Q-31, Q-32). Raises ValueError for any other name."""
+    """The person meant this deleted check to go (Q-31, Q-32). Raises ValueError for any other name, and for
+    an example a stale pick still has in the ledger (Q-184)."""
+    path = ledger_path(root, spec)
+    if path.exists() and name in {e.id for e in stale_examples(load_ledger(path), {clause})}:
+        raise ValueError(f"{name} is a stale pick's example, still in the ledger")
 
     def change(entries: tuple[Failure, ...]) -> tuple[Failure, ...]:
         if not any(e.clause == clause and name in e.deleted for e in entries):

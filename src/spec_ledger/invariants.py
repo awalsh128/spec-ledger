@@ -133,9 +133,12 @@ def _value(node: ast.expr, source: str, scope: dict) -> object:
         case ast.Name(id=name):
             return scope[name]
         case ast.BoolOp(op=op, values=parts):
-            truths = (_truth(_value(part, source, scope)) for part in parts)
-            # any and all stop at the first part that decides, as Python does.
-            return any(truths) if isinstance(op, ast.Or) else all(truths)
+            # A loop, not any/all over a generator, which would take another stack frame at each level.
+            stop_at = isinstance(op, ast.Or)
+            for part in parts:
+                if _truth(_value(part, source, scope)) == stop_at:
+                    return stop_at
+            return not stop_at
         case ast.UnaryOp(op=ast.Not(), operand=operand):
             return not _truth(_value(operand, source, scope))
         case ast.UnaryOp(op=op, operand=operand):

@@ -141,3 +141,27 @@ def test_make_probes_stays_within_the_declared_places(project, declared, places)
     numbers = [n for v in values for n in (v if isinstance(v, list) else [v]) if n is not None]
     assert numbers
     assert all(n == round(n, places) for n in numbers)
+
+
+def test_make_probes_tries_both_sides_of_a_threshold_finer_than_the_declared_places(project):
+    path = project / "shipping.ledger.yaml"
+    text = path.read_text().split("examples:")[0]
+    text = text.replace("{ type: int, min: 0, max: 1000 }", "{ type: decimal, places: 0, min: 0, max: 1000 }")
+    path.write_text(text.replace("Orders of 100 or more", "Orders above 512.5"))
+
+    probes = make_probes(load_ledger(path), "c1", seed=1, budget=60)
+
+    assert {512, 513} <= {probe.inputs["total"] for probe in probes if probe.source == "clause"}
+
+
+def test_make_probes_bound_finer_than_the_places_does_not_empty_the_other_fields(project):
+    path = project / "shipping.ledger.yaml"
+    text = path.read_text().split("examples:")[0].replace(
+        "total: { type: int, min: 0, max: 1000 }\n",
+        "total: { type: decimal, places: 2, min: 1.001, max: 100 }\n        weight: { type: int, min: 0, max: 1000 }\n",
+    )
+    path.write_text(text)
+
+    probes = make_probes(load_ledger(path), "c1", seed=1, budget=60)
+
+    assert {99, 100, 101} <= {probe.inputs["weight"] for probe in probes if probe.source == "clause"}

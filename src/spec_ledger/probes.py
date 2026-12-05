@@ -3,7 +3,7 @@
 import itertools
 import re
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from spec_ledger.generator import generate_cases, to_written
 from spec_ledger.ledger import Binding, Ledger
@@ -26,7 +26,10 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
     ids = {c.id for c in sharing(ledger, binding)}
     given = [_parsed(binding, e.given) for e in accepted_examples(ledger, ids)]
     given += _answered_inputs(ledger, binding, ids)
-    boundaries = {name: _boundaries(t) for name, t in binding.inputs.items()}
+    # Filtered here too, so that a field's usual value is one every probe can keep.
+    boundaries = {
+        name: [value for value in _boundaries(t) if _fits_places(t, value)] for name, t in binding.inputs.items()
+    }
     texts = [c.text for c in ledger.clauses if c.id in ids]
     texts += [i.text for i in ledger.invariants if i.clause in ids]
     mentioned = {name: _mentioned(t, texts) for name, t in binding.inputs.items()}
@@ -108,9 +111,12 @@ def _take(source, probes: dict, binding: Binding, count: int) -> None:
 
 def _answerable(binding: Binding, probe: Probe) -> bool:
     """No pick can record an input with more decimal places than declared (Q-193)."""
+    return all(_fits_places(binding.inputs[name], value) for name, value in probe.inputs.items())
+
+
+def _fits_places(value_type: ValueType, value: object) -> bool:
     errors: list[str] = []
-    for name, value in probe.inputs.items():
-        check_places(binding.inputs[name], value, name, errors)
+    check_places(value_type, value, "", errors)
     return not errors
 
 
@@ -178,6 +184,9 @@ def _mentioned(value_type: ValueType, texts: list[str]) -> list:
         return []
     numbers = [Decimal(m.group(0)) for m in found if m.group(1) is None and m.group(2) is None]
     step = _step(value_type)
+    if value_type.name == "decimal" and value_type.places is not None:
+        # A threshold finer than the places is tried from both sides.
+        numbers = [n.quantize(step, rounding) for n in numbers for rounding in (ROUND_FLOOR, ROUND_CEILING)]
     around = [n + delta for n in numbers for delta in (0, -step, step)]
     if value_type.name == "int":
         around = [n for n in around if n == int(n)]

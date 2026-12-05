@@ -433,7 +433,7 @@ Probes come from these sources, in this order, de-duplicated after canonical ser
 
 1. The `given` of each accepted example, the witness of each decision, and the input a stale pick answered.
 2. Variants of those with one field replaced by a boundary value.
-3. Boundary values per type, combined pairwise: zero, one, domain minimum and maximum, empty values, every enumeration member, rounding midpoints for floats, day, month and year edges and offset differences for dates.
+3. Boundary values per type, combined pairwise: zero, one, domain minimum and maximum, empty values, every enumeration member, rounding midpoints for floats and for decimals with no declared places, day, month and year edges and offset differences for dates.
 4. Numbers and quoted words from the clause text and invariants, with their neighbors.
 5. Random inputs from the binding's domain, from a recorded seed.
 

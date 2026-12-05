@@ -8,6 +8,7 @@ from spec_ledger.checks import binding_hash, failures_path, ledger_path
 from spec_ledger.failures import Failure, load_failures, update_failures
 from spec_ledger.ledger import Binding, Ledger, load_ledger
 from spec_ledger.ledger_writer import edit_ledger
+from spec_ledger.questions import decisions_at_stake
 from spec_ledger.reader import SOURCE_CHANGED, anchor_matches, read_spec
 from spec_ledger.records import binding_of
 from spec_ledger.values import parse_value
@@ -72,9 +73,9 @@ def confirm_binding(root: Path, spec: str, clause: str, seen: str | None = None)
 def confirm_text(
     root: Path, spec: str, clauses: Sequence[str], keep: Sequence[str] = (), seen: dict | None = None
 ) -> None:
-    """Accept the spec's new text for these clauses. Earlier passes become out of date, and a decision not
-    named in `keep` stops counting or silencing (Q-77, Q-166, Q-172). Raises ValueError for a clause whose
-    text did not change."""
+    """Accept the spec's new text for these clauses. Earlier passes become out of date, and a decision at stake
+    but not named in `keep` stops counting or silencing (Q-77, Q-166, Q-172, Q-174). Raises ValueError
+    for a clause whose text did not change."""
     path = ledger_path(root, spec)
     ledger = load_ledger(path)
     matches = _matches(root, spec, ledger)
@@ -87,6 +88,8 @@ def confirm_text(
         if seen is not None and seen.get(clause_id) != changed[clause_id].hash:
             raise ValueError(f"the text of {clause_id} is no longer the one shown; look again")
 
+    at_stake = {decision.id for decision in decisions_at_stake(ledger, changed)}
+
     def accept(document: dict) -> None:
         for clause_id, block in changed.items():
             record = _clause_in(document, clause_id)
@@ -94,7 +97,7 @@ def confirm_text(
             record["anchor"]["headings"] = list(block.headings)
             record["anchor"]["hash"] = block.hash
         for decision in document.get("decisions", []):
-            if decision["clause"] not in changed:
+            if decision["id"] not in at_stake:
                 continue
             if decision["id"] not in keep:
                 decision["stale"] = "true"

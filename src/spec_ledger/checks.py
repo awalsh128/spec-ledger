@@ -7,6 +7,7 @@ import hashlib
 import json
 import posixpath
 import random
+from collections.abc import Callable
 from contextlib import nullcontext
 from dataclasses import asdict, dataclass, replace
 from datetime import UTC, datetime
@@ -73,7 +74,9 @@ def binding_hash(binding: Binding) -> str:
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
-def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
+def check_clause(
+    ledger: Ledger, clause_id: str, runner: Runner, rng: random.Random | None = None
+) -> ClauseCheck:
     errors = record_errors(ledger)
     if errors:
         return ClauseCheck(clause_id, RECORD_ERROR, "; ".join(errors))
@@ -89,7 +92,7 @@ def check_clause(ledger: Ledger, clause_id: str, runner: Runner) -> ClauseCheck:
     seeds: list[Seeds] = []
     for example in examples:
         try:
-            results.append((example.id, _check_example(example, binding, runner, seeds)))
+            results.append((example.id, _check_example(example, binding, runner, seeds, rng or random.SystemRandom())))
         except CannotStart as error:
             if not seeds:
                 return ClauseCheck(clause_id, None, str(error))
@@ -125,7 +128,9 @@ def checkable_binding(ledger: Ledger, clause_id: str) -> tuple[Binding | None, s
     return binding, ""
 
 
-def _check_example(example: Example, binding: Binding, runner: Runner, used: list[Seeds]) -> Run:
+def _check_example(
+    example: Example, binding: Binding, runner: Runner, used: list[Seeds], rng: random.Random
+) -> Run:
     """Run the example in fresh processes with different seeds (Q-57), noting the seeds in `used`.
 
     Raises CannotStart only when none of this example's runs started.
@@ -135,7 +140,7 @@ def _check_example(example: Example, binding: Binding, runner: Runner, used: lis
         for name, value_type in binding.inputs.items()
     }
     request = json.dumps({"id": "1", "call": binding.call, "inputs": inputs})
-    drawn = random.SystemRandom().sample(range(1, SEED_LIMIT), 2 * REPEATS)
+    drawn = rng.sample(range(1, SEED_LIMIT), 2 * REPEATS)
 
     runs = []
     for repeat in range(REPEATS):
@@ -247,18 +252,25 @@ def _read_outputs(encoded: object, declared: dict[str, ValueType]) -> dict[str, 
     return {name: decode(t, parts[name]) for name, t in declared.items()}
 
 
-def check_project(root: Path, runner: Runner | None = None) -> list[ClauseCheck]:
+def check_project(
+    root: Path,
+    runner: Runner | None = None,
+    clock: Callable[[], datetime] | None = None,
+    rng: random.Random | None = None,
+) -> list[ClauseCheck]:
     """Check every clause of every spec, then write the evidence and update the failures files."""
     # Imported here so that judging, and its tests, need no container code.
     from spec_ledger.docker_runner import DockerRunner
 
     config = load_config(root)
-    started = datetime.now(UTC)
+    clock = clock or (lambda: datetime.now(UTC))
+    rng = rng or random.SystemRandom()
+    started = clock()
     checks = []
     with nullcontext(runner) if runner else DockerRunner(root, config) as opened:
         for spec in config.specs:
             try:
-                found = _check_spec(root, spec, opened, started)
+                found = _check_spec(root, spec, opened, started, clock, rng)
             except LedgerError as error:
                 found = [ClauseCheck("-", RECORD_ERROR, str(error))]
             checks.extend(replace(check, spec=spec) for check in found)
@@ -273,7 +285,14 @@ def failures_path(root: Path, spec: str) -> Path:
     return (root / spec).with_suffix(".failures.yaml")
 
 
-def _check_spec(root: Path, spec: str, runner: Runner, started: datetime) -> list[ClauseCheck]:
+def _check_spec(
+    root: Path,
+    spec: str,
+    runner: Runner,
+    started: datetime,
+    clock: Callable[[], datetime],
+    rng: random.Random,
+) -> list[ClauseCheck]:
     """Every clause in one spec's ledger, or one line saying why there is none."""
     path = ledger_path(root, spec)
     if not path.exists():
@@ -296,17 +315,17 @@ def _check_spec(root: Path, spec: str, runner: Runner, started: datetime) -> lis
     entries = {e.clause: e for e in load_failures(path) if e.kind == PROPERTY}
     checks, replayed = [], {}
     for clause in ledger.clauses:
-        check = check_clause(ledger, clause.id, runner)
+        check = check_clause(ledger, clause.id, runner, rng)
         if any(i.clause == clause.id for i in ledger.invariants) and not errors:
             # Stored sequences first, then a full pass in the same run (Q-40).
             entry = entries.get(clause.id)
             for name, sequences in (entry.replay if entry else {}).items():
-                replayed[clause.id, name] = replays_clean(ledger, clause.id, name, sequences, runner)
-            check = replace(check, properties=check_properties(ledger, clause.id, runner))
+                replayed[clause.id, name] = replays_clean(ledger, clause.id, name, sequences, runner, rng)
+            check = replace(check, properties=check_properties(ledger, clause.id, runner, rng=rng))
         checks.append(check)
     if not errors:
         try:
-            _record(root, spec, ledger, checks, runner, started, replayed)
+            _record(root, spec, ledger, checks, runner, started, replayed, clock)
         except (OSError, FailuresError) as error:
             checks.append(ClauseCheck("-", RECORD_ERROR, f"results could not be recorded: {error}"))
     return checks
@@ -320,9 +339,10 @@ def _record(
     runner: Runner,
     started: datetime,
     replayed: dict,
+    clock: Callable[[], datetime],
 ) -> None:
     recorded = _recorded(root, spec, ledger, checks, runner, started, replayed)
-    now = datetime.now(UTC)
+    now = clock()
 
     def apply(entries):
         by_key = {(entry.clause, entry.kind): entry for entry in entries}

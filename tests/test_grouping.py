@@ -2,7 +2,7 @@
 
 import pytest
 
-from spec_ledger.grouping import Split, merge, shrink, simpler_values
+from spec_ledger.grouping import SHRINK_ROUNDS, Split, merge, shrink, simpler_values
 from spec_ledger.ledger import Binding
 from spec_ledger.values import ValueType
 
@@ -74,3 +74,26 @@ def test_shrink_rejects_an_input_where_other_fields_differ():
     original = split(873, 0, 5)
 
     assert shrink(original, BINDING, [], other_field) == original
+
+
+# The round cap at three points; one step per round, and two rounds are needed to reach 0 from 2.
+@pytest.mark.parametrize(("rounds", "reached"), [(1, 1), (2, 0), (3, 0)], ids=["below", "at", "above"])
+def test_shrink_goes_no_further_than_the_rounds_allowed(rounds, reached):
+    binding = Binding("m:f", {"n": ValueType("int")}, {"out": ValueType("int")}, (), None)
+    witness = Split({"n": 2}, ("1", "2"), ({"out": "1"}, {"out": "2"}))
+    best = [2]
+
+    def one_step_down(inputs):
+        for each in inputs:
+            if each["n"] == best[0] - 1:
+                best[0] -= 1
+                return [Split(each, witness.shown, witness.outputs)]
+        return []
+
+    found = shrink(witness, binding, [], one_step_down, rounds=rounds)
+
+    assert found.inputs == {"n": reached}
+
+
+def test_shrink_rounds_shipped_value():
+    assert SHRINK_ROUNDS == 20

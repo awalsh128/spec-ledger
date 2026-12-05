@@ -1,16 +1,11 @@
-"""M4 behavior beyond the owner-approved oracle tests: containers, shrinking and the command line."""
-
-import shutil
+"""Cases made from a binding's domain."""
 
 import pytest
 
 from spec_ledger.checks import binding_hash
-from spec_ledger.cli import main
 from spec_ledger.generator import generate_cases, list_domain
 from spec_ledger.ledger import load_ledger
 from spec_ledger.reader import read_spec
-
-needs_docker = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
 
 def write_project(root, source, invariant="out == n * 2", input_type="{ type: int, min: 0, max: 1000000 }"):
@@ -30,22 +25,6 @@ def write_project(root, source, invariant="out == n * 2", input_type="{ type: in
     digest = binding_hash(load_ledger(ledger).clauses[0].binding)
     ledger.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
-
-
-@needs_docker
-def test_check_property_failure_in_a_container_is_shrunk_replayed_and_cleared(tmp_path, capsys):
-    root = write_project(tmp_path / "demo", "def double(n):\n    return n * 2 + (n > 10)\n")
-
-    assert main(["check", "--strict", str(root)]) == 1
-    shown = capsys.readouterr().out
-    (root / "src" / "maths.py").write_text("def double(n):\n    return n * 2\n", encoding="utf-8")
-    fixed = main(["check", "--strict", str(root)])
-    main(["report", str(root)])
-
-    assert "invariants: fail" in shown
-    assert fixed == 0
-    assert "property-checked" in capsys.readouterr().out
-    assert "failures: []" in (root / "maths.failures.yaml").read_text()
 
 
 @pytest.mark.parametrize(

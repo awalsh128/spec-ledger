@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from spec_ledger.config import ConfigError, load_config
@@ -68,20 +70,31 @@ def test_load_config_pattern_that_cannot_match_is_an_error_naming_it(project, pa
     ("specs", "files", "problem"),
     [
         pytest.param("[pricng.md]", ("pricing.md",), "pricng.md", id="mistyped-file"),
-        pytest.param("['specs/**.md']", ("specs/a.md",), "specs/**.md", id="invalid-pattern"),
         pytest.param("['docs/a.*']", ("docs/a.md", "docs/a.txt"), "same ledger", id="two-specs-one-ledger"),
     ],
 )
 def test_load_config_specs_that_cannot_be_checked_are_an_error(project, specs, files, problem):
     root = project(specs, *files)
 
-    try:
-        config = load_config(root)
-    except ConfigError as error:
-        assert problem in str(error)
-        return
-    # Python 3.13 accepts `**.md` as a pattern; matching is then fine.
-    assert problem == "specs/**.md" and config.specs == ("specs/a.md",)
+    with pytest.raises(ConfigError) as raised:
+        load_config(root)
+
+    assert problem in str(raised.value)
+
+
+@pytest.mark.skipif(sys.version_info >= (3, 13), reason="Python 3.13 accepts `**.md` as a pattern")
+def test_load_config_pattern_python_cannot_read_is_an_error_naming_it(project):
+    root = project("['specs/**.md']", "specs/a.md")
+
+    with pytest.raises(ConfigError, match="invalid pattern"):
+        load_config(root)
+
+
+@pytest.mark.skipif(sys.version_info < (3, 13), reason="before Python 3.13 `**.md` is refused")
+def test_load_config_double_star_before_a_suffix_matches(project):
+    root = project("['specs/**.md']", "specs/a.md")
+
+    assert load_config(root).specs == ("specs/a.md",)
 
 
 def test_load_config_pattern_skips_ledgers_and_installed_packages(project):
@@ -97,3 +110,16 @@ def test_load_config_same_file_written_two_ways_is_listed_once(project):
     root = project("[./b.md, '*.md']", "a.md", "b.md")
 
     assert load_config(root).specs == ("b.md", "a.md")
+
+
+@pytest.mark.parametrize(("value", "accepted"), [(-1, False), (0, False), (1, True)], ids=["below", "zero", "one"])
+def test_load_config_limit_must_be_at_least_one(project, value, accepted):
+    root = project("[a.md]", "a.md")
+    path = root / "spec-ledger.yaml"
+    path.write_text(path.read_text() + f"limits: {{ case_seconds: {value} }}\n", encoding="utf-8")
+
+    if accepted:
+        assert load_config(root).limits.case_seconds == value
+        return
+    with pytest.raises(ConfigError, match="limits"):
+        load_config(root)

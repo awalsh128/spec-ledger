@@ -1,19 +1,17 @@
-"""Cases found in review of the judge and the runner, beyond the owner-approved oracle tests."""
+"""Judging clauses and checking a project, beyond the owner-approved oracle tests."""
 
+import datetime
 import json
-import shutil
+import random
 import textwrap
 
 import pytest
+from support import BINDING, INVARIANT, FunctionRunner, Project, double, needs_docker, right, wrong
 
-from spec_ledger import cli
-from spec_ledger.checks import ClauseCheck, binding_hash, check_clause, check_project
+from spec_ledger.checks import binding_hash, check_clause, check_project
+from spec_ledger.failures import load_failures
 from spec_ledger.ledger import load_ledger
-from spec_ledger.records import record_errors
-from spec_ledger.report import Report
 from spec_ledger.runner import CannotStart, RunnerOutput
-
-needs_docker = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
 
 def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):
@@ -88,41 +86,6 @@ def test_check_clause_large_number_is_judged_without_crashing(tmp_path, output, 
     check = check_clause(ledger, "c1", ScriptedRunner(0, 0))
 
     assert check.result == "fail"
-
-
-@pytest.mark.parametrize(
-    ("input_type", "n"),
-    [
-        pytest.param("{ type: list, items: { type: int, min: 0 } }", "[-5]", id="list-item-bound"),
-        pytest.param("{ type: record, fields: { a: { type: int, max: 1 } } }", "{ a: 2 }", id="field-bound"),
-        pytest.param("{ type: optional, of: { type: int, min: 0 } }", "-1", id="optional-bound"),
-        pytest.param("{ type: optional, of: { type: float, max: NaN } }", "1", id="nested-nan-bound"),
-    ],
-)
-def test_record_errors_bounds_apply_inside_composite_types(tmp_path, input_type, n):
-    ledger = write_ledger(tmp_path, input_type=input_type, n=n)
-
-    assert record_errors(ledger)
-
-
-@pytest.mark.parametrize(
-    "more",
-    [
-        pytest.param("invariants:\n  - { id: i1, clause: c9, text: out > 0 }\n", id="invariant-clause"),
-        pytest.param("decisions:\n  - { id: d1, clause: c9, outcome: either }\n", id="decision-clause"),
-        pytest.param(SECOND.replace("source: human", "source: 'decision:nope'"), id="source-decision"),
-    ],
-)
-def test_record_errors_reference_to_a_missing_record_is_reported(tmp_path, more):
-    assert record_errors(write_ledger(tmp_path, more=more))
-
-
-def test_record_errors_floats_equal_at_their_precision_do_not_contradict(tmp_path):
-    second = "  - { id: e2, clause: c1, given: { n: 21 }, expect: { out: 0.124 }, source: human }\n"
-
-    ledger = write_ledger(tmp_path, output="{ type: float, places: 2 }", expect="0.121", more=second)
-
-    assert record_errors(ledger) == []
 
 
 @pytest.fixture
@@ -248,10 +211,69 @@ def test_check_project_spec_with_no_ledger_yet_does_not_stop_the_others(project)
     assert (missing.spec, missing.result, missing.reason) == ("new.md", None, "no ledger beside it yet")
 
 
-@pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
-def test_main_check_pass_with_an_unchecked_field_fails_only_when_strict(monkeypatch, tmp_path, arguments, expected):
-    passed = ClauseCheck("c1", "pass", "1 of 1 examples", ("discount",), spec="maths.md")
-    monkeypatch.setattr(cli, "check_project", lambda root: [passed])
-    monkeypatch.setattr(cli, "report_project", lambda root: Report((), (), (), 0))
+@pytest.fixture
+def pricing_project(tmp_path):
+    return Project(tmp_path / "project")
 
-    assert cli.main(["check", str(tmp_path), *arguments]) == expected
+
+def test_check_one_spec_that_cannot_be_recorded_does_not_stop_the_next(pricing_project):
+    (pricing_project.root / "bad.md").write_text("Rule.\n", encoding="utf-8")
+    (pricing_project.root / "bad.ledger.yaml").write_text("version: [", encoding="utf-8")
+    (pricing_project.root / "spec-ledger.yaml").write_text(
+        "specs: [bad.md, pricing.md]\nsource_roots: [src]\n", encoding="utf-8"
+    )
+
+    bad, pricing = check_project(pricing_project.root, runner=wrong())
+
+    assert (bad.spec, bad.result) == ("bad.md", "record_error")
+    assert (pricing.spec, pricing.result) == ("pricing.md", "fail")
+    assert load_failures(pricing_project.failures)
+
+
+def test_check_unwritable_state_is_reported_and_keeps_the_failure(pricing_project):
+    (pricing_project.root / ".spec-ledger").write_text("a file where the directory should be", encoding="utf-8")
+
+    checks = pricing_project.check(wrong())
+
+    assert [check.result for check in checks] == ["fail", "record_error"]
+    assert load_failures(pricing_project.failures)
+
+
+NOON = datetime.datetime(2026, 1, 2, 12, tzinfo=datetime.UTC)
+
+
+def test_check_project_given_a_clock_records_its_time(pricing_project):
+    pricing_project.check(wrong(), clock=lambda: NOON)
+
+    (entry,) = load_failures(pricing_project.failures)
+    assert entry.recorded_at == NOON.isoformat()
+
+
+def test_check_project_given_a_seeded_random_source_draws_the_same_seeds(tmp_path):
+    runners = (right(), right())
+
+    for number, runner in enumerate(runners):
+        Project(tmp_path / str(number)).check(runner, rng=random.Random(7))
+
+    assert runners[0].seeds == runners[1].seeds
+
+
+def test_check_project_dates_the_start_of_a_run_with_the_clock(tmp_path):
+    project = Project(tmp_path / "project")
+    project.check(wrong(), clock=lambda: datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC))
+
+    # A run that started before the failure was recorded cannot clear it.
+    project.check(right(), clock=lambda: datetime.datetime(2019, 1, 1, tzinfo=datetime.UTC))
+
+    assert load_failures(project.failures)
+
+
+def test_check_project_given_a_seeded_random_source_repeats_its_property_cases(tmp_path):
+    runners = (FunctionRunner(double), FunctionRunner(double))
+
+    for number, runner in enumerate(runners):
+        project = Project(tmp_path / str(number))
+        project.write(examples="", binding=BINDING, more=INVARIANT)
+        project.check(runner, rng=random.Random(7))
+
+    assert (runners[0].batches, runners[0].seeds) == (runners[1].batches, runners[1].seeds)

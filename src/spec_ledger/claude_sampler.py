@@ -54,8 +54,10 @@ def build_image() -> str:
 class ClaudeSampler:
     identity = IMAGE
 
-    def __init__(self):
-        self._image: str | None = None
+    def __init__(self, image: str | None = None, output_limit: int = OUTPUT_LIMIT):
+        """Without an image, one is built before the first session."""
+        self._image = image
+        self._output_limit = output_limit
 
     def sample(self, prompt: str) -> Sample:
         if self._image is None:
@@ -72,7 +74,7 @@ class ClaudeSampler:
             # Stopping the client leaves the container running, with its network and login.
             subprocess.run(["docker", "rm", "--force", name], capture_output=True)
             raise
-        if len(output) > OUTPUT_LIMIT:
+        if len(output) > self._output_limit:
             raise CannotStart("the session wrote too much to be checked")
         return read_stream(output)
 

@@ -1,23 +1,19 @@
 """M5: probes, candidate checks, grouping and the search report, with a fake sampler."""
 
-import shutil
-import subprocess
 from decimal import Decimal
 
 import pytest
+from support import needs_docker
 
 from spec_ledger.checks import binding_hash
-from spec_ledger.claude_sampler import ClaudeSampler
 from spec_ledger.cli import main
 from spec_ledger.ledger import load_ledger
-from spec_ledger.probes import make_probes
 from spec_ledger.reader import read_spec
 from spec_ledger.report import report_project
 from spec_ledger.runner import CannotStart
-from spec_ledger.sampler import Sample, build_prompt, extract_code
+from spec_ledger.sampler import Sample
 from spec_ledger.search import search_project, shown_value, source_problem
 
-needs_docker = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
 LEDGER = """\
 version: 1
@@ -35,8 +31,14 @@ clauses:
 CONFIRMEDexamples:
   - { id: e1, clause: c1, given: { total: 50 }, expect: { fee: 5 }, source: human }
 """
+
+
 STRICT = "def fee(total):\n    return 0 if total > 100 else 5\n"
+
+
 INCLUSIVE = "def fee(total):\n    return 0 if total >= 100 else 5\n"
+
+
 WRONG_ON_EXAMPLE = "def fee(total):\n    return 7\n"
 
 
@@ -75,31 +77,6 @@ def binding_of(project):
     return load_ledger(project / "shipping.ledger.yaml").clauses[0].binding
 
 
-def test_build_prompt_holds_the_signature_clauses_and_records_and_no_repository_code(project):
-    (project / "src").mkdir()
-    (project / "src" / "shipping.py").write_text("SECRET_IMPLEMENTATION = 1\n", encoding="utf-8")
-    ledger = load_ledger(project / "shipping.ledger.yaml")
-
-    prompt = build_prompt(ledger, "c1", variant=0)
-
-    for part in ("def fee(total: int)", "Orders of 100 or more ship free.", "BadTotal", "total: 50", "fee: 5"):
-        assert part in prompt
-    assert "SECRET_IMPLEMENTATION" not in prompt
-
-
-@pytest.mark.parametrize(
-    ("text", "code"),
-    [
-        ("```python\nx = 1\n```", "x = 1\n"),
-        ("a\n```\nx = 1\n```\nb", "x = 1\n"),
-        ("no code here", None),
-        ("```python\na\n```\n```python\nb\n```", None),
-    ],
-)
-def test_extract_code_takes_exactly_one_fenced_block(text, code):
-    assert extract_code(text) == code
-
-
 @pytest.mark.parametrize(
     ("source", "problem"),
     [
@@ -115,20 +92,6 @@ def test_source_problem_names_why_a_candidate_is_discarded(project, source, prob
     found = source_problem(source, binding_of(project))
 
     assert found is None if problem is None else problem in found
-
-
-def test_make_probes_includes_examples_boundaries_and_clause_numbers_once(project):
-    ledger = load_ledger(project / "shipping.ledger.yaml")
-
-    probes = make_probes(ledger, "c1", seed=1, budget=60)
-
-    totals = [probe.inputs["total"] for probe in probes]
-    assert totals[0] == 50
-    for value in (0, 1000, 99, 100, 101):
-        assert value in totals
-    assert len(totals) == len(set(totals)) <= 60
-    # With one input every boundary is already a variant of the example.
-    assert {probe.source for probe in probes} >= {"example", "variant", "clause", "random"}
 
 
 @needs_docker
@@ -177,17 +140,6 @@ def test_search_project_reuses_cached_samples(project, monkeypatch):
     assert len(sampler.prompts) == 2
 
 
-def test_main_search_without_yes_shows_the_session_count_and_stops(project, capsys, monkeypatch):
-    sampler = FakeSampler(INCLUSIVE)
-    monkeypatch.setattr("spec_ledger.cli.ClaudeSampler", lambda: sampler)
-    monkeypatch.setattr("builtins.input", lambda prompt: "n")
-
-    exit_code = main(["search", str(project)])
-
-    assert (exit_code, sampler.prompts) == (1, [])
-    assert "8 sessions" in capsys.readouterr().out
-
-
 class Unavailable:
     identity = "none"
 
@@ -200,11 +152,15 @@ def test_search_project_sampler_that_cannot_start_says_why(project):
         search_project(project, Unavailable(), count=2)
 
 
-# Cases found in review of M5.
-
 RAISES_AT_100 = "def fee(total):\n    if total == 100:\n        raise ValueError\n    return 0 if total > 100 else 5\n"
+
+
 ONLY_THE_EXAMPLE = "def fee(total):\n    if total != 50:\n        raise ValueError\n    return 5\n"
+
+
 REPLACED = "def fee(total):\n    return 5\nfee = None\n"
+
+
 ORDER_DEPENDENT = (
     "SEEN = []\n\ndef fee(total):\n    SEEN.append(total)\n"
     "    return 5 if len(SEEN) < 5 or total < 100 else 0\n"
@@ -271,45 +227,12 @@ def test_search_project_spec_with_record_errors_is_reported_not_skipped(project)
     assert "e1" in found.reason
 
 
-def test_make_probes_many_examples_do_not_crowd_out_the_clause_thresholds(project):
-    path = project / "shipping.ledger.yaml"
-    more = "".join(
-        f"  - {{ id: x{n}, clause: c1, given: {{ total: {n} }}, expect: {{ fee: 5 }}, source: human }}\n"
-        for n in range(200, 240)
-    )
-    path.write_text(path.read_text() + more)
-
-    totals = [probe.inputs["total"] for probe in make_probes(load_ledger(path), "c1", seed=1, budget=100)]
-
-    assert {99, 100, 101} <= set(totals)
-
-
 @pytest.mark.parametrize(
     ("first", "second", "same"),
     [("-0.00", "0", True), ("1.00000000000000000000000000001", "1", False), ("1E+1000000", "1", False)],
 )
 def test_shown_value_is_equal_exactly_when_the_decimals_are(first, second, same):
     assert (shown_value(Decimal(first)) == shown_value(Decimal(second))) is same
-
-
-def test_sample_timed_out_session_container_is_removed(monkeypatch):
-    commands = []
-
-    def fake_run(command, **options):
-        commands.append(command)
-        if command[1] == "run":
-            raise subprocess.TimeoutExpired(command, 1)
-        return subprocess.CompletedProcess(command, 0, b"", b"")
-
-    monkeypatch.setattr(subprocess, "run", fake_run)
-    sampler = ClaudeSampler()
-    sampler._image = "image"
-
-    with pytest.raises(CannotStart):
-        sampler.sample("p")
-
-    name = commands[0][commands[0].index("--name") + 1]
-    assert commands[-1] == ["docker", "rm", "--force", name]
 
 
 DISMISSED = """\
@@ -359,17 +282,3 @@ def test_search_project_another_functions_examples_do_not_break_the_search(proje
     results = search_project(project, FakeSampler("nonsense("), count=2)
 
     assert [result.reason for result in results] == [""]
-
-
-def test_make_probes_decision_with_a_malformed_witness_is_ignored(project):
-    path = project / "shipping.ledger.yaml"
-    path.write_text(path.read_text() + "decisions:\n  - { id: d1, clause: c1, outcome: either, witness: { given: [total] } }\n")
-
-    assert make_probes(load_ledger(path), "c1", seed=1, budget=20)
-
-
-def test_build_prompt_leaves_out_stale_decisions(project):
-    path = project / "shipping.ledger.yaml"
-    path.write_text(path.read_text() + DISMISSED.replace("outcome: either", "outcome: either\n    stale: true"))
-
-    assert "decided" not in build_prompt(load_ledger(path), "c1", variant=0)

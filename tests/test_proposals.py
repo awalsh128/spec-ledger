@@ -2,11 +2,11 @@
 
 import pytest
 
-from spec_ledger.checks import binding_hash
-from spec_ledger.ledger import load_ledger
-from spec_ledger.proposals import accept_proposal, discard_proposal, proposed
-from spec_ledger.questions import Question, store_search
-from spec_ledger.reader import read_spec
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.review.proposals import accept_proposal, discard_proposal, proposed
+from spec_ledger.ambiguity.questions import Question, store_search
+from spec_ledger.spec.reader import read_spec
 
 
 SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML, YAMLError
 
-from spec_ledger.ledger import FORMAT_VERSION, LedgerError, load_ledger
+from spec_ledger.spec.ledger import FORMAT_VERSION, LedgerError, load_ledger
 from spec_ledger.store import locked, replace_file
 
 

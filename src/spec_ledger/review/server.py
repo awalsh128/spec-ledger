@@ -6,20 +6,20 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from spec_ledger.answers import Answer, answer_question, remove_decision
+from spec_ledger.review.answers import Answer, answer_question, remove_decision
 from spec_ledger.config import ConfigError, load_config
-from spec_ledger.confirm import (
+from spec_ledger.review.confirm import (
     confirm_binding,
     confirm_removed_check,
     confirm_removed_clause,
     confirm_text,
 )
 from spec_ledger.events import PAGE, log_event
-from spec_ledger.failures import FailuresError
-from spec_ledger.ledger import LedgerError
-from spec_ledger.pages import Page
-from spec_ledger.proposals import accept_proposal, discard_proposal
-from spec_ledger.runner import Runner
+from spec_ledger.judging.failures import FailuresError
+from spec_ledger.spec.ledger import LedgerError
+from spec_ledger.review.pages import Page
+from spec_ledger.review.proposals import accept_proposal, discard_proposal
+from spec_ledger.runners.runner import Runner
 
 LOOPBACK = "127.0.0.1"
 FORM_LIMIT = 1_000_000

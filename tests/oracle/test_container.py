@@ -9,8 +9,8 @@ import textwrap
 
 import pytest
 
-from spec_ledger.checks import binding_hash, check_project
-from spec_ledger.ledger import load_ledger
+from spec_ledger.judging.checks import binding_hash, check_project
+from spec_ledger.spec.ledger import load_ledger
 
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 

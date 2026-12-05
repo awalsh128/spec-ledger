@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import NamedTuple
 
-from spec_ledger.ledger import Binding
-from spec_ledger.values import bounds, ValueType
+from spec_ledger.spec.ledger import Binding
+from spec_ledger.spec.values import bounds, ValueType
 
 SHRINK_ROUNDS = 20
 

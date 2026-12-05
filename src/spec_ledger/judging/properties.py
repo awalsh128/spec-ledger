@@ -5,14 +5,23 @@ import random
 from dataclasses import asdict, dataclass
 from typing import NamedTuple
 
-from spec_ledger.judge import ERROR, FAIL, FLAKY, PASS, RECORD_ERROR, Run, checkable_binding, read_reply
-from spec_ledger.compare import encode
-from spec_ledger.generator import generate_cases, list_domain, to_written
-from spec_ledger.invariants import InvariantError, ParsedInvariant, parse_invariant
-from spec_ledger.ledger import Binding, Ledger
-from spec_ledger.records import record_errors
-from spec_ledger.runner import SEED_LIMIT, CannotStart, Runner, Seeds
-from spec_ledger.values import bounds, parse_value
+from spec_ledger.judging.judge import (
+    ERROR,
+    FAIL,
+    FLAKY,
+    PASS,
+    RECORD_ERROR,
+    Run,
+    checkable_binding,
+    read_reply,
+)
+from spec_ledger.judging.compare import encode
+from spec_ledger.judging.generator import generate_cases, list_domain, to_written
+from spec_ledger.spec.invariants import InvariantError, ParsedInvariant, parse_invariant
+from spec_ledger.spec.ledger import Binding, Ledger
+from spec_ledger.spec.records import record_errors
+from spec_ledger.runners.runner import SEED_LIMIT, CannotStart, Runner, Seeds
+from spec_ledger.spec.values import bounds, parse_value
 
 TOO_FEW = "too_few"
 NEEDED = 100  # evaluated cases, unless the whole domain is smaller (Q-20, Q-30)

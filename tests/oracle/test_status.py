@@ -7,7 +7,7 @@ from conftest import DEMO_EXAMPLE
 from functions import FunctionRunner
 from projects import CODE_1, CODE_2, SECOND_EXAMPLE, Project, right, wrong
 
-from spec_ledger.status import Facts, headline
+from spec_ledger.judging.status import Facts, headline
 
 ROWS = (
     "source_changed",

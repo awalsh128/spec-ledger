@@ -3,8 +3,8 @@
 import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE, FakeRunner
 
-from spec_ledger.checks import check_clause
-from spec_ledger.records import record_errors
+from spec_ledger.judging.checks import check_clause
+from spec_ledger.spec.records import record_errors
 
 SECOND_EXAMPLE = DEMO_EXAMPLE.replace("id: e1", "id: e2")
 

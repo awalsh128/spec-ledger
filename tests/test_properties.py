@@ -6,8 +6,8 @@ import random
 import pytest
 from support import BINDING, INVARIANT, FunctionRunner, double, make_ledger  # noqa: F401
 
-from spec_ledger.properties import SHRINK_RUNS, check_properties
-from spec_ledger.runner import CannotStart, RunnerOutput
+from spec_ledger.judging.properties import SHRINK_RUNS, check_properties
+from spec_ledger.runners.runner import CannotStart, RunnerOutput
 
 
 def invariant(text):

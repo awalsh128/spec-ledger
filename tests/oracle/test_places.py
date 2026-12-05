@@ -2,7 +2,7 @@
 
 import pytest
 
-from spec_ledger.records import record_errors
+from spec_ledger.spec.records import record_errors
 
 AMOUNT = "{ type: decimal, places: 2 }"
 SHAPES = {

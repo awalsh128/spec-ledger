@@ -15,14 +15,14 @@ from projects import SECOND_EXAMPLE, SPEC_TEXT, Project, right, wrong
 from test_property_status import BINDING, EXAMPLE, INVARIANT, check, double, property_entry, wrong_above
 
 from spec_ledger.cli import main
-from spec_ledger.confirm import (
+from spec_ledger.review.confirm import (
     confirm_binding,
     confirm_removed_check,
     confirm_removed_clause,
     confirm_text,
 )
-from spec_ledger.ledger import load_ledger
-from spec_ledger.server import make_server
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.review.server import make_server
 
 NEW_TEXT = "Gold members get 15% off."
 DECISIONS = """\

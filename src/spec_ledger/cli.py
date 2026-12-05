@@ -7,18 +7,18 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.checks import check_project
-from spec_ledger.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
-from spec_ledger.claude_sampler import ClaudeSampler
+from spec_ledger.judging.checks import check_project
+from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
+from spec_ledger.ambiguity.claude_sampler import ClaudeSampler
 from spec_ledger.config import ConfigError, load_config
 from spec_ledger.events import command_origin, log_event
-from spec_ledger.ledger import Binding, LedgerError, load_ledger
-from spec_ledger.reader import ProposedClause, Reading, read_spec
-from spec_ledger.report import report_project
-from spec_ledger.runner import CannotStart, Runner
-from spec_ledger.sampler import Sampler
-from spec_ledger.search import CANDIDATES, SearchResult, search_project, searchable
-from spec_ledger.server import make_server
+from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
+from spec_ledger.spec.reader import ProposedClause, Reading, read_spec
+from spec_ledger.judging.report import report_project
+from spec_ledger.runners.runner import CannotStart, Runner
+from spec_ledger.ambiguity.sampler import Sampler
+from spec_ledger.ambiguity.search import CANDIDATES, SearchResult, search_project, searchable
+from spec_ledger.review.server import make_server
 from spec_ledger.setup import AGENT_LINE, draft_binding, init_project
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")

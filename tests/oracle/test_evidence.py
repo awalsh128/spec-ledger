@@ -7,10 +7,10 @@ import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE
 from projects import CODE_2, SECOND_EXAMPLE, Project, right
 
-from spec_ledger import evidence
+from spec_ledger.judging import evidence
 from spec_ledger.config import load_config
-from spec_ledger.docker_runner import DockerRunner
-from spec_ledger.ledger import load_ledger
+from spec_ledger.runners.docker_runner import DockerRunner
+from spec_ledger.spec.ledger import load_ledger
 
 
 @pytest.fixture

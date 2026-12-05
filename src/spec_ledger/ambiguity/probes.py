@@ -5,10 +5,17 @@ import re
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
-from spec_ledger.generator import generate_cases, to_written
-from spec_ledger.ledger import Binding, Ledger
-from spec_ledger.records import GENERATED, accepted_examples, binding_of, check_places, read_input, sharing
-from spec_ledger.values import bounds, ValueType, parse_value
+from spec_ledger.judging.generator import generate_cases, to_written
+from spec_ledger.spec.ledger import Binding, Ledger
+from spec_ledger.spec.records import (
+    GENERATED,
+    accepted_examples,
+    binding_of,
+    check_places,
+    read_input,
+    sharing,
+)
+from spec_ledger.spec.values import bounds, ValueType, parse_value
 
 BUDGET = 200
 NUMBER_OR_QUOTED = re.compile(r'-?\d+(?:\.\d+)?|"([^"]*)"|\'([^\']*)\'')

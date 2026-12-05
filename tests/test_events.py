@@ -12,10 +12,10 @@ from support import DEMO_EXAMPLE, Project, right
 
 from spec_ledger.cli import main
 from spec_ledger.events import log_event
-from spec_ledger.ledger import load_ledger
-from spec_ledger.questions import Question, store_search
-from spec_ledger.runner import CannotStart
-from spec_ledger.server import make_server
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.ambiguity.questions import Question, store_search
+from spec_ledger.runners.runner import CannotStart
+from spec_ledger.review.server import make_server
 
 WITNESS = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "21"}
 READINGS = ({"total": "142.00", "discount": "58.00"}, {"total": "143.00", "discount": "57.00"})

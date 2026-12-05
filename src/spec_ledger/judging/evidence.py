@@ -11,8 +11,8 @@ from pathlib import Path
 
 from ruamel.yaml import YAML, YAMLError
 
-from spec_ledger.ledger import Ledger
-from spec_ledger.records import accepted_examples, binding_of
+from spec_ledger.spec.ledger import Ledger
+from spec_ledger.spec.records import accepted_examples, binding_of
 from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 
 ORACLE_VERSION = "2"  # raise it when the judge or a fixed run limit changes what can pass

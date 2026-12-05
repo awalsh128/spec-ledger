@@ -11,12 +11,12 @@ from collections.abc import Collection, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
-from spec_ledger.compare import Mismatch, canonical
-from spec_ledger.invariants import InvariantError, parse_invariant
-from spec_ledger.ledger import DISMISSING_OUTCOMES, Binding, Decision, Ledger
-from spec_ledger.records import RAISES, accepted_examples, binding_of, sharing
+from spec_ledger.judging.compare import Mismatch, canonical
+from spec_ledger.spec.invariants import InvariantError, parse_invariant
+from spec_ledger.spec.ledger import DISMISSING_OUTCOMES, Binding, Decision, Ledger
+from spec_ledger.spec.records import RAISES, accepted_examples, binding_of, sharing
 from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
-from spec_ledger.values import EMPTY_SPELLINGS, ValueType, parse_value
+from spec_ledger.spec.values import EMPTY_SPELLINGS, ValueType, parse_value
 
 SEARCHED, NOT_COMPLETED = "searched", "not completed"
 

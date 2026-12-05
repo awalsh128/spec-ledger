@@ -7,11 +7,11 @@ from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from spec_ledger import evidence
+from spec_ledger.judging import evidence
 from spec_ledger.config import load_config
-from spec_ledger.docker_runner import DockerRunner
-from spec_ledger.evidence import Evidence, Keys, check_hash, store_evidence
-from spec_ledger.failures import (
+from spec_ledger.runners.docker_runner import DockerRunner
+from spec_ledger.judging.evidence import Evidence, Keys, check_hash, store_evidence
+from spec_ledger.judging.failures import (
     EXAMPLES,
     PROPERTY,
     ClauseRun,
@@ -22,12 +22,21 @@ from spec_ledger.failures import (
     load_failures,
     update_failures,
 )
-from spec_ledger.judge import ERROR, FAIL, FLAKY, PASS, RECORD_ERROR, ClauseCheck, binding_hash, check_clause
-from spec_ledger.ledger import Ledger, LedgerError, ledger_path, load_ledger
-from spec_ledger.properties import check_properties, replays_clean
-from spec_ledger.reader import MATCHED, match_clauses
-from spec_ledger.records import accepted_examples, binding_of, record_errors, stale_examples
-from spec_ledger.runner import CannotStart, Runner
+from spec_ledger.judging.judge import (
+    ERROR,
+    FAIL,
+    FLAKY,
+    PASS,
+    RECORD_ERROR,
+    ClauseCheck,
+    binding_hash,
+    check_clause,
+)
+from spec_ledger.spec.ledger import Ledger, LedgerError, ledger_path, load_ledger
+from spec_ledger.judging.properties import check_properties, replays_clean
+from spec_ledger.spec.reader import MATCHED, match_clauses
+from spec_ledger.spec.records import accepted_examples, binding_of, record_errors, stale_examples
+from spec_ledger.runners.runner import CannotStart, Runner
 
 
 def check_project(

@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from spec_ledger.values import UnsupportedTypeError, ValueType, parse_value
+from spec_ledger.spec.values import UnsupportedTypeError, ValueType, parse_value
 
 
 @pytest.mark.parametrize(

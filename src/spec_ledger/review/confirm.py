@@ -4,14 +4,14 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from spec_ledger.judge import binding_hash
-from spec_ledger.failures import Failure, failures_path, update_failures
-from spec_ledger.ledger import Binding, Ledger, ledger_path, load_ledger
-from spec_ledger.ledger_writer import edit_ledger
-from spec_ledger.questions import decisions_at_stake
-from spec_ledger.reader import SOURCE_CHANGED, match_clauses
-from spec_ledger.records import binding_of, clause_by_id, record_errors, stale_examples
-from spec_ledger.values import ValueType, bounds, parse_value
+from spec_ledger.judging.judge import binding_hash
+from spec_ledger.judging.failures import Failure, failures_path, update_failures
+from spec_ledger.spec.ledger import Binding, Ledger, ledger_path, load_ledger
+from spec_ledger.spec.ledger_writer import edit_ledger
+from spec_ledger.ambiguity.questions import decisions_at_stake
+from spec_ledger.spec.reader import SOURCE_CHANGED, match_clauses
+from spec_ledger.spec.records import binding_of, clause_by_id, record_errors, stale_examples
+from spec_ledger.spec.values import ValueType, bounds, parse_value
 
 def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None:
     """The person meant this deleted check to go (Q-31, Q-32). Raises ValueError for any other name, and for

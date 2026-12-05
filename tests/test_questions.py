@@ -2,9 +2,9 @@
 
 import pytest
 
-from spec_ledger.ledger import load_ledger
-from spec_ledger.questions import Question, is_settled, search_for, store_search
-from spec_ledger.records import binding_of
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.ambiguity.questions import Question, is_settled, search_for, store_search
+from spec_ledger.spec.records import binding_of
 
 LEDGER = """\
 version: 1

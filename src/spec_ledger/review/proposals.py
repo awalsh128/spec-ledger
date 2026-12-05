@@ -3,10 +3,10 @@
 import json
 from pathlib import Path
 
-from spec_ledger.failures import failures_path, load_failures
-from spec_ledger.ledger import Ledger, ledger_path, load_ledger
-from spec_ledger.ledger_writer import append, edit_ledger
-from spec_ledger.reader import ProposedClause, match_reading, read_spec
+from spec_ledger.judging.failures import failures_path, load_failures
+from spec_ledger.spec.ledger import Ledger, ledger_path, load_ledger
+from spec_ledger.spec.ledger_writer import append, edit_ledger
+from spec_ledger.spec.reader import ProposedClause, match_reading, read_spec
 from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 
 

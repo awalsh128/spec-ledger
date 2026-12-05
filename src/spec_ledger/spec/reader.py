@@ -10,7 +10,7 @@ from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
 from ruamel.yaml import YAML, YAMLError
 
-from spec_ledger.ledger import Clause
+from spec_ledger.spec.ledger import Clause
 
 SKIPPED_KINDS = {
     "fence": "code block",

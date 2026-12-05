@@ -3,7 +3,7 @@
 import pytest
 from conftest import FakeRunner, decimal, error_reply, record, value_reply
 
-from spec_ledger.checks import check_clause
+from spec_ledger.judging.checks import check_clause
 
 
 def one_output(declared, expect):

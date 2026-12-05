@@ -14,8 +14,8 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from spec_ledger.runner import CannotStart
-from spec_ledger.sampler import Sample
+from spec_ledger.runners.runner import CannotStart
+from spec_ledger.ambiguity.sampler import Sample
 
 CLI_VERSION = "2.1.337"
 BASE_IMAGE = "node:22-slim"

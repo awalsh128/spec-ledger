@@ -5,11 +5,11 @@ from conftest import DEMO_EXAMPLE
 from functions import BINDING, INVARIANT, FunctionRunner, double
 from projects import SECOND_EXAMPLE, Project, right, wrong
 
-from spec_ledger.answers import Answer, answer_question
-from spec_ledger.confirm import confirm_removed_check
-from spec_ledger.ledger import load_ledger
-from spec_ledger.questions import Question, store_search
-from spec_ledger.records import record_errors
+from spec_ledger.review.answers import Answer, answer_question
+from spec_ledger.review.confirm import confirm_removed_check
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.ambiguity.questions import Question, store_search
+from spec_ledger.spec.records import record_errors
 
 WITNESS = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "21"}
 OTHER_WITNESS = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "22"}

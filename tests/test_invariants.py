@@ -1,8 +1,8 @@
 """The invariant language."""
 
-from spec_ledger.invariants import parse_invariant
-from spec_ledger.ledger import Binding
-from spec_ledger.values import ValueType
+from spec_ledger.spec.invariants import parse_invariant
+from spec_ledger.spec.ledger import Binding
+from spec_ledger.spec.values import ValueType
 
 BINDING = Binding("shipping:fee", {"n": ValueType("int")}, {"fee": ValueType("int")}, (), None)
 

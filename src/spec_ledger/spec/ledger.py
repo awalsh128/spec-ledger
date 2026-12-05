@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML, YAMLError
 
-from spec_ledger.values import EMPTY_SPELLINGS, ValueType
+from spec_ledger.spec.values import EMPTY_SPELLINGS, ValueType
 
 FORMAT_VERSION = "1"
 DECISION_SOURCE_PREFIX = "decision:"

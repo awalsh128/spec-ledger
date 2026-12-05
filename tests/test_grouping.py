@@ -2,9 +2,9 @@
 
 import pytest
 
-from spec_ledger.grouping import SHRINK_ROUNDS, Split, merge, shrink, simpler_values
-from spec_ledger.ledger import Binding
-from spec_ledger.values import ValueType
+from spec_ledger.ambiguity.grouping import SHRINK_ROUNDS, Split, merge, shrink, simpler_values
+from spec_ledger.spec.ledger import Binding
+from spec_ledger.spec.values import ValueType
 
 BINDING = Binding(call="m:f", inputs={"n": ValueType("int", min="0", max="1000")}, outputs={"fee": ValueType("int")}, errors=(), confirmed=None)
 

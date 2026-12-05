@@ -7,7 +7,7 @@ import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE
 from projects import CODE_2, SECOND_EXAMPLE, Project, flaky, right, wrong
 
-from spec_ledger.failures import Failure, load_failures, update_failures
+from spec_ledger.judging.failures import Failure, load_failures, update_failures
 
 
 @pytest.fixture

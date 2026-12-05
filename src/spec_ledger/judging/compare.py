@@ -6,7 +6,7 @@ A runner reply encodes each value with the type it saw, as {"type": ..., "value"
 import datetime
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
 
-from spec_ledger.values import ValueType, decimal_places
+from spec_ledger.spec.values import ValueType, decimal_places
 
 # The largest float has 309 digits; the default context keeps only 28.
 FLOAT_DIGITS = 1000

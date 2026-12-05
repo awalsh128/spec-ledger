@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from spec_ledger.reader import anchor_states, read_spec
+from spec_ledger.spec.reader import anchor_states, read_spec
 
 SPECS_DIR = Path(__file__).parent / "fixtures" / "specs"
 FIXTURE_SPECS = sorted(SPECS_DIR.glob("*/spec.md"))

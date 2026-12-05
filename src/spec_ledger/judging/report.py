@@ -7,14 +7,21 @@ from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
-from spec_ledger import evidence, status
-from spec_ledger.checks import check_project
+from spec_ledger.judging import evidence, status
+from spec_ledger.judging.checks import check_project
 from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
-from spec_ledger.docker_runner import DockerRunner
-from spec_ledger.judge import PASS, binding_hash
-from spec_ledger.evidence import Evidence, Keys, check_hash, load_evidence
-from spec_ledger.failures import EXAMPLES, PROPERTY, Failure, FailuresError, failures_path, load_failures
-from spec_ledger.ledger import (
+from spec_ledger.runners.docker_runner import DockerRunner
+from spec_ledger.judging.judge import PASS, binding_hash
+from spec_ledger.judging.evidence import Evidence, Keys, check_hash, load_evidence
+from spec_ledger.judging.failures import (
+    EXAMPLES,
+    PROPERTY,
+    Failure,
+    FailuresError,
+    failures_path,
+    load_failures,
+)
+from spec_ledger.spec.ledger import (
     CONFIRMING_OUTCOMES,
     DECISION_SOURCE_PREFIX,
     Clause,
@@ -23,11 +30,11 @@ from spec_ledger.ledger import (
     ledger_path,
     load_ledger,
 )
-from spec_ledger.questions import SEARCHED, Question, records_hash, search_for
-from spec_ledger.reader import ORPHANED, SOURCE_CHANGED, match_clauses
-from spec_ledger.records import accepted_examples, binding_of, record_errors, stale_examples
-from spec_ledger.runner import CannotStart, Runner
-from spec_ledger.status import UNCHECKED, Facts, headline
+from spec_ledger.ambiguity.questions import SEARCHED, Question, records_hash, search_for
+from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses
+from spec_ledger.spec.records import accepted_examples, binding_of, record_errors, stale_examples
+from spec_ledger.runners.runner import CannotStart, Runner
+from spec_ledger.judging.status import UNCHECKED, Facts, headline
 
 NOT_COMMITTED = "records not committed"
 NOT_COMPARABLE = "record changes cannot be checked"

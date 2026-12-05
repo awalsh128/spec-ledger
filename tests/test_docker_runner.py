@@ -7,8 +7,8 @@ import pytest
 from support import Project
 
 from spec_ledger.config import load_config
-from spec_ledger.docker_runner import OUTPUT_LIMIT, STARTED, DockerRunner
-from spec_ledger.runner import Seeds
+from spec_ledger.runners.docker_runner import OUTPUT_LIMIT, STARTED, DockerRunner
+from spec_ledger.runners.runner import Seeds
 
 
 LIMIT = 100

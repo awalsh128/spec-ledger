@@ -6,9 +6,9 @@ from dataclasses import dataclass, replace
 from datetime import date
 from pathlib import Path
 
-from spec_ledger.failures import failures_path, load_failures
-from spec_ledger.invariants import InvariantError, parse_invariant
-from spec_ledger.ledger import (
+from spec_ledger.judging.failures import failures_path, load_failures
+from spec_ledger.spec.invariants import InvariantError, parse_invariant
+from spec_ledger.spec.ledger import (
     CONFIRMING_OUTCOMES,
     DECISION_SOURCE_PREFIX,
     DISMISSING_OUTCOMES,
@@ -19,10 +19,10 @@ from spec_ledger.ledger import (
     ledger_path,
     load_ledger,
 )
-from spec_ledger.ledger_writer import append, edit_ledger
-from spec_ledger.questions import RAISES, Question, records_hash, search_for
-from spec_ledger.records import binding_of, clause_by_id, record_errors
-from spec_ledger.values import parse_value
+from spec_ledger.spec.ledger_writer import append, edit_ledger
+from spec_ledger.ambiguity.questions import RAISES, Question, records_hash, search_for
+from spec_ledger.spec.records import binding_of, clause_by_id, record_errors
+from spec_ledger.spec.values import parse_value
 
 @dataclass(frozen=True)
 class Answer:

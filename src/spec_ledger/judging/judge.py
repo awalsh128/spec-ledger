@@ -10,14 +10,14 @@ import random
 from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, NamedTuple
 
-from spec_ledger.compare import Mismatch, canonical, decode, encode
-from spec_ledger.ledger import Binding, Example, Ledger
-from spec_ledger.records import RAISES, accepted_examples, binding_of, clause_by_id, record_errors
-from spec_ledger.runner import SEED_LIMIT, CannotStart, Runner, Seeds
-from spec_ledger.values import ValueType, parse_value
+from spec_ledger.judging.compare import Mismatch, canonical, decode, encode
+from spec_ledger.spec.ledger import Binding, Example, Ledger
+from spec_ledger.spec.records import RAISES, accepted_examples, binding_of, clause_by_id, record_errors
+from spec_ledger.runners.runner import SEED_LIMIT, CannotStart, Runner, Seeds
+from spec_ledger.spec.values import ValueType, parse_value
 
 if TYPE_CHECKING:
-    from spec_ledger.properties import PropertyCheck  # it is built on this module
+    from spec_ledger.judging.properties import PropertyCheck  # it is built on this module
 
 PASS, FAIL, FLAKY, ERROR, RECORD_ERROR = "pass", "fail", "flaky", "error", "record_error"
 REPEATS = 2

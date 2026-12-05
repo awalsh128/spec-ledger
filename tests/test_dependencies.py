@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from spec_ledger.docker_runner import dependency_lines
-from spec_ledger.runner import CannotStart
+from spec_ledger.runners.docker_runner import dependency_lines
+from spec_ledger.runners.runner import CannotStart
 
 REPOSITORY = Path(__file__).parent.parent
 

@@ -6,12 +6,12 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlencode
 
-from spec_ledger.answers import question_digest
-from spec_ledger.judge import binding_hash
+from spec_ledger.review.answers import question_digest
+from spec_ledger.judging.judge import binding_hash
 from spec_ledger.config import load_config
 from spec_ledger.events import PAGE, log_event
-from spec_ledger.failures import FailuresError, failures_path, load_failures
-from spec_ledger.ledger import (
+from spec_ledger.judging.failures import FailuresError, failures_path, load_failures
+from spec_ledger.spec.ledger import (
     DISMISSING_OUTCOMES,
     EITHER,
     IN_SPEC,
@@ -24,13 +24,13 @@ from spec_ledger.ledger import (
     ledger_path,
     load_ledger,
 )
-from spec_ledger.proposals import proposed
-from spec_ledger.questions import decisions_at_stake
-from spec_ledger.reader import ORPHANED, SOURCE_CHANGED, match_clauses
-from spec_ledger.records import binding_of, clause_by_id, sharing
-from spec_ledger.report import ClauseStatus, Report, report_project
-from spec_ledger.runner import Runner
-from spec_ledger.values import written_text
+from spec_ledger.review.proposals import proposed
+from spec_ledger.ambiguity.questions import decisions_at_stake
+from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses
+from spec_ledger.spec.records import binding_of, clause_by_id, sharing
+from spec_ledger.judging.report import ClauseStatus, Report, report_project
+from spec_ledger.runners.runner import Runner
+from spec_ledger.spec.values import written_text
 
 VIEWS = {"/": "Ledger", "/clauses": "Clauses", "/questions": "Questions"}
 STYLE = "body{font:15px system-ui;max-width:60em;margin:1em auto}section{border-top:1px solid #999;padding:.5em 0}"

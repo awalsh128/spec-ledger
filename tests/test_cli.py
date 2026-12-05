@@ -4,12 +4,12 @@ import pytest
 from support import BINDING, DEMO_EXAMPLE, INVARIANT, NeverStartsFirst, Project, double, needs_docker, right
 
 from spec_ledger import cli
-from spec_ledger.checks import binding_hash
+from spec_ledger.judging.checks import binding_hash
 from spec_ledger.cli import QUESTIONS_SHOWN, main, print_search
-from spec_ledger.ledger import load_ledger
-from spec_ledger.reader import read_spec
-from spec_ledger.sampler import Sample
-from spec_ledger.search import COMPLETED, CandidateReading, Disagreement, SearchResult
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.reader import read_spec
+from spec_ledger.ambiguity.sampler import Sample
+from spec_ledger.ambiguity.search import COMPLETED, CandidateReading, Disagreement, SearchResult
 
 
 def test_main_read_prints_clauses_and_skipped_blocks(tmp_path, capsys):

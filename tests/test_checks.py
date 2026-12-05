@@ -8,10 +8,10 @@ import textwrap
 import pytest
 from support import BINDING, INVARIANT, FunctionRunner, Project, double, needs_docker, right, wrong
 
-from spec_ledger.checks import binding_hash, check_clause, check_project
-from spec_ledger.failures import load_failures
-from spec_ledger.ledger import load_ledger
-from spec_ledger.runner import CannotStart, RunnerOutput
+from spec_ledger.judging.checks import binding_hash, check_clause, check_project
+from spec_ledger.judging.failures import load_failures
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.runners.runner import CannotStart, RunnerOutput
 
 
 def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):

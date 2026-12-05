@@ -4,10 +4,10 @@ from collections import Counter
 from collections.abc import Collection
 from itertools import combinations
 
-from spec_ledger.compare import Mismatch, canonical
-from spec_ledger.invariants import InvariantError, parse_invariant
-from spec_ledger.ledger import DECISION_SOURCE_PREFIX, Binding, Clause, Example, Invariant, Ledger
-from spec_ledger.values import UnsupportedTypeError, ValueType, decimal_places, parse_value
+from spec_ledger.judging.compare import Mismatch, canonical
+from spec_ledger.spec.invariants import InvariantError, parse_invariant
+from spec_ledger.spec.ledger import DECISION_SOURCE_PREFIX, Binding, Clause, Example, Invariant, Ledger
+from spec_ledger.spec.values import UnsupportedTypeError, ValueType, decimal_places, parse_value
 
 RAISES = "raises"
 GENERATED = "generated"

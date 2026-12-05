@@ -5,9 +5,9 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
-from spec_ledger.ledger import Ledger
-from spec_ledger.records import accepted_examples, binding_of, sharing
-from spec_ledger.values import ValueType
+from spec_ledger.spec.ledger import Ledger
+from spec_ledger.spec.records import accepted_examples, binding_of, sharing
+from spec_ledger.spec.values import ValueType
 
 TEMPLATE_VERSION = "1"
 # Fixed variants, so that samples spread without a temperature setting.

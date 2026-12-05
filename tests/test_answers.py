@@ -4,12 +4,12 @@ import datetime
 
 import pytest
 
-from spec_ledger.answers import Answer, answer_question, question_digest, remove_decision
-from spec_ledger.checks import binding_hash
-from spec_ledger.ledger import LedgerError, load_ledger
-from spec_ledger.questions import Question, search_for, store_search
-from spec_ledger.reader import read_spec
-from spec_ledger.records import binding_of, record_errors
+from spec_ledger.review.answers import Answer, answer_question, question_digest, remove_decision
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.spec.ledger import LedgerError, load_ledger
+from spec_ledger.ambiguity.questions import Question, search_for, store_search
+from spec_ledger.spec.reader import read_spec
+from spec_ledger.spec.records import binding_of, record_errors
 
 
 SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"

@@ -12,7 +12,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal, DecimalException, Overflow, localcontext
 
-from spec_ledger.ledger import Binding
+from spec_ledger.spec.ledger import Binding
 
 PRECISION = 1000
 OUTPUT_PREFIX = "out_"

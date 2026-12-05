@@ -9,8 +9,8 @@ import itertools
 import random
 from decimal import Decimal
 
-from spec_ledger.ledger import Binding
-from spec_ledger.values import bounds, EMPTY_SPELLINGS, ValueType
+from spec_ledger.spec.ledger import Binding
+from spec_ledger.spec.values import bounds, EMPTY_SPELLINGS, ValueType
 
 CASE_COUNT = 200  # leaves room for refused cases above the 100 a pass needs (Q-20)
 SMALL_DOMAIN = 100  # a smaller domain is listed in full (Q-30)

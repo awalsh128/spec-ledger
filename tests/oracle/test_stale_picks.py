@@ -8,11 +8,11 @@ import pytest
 from conftest import DEMO_EXAMPLE
 from projects import SECOND_EXAMPLE, Project, right
 
-from spec_ledger.answers import Answer, answer_question
-from spec_ledger.ledger import load_ledger
-from spec_ledger.questions import Question, store_search
-from spec_ledger.records import record_errors
-from spec_ledger.sampler import build_prompt
+from spec_ledger.review.answers import Answer, answer_question
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.ambiguity.questions import Question, store_search
+from spec_ledger.spec.records import record_errors
+from spec_ledger.ambiguity.sampler import build_prompt
 
 WITNESS = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "21"}
 PICKED = {"total": "143.00", "discount": "57.00"}

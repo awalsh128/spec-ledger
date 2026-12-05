@@ -15,22 +15,22 @@ from decimal import Decimal
 from pathlib import Path
 from typing import NamedTuple
 
-from spec_ledger.judge import ERROR, PASS, Run, check_clause, checkable_binding, read_reply
-from spec_ledger.compare import encode
+from spec_ledger.judging.judge import ERROR, PASS, Run, check_clause, checkable_binding, read_reply
+from spec_ledger.judging.compare import encode
 from spec_ledger.config import Config, Limits, load_config
-from spec_ledger.docker_runner import DockerRunner
-from spec_ledger.generator import to_written
-from spec_ledger.grouping import Split, merge, shrink
-from spec_ledger.invariants import ParsedInvariant, parse_invariant
-from spec_ledger.ledger import Binding, Ledger, load_ledger, ledger_path
-from spec_ledger.probes import Probe, make_probes
-from spec_ledger.properties import judge_case
-from spec_ledger.questions import RAISES, SEARCHED, Question, is_settled, store_search
-from spec_ledger.records import accepted_examples, binding_of, record_errors, sharing
-from spec_ledger.runner import CannotStart, Runner, Seeds
-from spec_ledger.sampler import TEMPLATE_VERSION, Sample, Sampler, build_prompt, extract_code
+from spec_ledger.runners.docker_runner import DockerRunner
+from spec_ledger.judging.generator import to_written
+from spec_ledger.ambiguity.grouping import Split, merge, shrink
+from spec_ledger.spec.invariants import ParsedInvariant, parse_invariant
+from spec_ledger.spec.ledger import Binding, Ledger, load_ledger, ledger_path
+from spec_ledger.ambiguity.probes import Probe, make_probes
+from spec_ledger.judging.properties import judge_case
+from spec_ledger.ambiguity.questions import RAISES, SEARCHED, Question, is_settled, store_search
+from spec_ledger.spec.records import accepted_examples, binding_of, record_errors, sharing
+from spec_ledger.runners.runner import CannotStart, Runner, Seeds
+from spec_ledger.ambiguity.sampler import TEMPLATE_VERSION, Sample, Sampler, build_prompt, extract_code
 from spec_ledger.store import STATE_DIR, replace_file, state_dir
-from spec_ledger.values import parse_value
+from spec_ledger.spec.values import parse_value
 
 CANDIDATES = 8
 COMPLETED, NOT_COMPLETED = "completed", "not completed"

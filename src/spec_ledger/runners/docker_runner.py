@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from spec_ledger.config import Config
-from spec_ledger.runner import CannotStart, RunnerOutput, Seeds
+from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 
 BASE_IMAGE = "python:3.12-slim"
 RUN_DIR = "/run/spec-ledger"

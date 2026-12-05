@@ -1,7 +1,7 @@
 import pytest
 
-from spec_ledger.ledger import LedgerError, load_ledger
-from spec_ledger.values import ValueType
+from spec_ledger.spec.ledger import LedgerError, load_ledger
+from spec_ledger.spec.values import ValueType
 
 LEDGER = """\
 version: 1

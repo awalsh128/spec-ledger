@@ -2,10 +2,10 @@
 
 import pytest
 
-from spec_ledger.checks import binding_hash
-from spec_ledger.generator import generate_cases, list_domain
-from spec_ledger.ledger import load_ledger
-from spec_ledger.reader import read_spec
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.judging.generator import generate_cases, list_domain
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.reader import read_spec
 
 
 def write_project(root, source, invariant="out == n * 2", input_type="{ type: int, min: 0, max: 1000000 }"):
@@ -42,8 +42,8 @@ def write_project(root, source, invariant="out == n * 2", input_type="{ type: in
     ],
 )
 def test_generate_cases_stay_in_the_domain_and_read_back_from_their_written_form(tmp_path, input_type):
-    from spec_ledger.generator import to_written
-    from spec_ledger.values import parse_value
+    from spec_ledger.judging.generator import to_written
+    from spec_ledger.spec.values import parse_value
 
     root = write_project(tmp_path / "p", "", invariant="True", input_type=input_type)
     binding = load_ledger(root / "maths.ledger.yaml").clauses[0].binding

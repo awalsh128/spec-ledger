@@ -38,6 +38,12 @@ def accepted_examples(ledger: Ledger, clause_ids: Collection[str]) -> list[Examp
     return [e for e in ledger.examples if e.clause in clause_ids and _counts(e, stale)]
 
 
+def stale_examples(ledger: Ledger, clause_ids: Collection[str]) -> list[Example]:
+    """The examples of these clauses that a stale pick wrote: still in the ledger, not counting."""
+    stale = _stale_sources(ledger)
+    return [e for e in ledger.examples if e.clause in clause_ids and e.source in stale]
+
+
 def _counts(example: Example, stale_sources: set[str]) -> bool:
     """A generated example never does, nor one whose pick is stale until ticked again (Q-176, Q-179)."""
     return example.source != GENERATED and example.source not in stale_sources
@@ -87,13 +93,16 @@ def _example_errors(ledger: Ledger) -> list[str]:
         if clause is None:
             errors.append(f"{example.id}: no clause {example.clause}")
             continue
+        # A stale pick's example is not held to the binding's format (Q-186).
+        if example.source in stale:
+            continue
         binding = binding_of(ledger, clause)
         if binding is None and not example.expect:
             errors.append(f"{example.id}: expect is empty")
         if binding is None:
             continue
         parsed = _parse_example(example, binding, errors)
-        if parsed is not None and _counts(example, stale):
+        if parsed is not None and example.source != GENERATED:
             comparable.append((example, *parsed))
 
     errors.extend(_contradictions(comparable))
@@ -155,8 +164,7 @@ def _parse_example(example: Example, binding: Binding, errors: list[str]) -> tup
         errors.append(f"{example.id}: {problem} {name}")
     for name, raw in example.given.items():
         if name in binding.inputs:
-            given[name] = _read(binding.inputs[name], raw, f"{example.id}: given {name}", errors)
-            _check_domain(binding.inputs[name], given[name], f"{example.id}: given {name}", errors)
+            given[name] = read_input(binding.inputs[name], raw, f"{example.id}: given {name}", errors)
     expect = _parse_expect(example, binding, errors)
 
     return (given, expect) if len(errors) == found else None
@@ -205,6 +213,13 @@ def _read(value_type: ValueType, raw: object, where: str, errors: list[str]) -> 
     if value_type.name == "decimal" and value_type.places is not None:
         if decimal_places(value) > value_type.places:
             errors.append(f"{where}: more than {value_type.places} places")
+    return value
+
+
+def read_input(value_type: ValueType, raw: object, where: str, errors: list[str]) -> object:
+    """An input by its type, noting what keeps it outside the binding."""
+    value = _read(value_type, raw, where, errors)
+    _check_domain(value_type, value, where, errors)
     return value
 
 

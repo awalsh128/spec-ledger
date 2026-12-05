@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from spec_ledger.generator import generate_cases, to_written
 from spec_ledger.ledger import Binding, Ledger
-from spec_ledger.records import GENERATED, accepted_examples, binding_of, sharing
+from spec_ledger.records import GENERATED, accepted_examples, binding_of, read_input, sharing
 from spec_ledger.values import bounds, ValueType, parse_value
 
 BUDGET = 200
@@ -74,10 +74,16 @@ def _answered_inputs(ledger: Ledger, binding: Binding, ids: set[str]) -> list[di
     for written in written_inputs:
         if not isinstance(written, dict) or set(written) != set(binding.inputs):
             continue
+        errors: list[str] = []
         try:
-            found.append(_parsed(binding, written))
+            # A stale example is not held to the binding, and an input outside it could not be answered.
+            inputs = {
+                name: read_input(binding.inputs[name], raw, name, errors) for name, raw in written.items()
+            }
         except (ValueError, ArithmeticError):
             continue
+        if not errors:
+            found.append(inputs)
     return found
 
 

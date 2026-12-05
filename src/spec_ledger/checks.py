@@ -26,7 +26,7 @@ from spec_ledger.judge import ERROR, FAIL, FLAKY, PASS, RECORD_ERROR, ClauseChec
 from spec_ledger.ledger import Ledger, LedgerError, ledger_path, load_ledger
 from spec_ledger.properties import check_properties, replays_clean
 from spec_ledger.reader import MATCHED, match_clauses
-from spec_ledger.records import accepted_examples, binding_of, record_errors
+from spec_ledger.records import accepted_examples, binding_of, record_errors, stale_examples
 from spec_ledger.runner import CannotStart, Runner
 
 
@@ -184,8 +184,9 @@ def _recorded(root, spec, ledger, checks, runner, started, replayed) -> list[tup
             anchor_matched=state == MATCHED,
         )
         examples = tuple(e.id for e in accepted_examples(ledger, {clause.id}))
+        stale = tuple(e.id for e in stale_examples(ledger, {clause.id}))
         run = _ran(base, check, runner, kind=EXAMPLES, accepted=examples, verdicts=dict(check.verdicts),
-                   detail=check.reason, sequences={})  # fmt: skip
+                   detail=check.reason, sequences={}, stale=stale)  # fmt: skip
         recorded.append((run, check))
         recorded.append(_recorded_property(ledger, clause.id, check.properties, base, runner, replayed))
     return recorded

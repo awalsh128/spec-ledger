@@ -234,7 +234,9 @@ def _check_places(value_type: ValueType, value: object, where: str, errors: list
 def read_input(value_type: ValueType, raw: object, where: str, errors: list[str]) -> object:
     """An input by its type, noting what keeps it outside the binding."""
     value = _read(value_type, raw, where, errors)
-    _check_domain(value_type, value, where, errors)
+    # Of an unsupported type the value is as written, with nothing to compare bounds against.
+    if not any(value_type.unsupported_names()):
+        _check_domain(value_type, value, where, errors)
     return value
 
 

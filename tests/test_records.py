@@ -60,3 +60,19 @@ def test_record_errors_floats_equal_at_their_precision_do_not_contradict(tmp_pat
     ledger = write_ledger(tmp_path, output="{ type: float, places: 2 }", expect="0.121", more=second)
 
     assert record_errors(ledger) == []
+
+
+def test_record_errors_unsupported_field_beside_a_bounded_one_does_not_crash(tmp_path):
+    path = tmp_path / "shop.ledger.yaml"
+    path.write_text(
+        "version: 1\nclauses:\n  - id: c1\n    text: t\n    anchor: { file: shop.md, headings: [], hash: abc }\n"
+        "    binding:\n      call: shop:price\n      inputs:\n        n: { type: record, fields: "
+        "{ a: { type: decimal, places: 2, max: 10 }, b: { type: set } } }\n"
+        "      outputs: { out: { type: int } }\n"
+        "examples:\n  - { id: e1, clause: c1, given: { n: { a: 1.234, b: x } }, expect: { out: 1 }, source: human }\n",
+        encoding="utf-8",
+    )
+
+    errors = record_errors(load_ledger(path))
+
+    assert errors == []

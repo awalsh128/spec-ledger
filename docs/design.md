@@ -181,6 +181,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-188 | Are the tests for Q-184 and Q-186 approved? | Yes, as at commit 38da0a5 (rebased since) |
 | Q-191 | Are decimal places checked inside optionals, lists and records? | Yes, in every example value (decided under the owner's D-86) |
 | Q-192 | Are the tests for Q-191 approved? | Yes, as at commit 804ba90 (decided under D-86) |
+| D-86 | Who decides the approvals that follow? | The owner, 2026-12-05: "Continue with recommended for all future approvals and automate until finished" |
 | Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
 ## Scope

@@ -10,7 +10,7 @@ import pytest
 from spec_ledger.answers import Answer, answer_question, question_digest, remove_decision
 from spec_ledger.checks import binding_hash
 from spec_ledger.cli import main
-from spec_ledger.confirm import confirm_binding
+from spec_ledger.confirm import confirm_binding, confirm_text
 from spec_ledger.ledger import LedgerError, load_ledger
 from spec_ledger.ledger_writer import edit_ledger
 from spec_ledger.proposals import accept_proposal, discard_proposal, proposed
@@ -20,6 +20,8 @@ from spec_ledger.records import binding_of, record_errors
 from spec_ledger.server import make_server
 
 SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"
+# The rule reworded, and nothing else left unmatched beside it.
+CHANGED = "Orders of 200 or more ship free.\n"
 LEDGER = """\
 # Shipping, kept by hand.
 version: 1
@@ -307,3 +309,22 @@ def test_main_init_quotes_a_name_holding_a_quote(tmp_path):
     (tmp_path / "bob's.md").write_text("A.\n")
 
     assert main(["init", str(tmp_path), "--spec", "bob's.md", "--source", "src"]) == 0
+
+
+@pytest.mark.parametrize("keep", [(), ("d1",)], ids=["unticked", "ticked"])
+def test_confirm_text_dismissal_silences_only_if_ticked_again(project, keep):
+    answer_question(project, "shipping.md", "c1", 0, Answer("either"))
+    (project / "shipping.md").write_text(CHANGED, encoding="utf-8")
+
+    confirm_text(project, "shipping.md", ["c1"], keep=keep)
+
+    assert [question.settled for question in questions_of(project)] == [bool(keep)]
+
+
+def test_page_offers_a_tick_for_each_dismissal_of_changed_text(page, project):
+    answer_question(project, "shipping.md", "c1", 0, Answer("not_real"))
+    (project / "shipping.md").write_text(CHANGED, encoding="utf-8")
+
+    _, body = page("/clauses")
+
+    assert 'name="keep" value="d1"' in body

@@ -77,7 +77,10 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
             if e.clause in ids and e.source != GENERATED
         ),
         *(f"- always: {i.text}" for i in ledger.invariants if i.clause in ids),
-        *(f"- decided {d.outcome}: {_written(d.fields)}" for d in ledger.decisions if d.clause in ids),
+        *(f"- decided {d.outcome}: {_written(d.fields)}" # One made against text since changed would steer candidates to agree with it (Q-172).
+            for d in ledger.decisions
+            if d.clause in ids and "stale" not in d.fields
+        ),
     ]
     if records:
         lines.extend(["\nExamples and decisions already made:", *records])

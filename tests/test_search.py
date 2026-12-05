@@ -366,3 +366,10 @@ def test_make_probes_decision_with_a_malformed_witness_is_ignored(project):
     path.write_text(path.read_text() + "decisions:\n  - { id: d1, clause: c1, outcome: either, witness: { given: [total] } }\n")
 
     assert make_probes(load_ledger(path), "c1", seed=1, budget=20)
+
+
+def test_build_prompt_leaves_out_stale_decisions(project):
+    path = project / "shipping.ledger.yaml"
+    path.write_text(path.read_text() + DISMISSED.replace("outcome: either", "outcome: either\n    stale: true"))
+
+    assert "decided" not in build_prompt(load_ledger(path), "c1", variant=0)

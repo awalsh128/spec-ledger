@@ -170,6 +170,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-167 | Does confirming moved text rewrite the clause's text? | Yes |
 | Q-170 | Are the M7 confirmation oracle tests approved? | Yes, as at commit 51bccf6 |
 | Q-171 | Is a two-line fix to one approved M7 test accepted? | Yes |
+| Q-172 | Do dismissals also need a tick after changed text is confirmed? | Yes, like picks: unticked ones go stale and stop silencing |
 | Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
 ## Scope
@@ -216,7 +217,7 @@ Each clause keeps an anchor in the ledger: source file, heading path and a hash 
 - Any other unmatched anchor: mark the clause **orphaned**, show it apart from the live clauses and keep its records.
 - Any other unmatched block: propose it.
 
-A source-changed clause's evidence, decisions and open questions stop counting toward status until the person confirms the new text. A recorded failure stays visible meanwhile (Q-37). Confirming it updates the anchor, which is part of the check hash, so earlier passes become out of date (Q-42). Several changed clauses, such as all those under a renamed heading, can be confirmed in one action after the old and new text of each is shown. An earlier decision that counted toward "human-confirmed" counts again only if the person ticks it in the same confirmation (Q-77). Confirming rewrites the clause's `text` (Q-167) and marks an unticked decision `stale: true` (Q-166); the changed records mark the search as made before the change.
+A source-changed clause's evidence, decisions and open questions stop counting toward status until the person confirms the new text. A recorded failure stays visible meanwhile (Q-37). Confirming it updates the anchor, which is part of the check hash, so earlier passes become out of date (Q-42). Several changed clauses, such as all those under a renamed heading, can be confirmed in one action after the old and new text of each is shown. An earlier decision that counted toward "human-confirmed" counts again only if the person ticks it in the same confirmation (Q-77). Confirming rewrites the clause's `text` (Q-167) and marks an unticked decision, a dismissal included, `stale: true` (Q-166, Q-172); the changed records mark the search as made before the change.
 
 An orphaned clause is treated as changed text too: its recorded failure counts like that of a removed clause ([Trust status](#trust-status)). Its headline is orphaned (Q-147); how it could be attached to new text is open. The report also lists blocks still waiting to be accepted. Discarded blocks are remembered in the state directory, so deleting that directory proposes them again.
 
@@ -478,7 +479,7 @@ The result is a local minimum, not a proven smallest input. If nothing shrinks, 
 
 **Already answered.** An `either` or `not_real` decision suppresses a disagreement at its witness input, and only where every shown output is one the decision recorded (Q-58, Q-162, Q-164). A new output, even one differing by the same amounts, or a different input is asked. A disagreement with an invalid value cannot be dismissed. In the prototype, no value, empty text, `~` and `null` in an optional string match no record, because a ledger writes them alike. The search tries each decision's witness again, so the match needs no stored candidate grouping.
 
-A new output at the witness asks again. The search state counts suppressed questions, and the review page lists each with a witness of its own, so a person can see it and remove the decision. A matching rule can still hide a different disagreement that looks the same.
+A new output at the witness asks again. A dismissal marked stale (Q-172) suppresses nothing, and no stale decision goes into a sampling prompt. The search state counts suppressed questions, and the review page lists each with a witness of its own, so a person can see it and remove the decision. A matching rule can still hide a different disagreement that looks the same.
 
 **Clause attribution.** A disagreement belongs to a bound function. When several clauses share it, the tool suggests a clause and the person confirms it while answering. Until then every clause on the function shows the open question.
 
@@ -827,7 +828,8 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Changing the `expect` of the example a decision wrote leaves the clause "human-confirmed" for a behavior nobody picked.
 - Deleted state, or a fresh clone, removes out-of-date evidence, so a clause that read as out of date can read "human-confirmed".
 - Only verified lines say that authorship is not established, so an agent-written decision and example read "human-confirmed" without that notice.
-- After a text change, an unticked decision's example can still count toward "example-verified", and `either` and `not_real` decisions keep suppressing questions.
+- After a text change and before it is confirmed, an unticked example can still count toward "example-verified", and a dismissal keeps suppressing a question on another clause that shares the function.
+- Confirming changed text offers and stales only that clause's decisions. A dismissal filed under another clause on the same function keeps suppressing, though it may have answered a question raised by the changed wording.
 - Rewriting an anchor's hash in the ledger avoids "source changed", so a failure can clear and old picks count; only the git flag shows it.
 - What makes a candidate "usable", which decides whether a new search completes and so removes open questions.
 - Whether each of a flaky property check's twenty runs also needs the replay and a full pass.

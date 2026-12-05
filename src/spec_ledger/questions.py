@@ -173,7 +173,7 @@ def _dismissed(ledger: Ledger, binding: Binding, ids: set, given: dict, outputs:
     if not outputs or any(output is None for output in outputs):
         return False
     for decision in ledger.decisions:
-        if decision.clause not in ids or decision.outcome not in DISMISSING:
+        if decision.clause not in ids or decision.outcome not in DISMISSING or "stale" in decision.fields:
             continue
         witness, shown = decision.fields.get("witness"), decision.fields.get("readings")
         if not isinstance(witness, dict) or not isinstance(shown, list):

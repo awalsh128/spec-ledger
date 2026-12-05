@@ -180,14 +180,15 @@ def test_check_property_failure_in_a_container_is_shrunk_replayed_and_cleared(tm
     assert "failures: []" in (root / "maths.failures.yaml").read_text()
 
 
-def test_main_check_strict_fails_when_accepted_examples_did_not_run(tmp_path):
+@pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
+def test_main_check_strict_fails_when_accepted_examples_did_not_run(tmp_path, arguments, expected):
     project = Project(tmp_path / "project")
     example = "  - { id: e1, clause: c1, given: { n: 1 }, expect: { out: 2 }, source: human }\n"
     project.write(examples=example, binding=BINDING, more=INVARIANT)
 
-    exit_code = cli.main(["check", str(project.root), "--strict"], runner=NeverStartsFirst(double))
+    exit_code = cli.main(["check", str(project.root), *arguments], runner=NeverStartsFirst(double))
 
-    assert exit_code == 1
+    assert exit_code == expected
 
 
 RIGHT = "from helper import factor\n\ndef double(n):\n    return n * factor()\n"

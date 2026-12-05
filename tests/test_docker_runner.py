@@ -7,7 +7,7 @@ import pytest
 from support import Project
 
 from spec_ledger.config import load_config
-from spec_ledger.docker_runner import STARTED, DockerRunner
+from spec_ledger.docker_runner import OUTPUT_LIMIT, STARTED, DockerRunner
 from spec_ledger.runner import Seeds
 
 
@@ -58,3 +58,7 @@ def test_environment_hash_changed_run_limit_changes_it(project, monkeypatch, lim
     config.write_text(config.read_text() + f"limits: {{ {limit} }}\n", encoding="utf-8")
 
     assert environment_hash() != before
+
+
+def test_output_limit_shipped_value():
+    assert OUTPUT_LIMIT == 8 * 1024 * 1024

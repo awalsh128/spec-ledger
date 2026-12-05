@@ -2,7 +2,7 @@
 
 import pytest
 
-from spec_ledger.grouping import Split, merge, shrink, simpler_values
+from spec_ledger.grouping import SHRINK_ROUNDS, Split, merge, shrink, simpler_values
 from spec_ledger.ledger import Binding
 from spec_ledger.values import ValueType
 
@@ -93,3 +93,7 @@ def test_shrink_goes_no_further_than_the_rounds_allowed(rounds, reached):
     found = shrink(witness, binding, [], one_step_down, rounds=rounds)
 
     assert found.inputs == {"n": reached}
+
+
+def test_shrink_rounds_shipped_value():
+    assert SHRINK_ROUNDS == 20

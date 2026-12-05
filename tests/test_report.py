@@ -3,7 +3,8 @@
 import datetime
 
 import pytest
-from support import DEMO_EXAMPLE, Project
+from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, Project, right
+from spec_ledger.runner import CannotStart
 
 
 @pytest.fixture
@@ -30,10 +31,24 @@ def test_report_record_error_under_another_headline_still_exits_non_zero(project
     assert report.exit_code != 0
 
 
-NOON = datetime.datetime(2026, 1, 2, 12, tzinfo=datetime.UTC)
+# Later than any real run, so a record dated by the real clock would be older than it.
+FUTURE = datetime.datetime(2999, 1, 1, tzinfo=datetime.UTC)
+
+
+class CannotRun(HashedRunner):
+    def run(self, requests, seeds):
+        raise CannotStart("Docker went away")
 
 
 def test_report_fresh_given_a_clock_counts_what_that_run_recorded(project):
-    report = project.report(fresh=True, clock=lambda: NOON)
+    report = project.report(fresh=True, clock=lambda: FUTURE)
 
     assert report.clauses[0].headline == "example_verified"
+
+
+def test_report_fresh_does_not_count_a_pass_stored_before_the_run(project):
+    project.check(right())
+
+    report = project.report(CannotRun(RIGHT_REPLY), fresh=True, clock=lambda: FUTURE)
+
+    assert report.clauses[0].headline != "example_verified"

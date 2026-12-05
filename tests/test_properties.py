@@ -6,7 +6,7 @@ import random
 import pytest
 from support import BINDING, INVARIANT, FunctionRunner, double, make_ledger  # noqa: F401
 
-from spec_ledger.properties import check_properties
+from spec_ledger.properties import SHRINK_RUNS, check_properties
 from spec_ledger.runner import CannotStart, RunnerOutput
 
 
@@ -161,3 +161,7 @@ def test_check_properties_shrinks_with_no_more_than_the_runs_allowed(make_ledger
     check_properties(ledger, "c1", runner, seed=1, shrink_runs=cap)
 
     assert len(runner.batches) == 3 + tried
+
+
+def test_shrink_runs_shipped_value():
+    assert SHRINK_RUNS == 30

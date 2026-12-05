@@ -5,7 +5,7 @@ import subprocess
 
 import pytest
 
-from spec_ledger.claude_sampler import ClaudeSampler, read_stream, sign_in_command
+from spec_ledger.claude_sampler import OUTPUT_LIMIT, ClaudeSampler, read_stream, sign_in_command
 from spec_ledger.runner import CannotStart
 
 
@@ -117,3 +117,7 @@ def test_sample_timed_out_session_container_is_removed(monkeypatch):
 
     name = commands[0][commands[0].index("--name") + 1]
     assert commands[-1] == ["docker", "rm", "--force", name]
+
+
+def test_output_limit_shipped_value():
+    assert OUTPUT_LIMIT == 8 * 1024 * 1024

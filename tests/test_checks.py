@@ -6,7 +6,7 @@ import random
 import textwrap
 
 import pytest
-from support import Project, needs_docker, right, wrong
+from support import BINDING, INVARIANT, FunctionRunner, Project, double, needs_docker, right, wrong
 
 from spec_ledger.checks import binding_hash, check_clause, check_project
 from spec_ledger.failures import load_failures
@@ -256,3 +256,24 @@ def test_check_project_given_a_seeded_random_source_draws_the_same_seeds(tmp_pat
         Project(tmp_path / str(number)).check(runner, rng=random.Random(7))
 
     assert runners[0].seeds == runners[1].seeds
+
+
+def test_check_project_dates_the_start_of_a_run_with_the_clock(tmp_path):
+    project = Project(tmp_path / "project")
+    project.check(wrong(), clock=lambda: datetime.datetime(2020, 1, 1, tzinfo=datetime.UTC))
+
+    # A run that started before the failure was recorded cannot clear it.
+    project.check(right(), clock=lambda: datetime.datetime(2019, 1, 1, tzinfo=datetime.UTC))
+
+    assert load_failures(project.failures)
+
+
+def test_check_project_given_a_seeded_random_source_repeats_its_property_cases(tmp_path):
+    runners = (FunctionRunner(double), FunctionRunner(double))
+
+    for number, runner in enumerate(runners):
+        project = Project(tmp_path / str(number))
+        project.write(examples="", binding=BINDING, more=INVARIANT)
+        project.check(runner, rng=random.Random(7))
+
+    assert (runners[0].batches, runners[0].seeds) == (runners[1].batches, runners[1].seeds)

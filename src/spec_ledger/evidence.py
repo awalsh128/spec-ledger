@@ -12,11 +12,10 @@ from pathlib import Path
 from ruamel.yaml import YAML, YAMLError
 
 from spec_ledger.ledger import Ledger
-from spec_ledger.records import GENERATED, binding_of
-from spec_ledger.store import locked, replace_file
+from spec_ledger.records import accepted_examples, binding_of
+from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 
 ORACLE_VERSION = "2"  # raise it when the judge or a fixed run limit changes what can pass
-STATE_DIR = ".spec-ledger"
 
 
 @dataclass(frozen=True)
@@ -55,8 +54,7 @@ def check_hash(ledger: Ledger, clause_id: str) -> str:
         "binding": {**asdict(binding), "errors": sorted(binding.errors)} if binding else None,
         "examples": sorted(
             (e.id, json.dumps([e.given, e.expect], sort_keys=True))
-            for e in ledger.examples
-            if e.clause == clause_id and e.source != GENERATED
+            for e in accepted_examples(ledger, {clause_id})
         ),
         "invariants": sorted((i.id, i.text) for i in ledger.invariants if i.clause == clause_id),
     }
@@ -80,9 +78,7 @@ def load_evidence(root: Path) -> dict[tuple[str, str, str], Evidence]:
 def store_evidence(root: Path, new: list[Evidence]) -> None:
     if not new:
         return
-    state = root / STATE_DIR
-    state.mkdir(exist_ok=True)
-    (state / ".gitignore").write_text("*\n", encoding="utf-8")
+    state = state_dir(root)
     with locked(state):
         records = load_evidence(root)
         records.update({(record.spec, record.clause, record.kind): record for record in new})

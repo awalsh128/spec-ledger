@@ -37,11 +37,15 @@ def draft_binding(root: Path, call: str) -> str:
     """A binding read from the function's signature, to paste under a clause and complete."""
     module, _, name = call.partition(":")
     relative = Path(*module.split("."))
-    for source_root in load_config(root).source_roots:
-        for path in (root / source_root / relative.with_suffix(".py"), root / source_root / relative / "__init__.py"):
-            if path.is_file():
-                return _draft(path, call, name)
-    raise ValueError(f"no module {module} under the source roots")
+    candidates = (
+        root / source_root / tail
+        for source_root in load_config(root).source_roots
+        for tail in (relative.with_suffix(".py"), relative / "__init__.py")
+    )
+    path = next((candidate for candidate in candidates if candidate.is_file()), None)
+    if path is None:
+        raise ValueError(f"no module {module} under the source roots")
+    return _draft(path, call, name)
 
 
 def _draft(path: Path, call: str, name: str) -> str:

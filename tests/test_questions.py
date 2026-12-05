@@ -143,3 +143,15 @@ def test_is_settled_dismissal_with_optional_and_nested_values(tmp_path, inputs, 
     ledger = load_ledger(path)
 
     assert is_settled(ledger, binding_of(ledger, ledger.clauses[0]), inputs, readings) is settled
+
+
+@pytest.mark.parametrize("clause", ["[]", "{}"], ids=["list", "mapping"])
+def test_search_for_entry_whose_clause_is_not_text_is_skipped(tmp_path, clause):
+    path = tmp_path / "pricing.ledger.yaml"
+    path.write_text(LEDGER, encoding="utf-8")
+    ledger = load_ledger(path)
+    (tmp_path / ".spec-ledger").mkdir()
+    entry = f'{{"spec": "pricing.md", "clause": {clause}, "state": "searched", "questions": [], "records_hash": "", "summary": ""}}'
+    (tmp_path / ".spec-ledger" / "searches.json").write_text(f'{{"x": {entry}}}', encoding="utf-8")
+
+    assert search_for(tmp_path, "pricing.md", ledger, binding_of(ledger, ledger.clauses[0])) is None

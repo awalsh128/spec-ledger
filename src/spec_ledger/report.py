@@ -8,21 +8,29 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from spec_ledger import evidence, status
-from spec_ledger.checks import PASS, binding_hash, check_project, failures_path, ledger_path
+from spec_ledger.checks import check_project
 from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
 from spec_ledger.docker_runner import DockerRunner
+from spec_ledger.judge import PASS, binding_hash
 from spec_ledger.evidence import Evidence, Keys, check_hash, load_evidence
-from spec_ledger.failures import EXAMPLES, PROPERTY, Failure, FailuresError, load_failures
-from spec_ledger.ledger import DECISION_SOURCE_PREFIX, Clause, Ledger, LedgerError, load_ledger
+from spec_ledger.failures import EXAMPLES, PROPERTY, Failure, FailuresError, failures_path, load_failures
+from spec_ledger.ledger import (
+    CONFIRMING_OUTCOMES,
+    DECISION_SOURCE_PREFIX,
+    Clause,
+    Ledger,
+    LedgerError,
+    ledger_path,
+    load_ledger,
+)
 from spec_ledger.questions import SEARCHED, Question, records_hash, search_for
-from spec_ledger.reader import ORPHANED, SOURCE_CHANGED, anchor_states, read_spec
-from spec_ledger.records import GENERATED, binding_of, record_errors
+from spec_ledger.reader import ORPHANED, SOURCE_CHANGED, match_clauses
+from spec_ledger.records import accepted_examples, binding_of, record_errors
 from spec_ledger.runner import CannotStart, Runner
 from spec_ledger.status import UNCHECKED, Facts, headline
 
 NOT_COMMITTED = "records not committed"
 NOT_COMPARABLE = "record changes cannot be checked"
-CONFIRMING_OUTCOMES = ("picked", "in_spec")
 
 
 @dataclass(frozen=True)
@@ -69,34 +77,16 @@ def report_project(
     live: set[tuple[Path, str]] = set()
     still_failing = False
     with _opened(root, config, runner) as opened:
-        for spec in config.specs:
-            if not ledger_path(root, spec).exists():
-                continue
-            try:
-                ledger = load_ledger(ledger_path(root, spec))
-            except LedgerError as error:
-                errors.append(str(error))
-                continue
-            context = _SpecContext.read(root, spec, ledger, opened, stored)
+        for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
             # Counted whatever headline the clauses get, and when there are none.
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
-            for clause, state in zip(ledger.clauses, context.anchor_states):
-                clauses.append(context.status(clause, state))
-                live.add((failures_path(root, spec).resolve(), clause.id))
-                still_failing |= any(key[0] == clause.id for key in context.failures)
+            statuses = map(context.status, context.ledger.clauses, context.anchor_states)
+            clauses.extend(statuses)
+            ids = {clause.id for clause in context.ledger.clauses}
+            live |= {(failures_path(root, spec).resolve(), clause_id) for clause_id in ids}
+            still_failing |= any(key[0] in ids for key in context.failures)
 
-    removed = []
-    # Every failures file, so that deleting a ledger or dropping a spec hides nothing (Q-42).
-    for path in sorted(root.rglob("*.failures.yaml")):
-        if set(path.relative_to(root).parts) & set(NOT_SPECS):
-            continue
-        try:
-            entries = load_failures(path)
-        except FailuresError as error:
-            errors.append(str(error))
-            continue
-        removed.extend(entry for entry in entries if (path.resolve(), entry.clause) not in live)
-
+    removed = _removed_failures(root, live, errors)
     failing = any(each.headline == "failing" for each in clauses)
     exit_code = int(bool(failing or still_failing or removed or errors))
     return Report(tuple(clauses), tuple(removed), tuple(errors), exit_code)
@@ -114,6 +104,46 @@ def _opened(root: Path, config: Config, runner: Runner | None) -> Iterator[Runne
             yield opened
     except CannotStart:
         yield None
+
+
+def _spec_contexts(
+    root: Path, specs: tuple[str, ...], runner: Runner, stored: dict, errors: list[str]
+) -> "Iterator[tuple[str, _SpecContext]]":
+    """Each spec with a ledger that can be read; one that cannot is noted in `errors`."""
+    for spec in specs:
+        context = _read_spec_context(root, spec, runner, stored, errors)
+        if context is not None:
+            yield spec, context
+
+
+def _read_spec_context(
+    root: Path, spec: str, runner: Runner, stored: dict, errors: list[str]
+) -> "_SpecContext | None":
+    """None for a spec with no ledger, or one that cannot be read, which is noted in `errors`."""
+    if not ledger_path(root, spec).exists():
+        return None
+    try:
+        ledger = load_ledger(ledger_path(root, spec))
+    except LedgerError as error:
+        errors.append(str(error))
+        return None
+    return _SpecContext.read(root, spec, ledger, runner, stored)
+
+
+def _removed_failures(root: Path, live: set[tuple[Path, str]], errors: list[str]) -> list[Failure]:
+    """Recorded failures of clauses no longer there, from every failures file, so that deleting a
+    ledger or dropping a spec hides nothing (Q-42)."""
+    removed = []
+    for path in sorted(root.rglob("*.failures.yaml")):
+        if set(path.relative_to(root).parts) & set(NOT_SPECS):
+            continue
+        try:
+            entries = load_failures(path)
+        except FailuresError as error:
+            errors.append(str(error))
+            continue
+        removed.extend(entry for entry in entries if (path.resolve(), entry.clause) not in live)
+    return removed
 
 
 @dataclass(frozen=True)
@@ -139,9 +169,7 @@ class _SpecContext:
             failures = {}
             errors.append(str(error))
         try:
-            reading = read_spec((root / spec).read_text(encoding="utf-8"))
-            anchors = [(c.anchor.headings, c.anchor.hash) for c in ledger.clauses]
-            states = anchor_states(anchors, reading)
+            states = [state for state, _ in match_clauses(root, spec, ledger.clauses)]
         except (OSError, UnicodeDecodeError):
             states = [ORPHANED] * len(ledger.clauses)
         records = [root / spec, ledger_path(root, spec), failures_path(root, spec), root / CONFIG_NAME]
@@ -149,7 +177,7 @@ class _SpecContext:
         return cls(root, spec, ledger, runner, stored, states, failures, tuple(errors), flags)
 
     def status(self, clause: Clause, anchor_state: str) -> ClauseStatus:
-        examples = [e for e in self.ledger.examples if e.clause == clause.id and e.source != GENERATED]
+        examples = accepted_examples(self.ledger, {clause.id})
         invariants = [i for i in self.ledger.invariants if i.clause == clause.id]
         found = self.stored.get((self.spec, clause.id, EXAMPLES))
         properties = self.stored.get((self.spec, clause.id, PROPERTY))
@@ -161,7 +189,7 @@ class _SpecContext:
             for d in self.ledger.decisions
             if d.clause == clause.id and d.outcome in CONFIRMING_OUTCOMES
             # A pick made against text since changed, and not ticked again (Q-166).
-            and "stale" not in d.fields
+            and not d.stale
         }
         binding = binding_of(self.ledger, clause)
         search = search_for(self.root, self.spec, self.ledger, binding) if binding else None

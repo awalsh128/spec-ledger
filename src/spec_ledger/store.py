@@ -7,6 +7,17 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 
+STATE_DIR = ".spec-ledger"
+
+
+def state_dir(root: Path) -> Path:
+    """The disposable state directory, made if need be and ignored by git."""
+    directory = root / STATE_DIR
+    directory.mkdir(exist_ok=True)
+    (directory / ".gitignore").write_text("*\n", encoding="utf-8")
+    return directory
+
+
 
 @contextmanager
 def locked(directory: Path) -> Iterator[None]:

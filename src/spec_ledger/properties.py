@@ -3,20 +3,20 @@
 import json
 import random
 from dataclasses import asdict, dataclass
+from typing import NamedTuple
 
-from spec_ledger.checks import ERROR, FAIL, FLAKY, PASS, RECORD_ERROR, Run, checkable_binding, read_reply
+from spec_ledger.judge import ERROR, FAIL, FLAKY, PASS, RECORD_ERROR, Run, checkable_binding, read_reply
 from spec_ledger.compare import encode
 from spec_ledger.generator import generate_cases, list_domain, to_written
 from spec_ledger.invariants import InvariantError, ParsedInvariant, parse_invariant
 from spec_ledger.ledger import Binding, Ledger
 from spec_ledger.records import record_errors
-from spec_ledger.runner import CannotStart, Runner, Seeds
-from spec_ledger.values import parse_value
+from spec_ledger.runner import SEED_LIMIT, CannotStart, Runner, Seeds
+from spec_ledger.values import bounds, parse_value
 
 TOO_FEW = "too_few"
 NEEDED = 100  # evaluated cases, unless the whole domain is smaller (Q-20, Q-30)
 SHRINK_RUNS = 30
-SEED_LIMIT = 2**32
 PROCESS_FAILED: dict = {}  # marks outcomes lost because the whole process failed
 
 
@@ -101,15 +101,7 @@ def check_properties(
         return PropertyCheck(clause_id, ERROR, reason=f"no cases can be made from the domain: {error}")
     session = _Session(binding, runner, [], rng, shrink_runs)
     try:
-        first = session.run(cases) if cases else []
-        # The other order, so that a result depending on earlier calls shows (Q-57).
-        try:
-            second = session.run(cases[::-1])[::-1] if cases else []
-        except CannotStart as error:
-            if not session.used:
-                raise
-            # What the first order found stands; without the second, nothing can pass.
-            second = [Run(ERROR, None, str(error), returned=PROCESS_FAILED)] * len(cases)
+        first, second = _both_orders(session, cases)
         results = tuple(
             _judge_invariant(
                 record.id, parse_invariant(record.text, binding), session, cases, first, second, domain
@@ -127,6 +119,21 @@ def check_properties(
     )
     detail = "; ".join(f"{r.id}: {r.detail}" for r in results)
     return PropertyCheck(clause_id, overall, results, seed, tuple(session.used), detail)
+
+
+def _both_orders(session: _Session, cases: list[dict]) -> tuple[list[Run], list[Run]]:
+    """The cases in order and reversed, so that a result depending on earlier calls shows (Q-57)."""
+    if not cases:
+        return [], []
+    first = session.run(cases)
+    try:
+        second = session.run(cases[::-1])[::-1]
+    except CannotStart as error:
+        if not session.used:
+            raise
+        # What the first order found stands; without the second, nothing can pass.
+        second = [Run(ERROR, None, str(error), returned=PROCESS_FAILED)] * len(cases)
+    return first, second
 
 
 def judge_case(invariant: ParsedInvariant, case: dict, outcome: Run) -> tuple[str | None, str]:
@@ -222,16 +229,33 @@ def _shrink(invariant: ParsedInvariant, session: _Session, case: dict) -> dict:
     while improved and runs < session.shrink_runs:
         improved = False
         for name, value_type in session.binding.inputs.items():
-            for simpler in _simpler(case[name]):
-                candidate = {**case, name: simpler}
-                if runs >= session.shrink_runs or not _allowed(value_type, simpler):
-                    continue
-                runs += 1
-                outcome = session.run([candidate])[0]
-                if judge_case(invariant, candidate, outcome)[0] == FAIL:
-                    case, improved = candidate, True
-                    break
+            case, tried = _shrink_input(
+                invariant, session, case, name, value_type, session.shrink_runs - runs
+            )
+            runs += tried.runs
+            improved = improved or tried.improved
     return case
+
+
+class _Tried(NamedTuple):
+    runs: int
+    improved: bool
+
+
+def _shrink_input(
+    invariant: ParsedInvariant, session: _Session, case: dict, name: str, value_type, allowed: int
+) -> tuple[dict, _Tried]:
+    """The first simpler value of one input that still fails, within the runs allowed."""
+    runs = 0
+    for simpler in _simpler(case[name]):
+        if runs >= allowed or not _allowed(value_type, simpler):
+            continue
+        runs += 1
+        candidate = {**case, name: simpler}
+        outcome = session.run([candidate])[0]
+        if judge_case(invariant, candidate, outcome)[0] == FAIL:
+            return candidate, _Tried(runs, True)
+    return case, _Tried(runs, False)
 
 
 def _simpler(value: object) -> list:
@@ -254,9 +278,8 @@ def _allowed(value_type, value: object) -> bool:
         return value in value_type.values
     if value_type.name != "int":
         return True
-    low = value if value_type.min is None else parse_value(value_type, value_type.min)
-    high = value if value_type.max is None else parse_value(value_type, value_type.max)
-    return low <= value <= high
+    low, high = bounds(value_type)
+    return (low is None or low <= value) and (high is None or value <= high)
 
 
 def replays_clean(

@@ -91,6 +91,15 @@ def _docker(command: list[str], **options) -> str:
     return finished.stdout.decode(errors="replace")
 
 
+def _tools_used(content: list) -> list[str]:
+    """Every part of a reply that is neither text nor thinking."""
+    return [
+        str(part.get("name") or part.get("type"))
+        for part in content
+        if part.get("type") != "text" and part.get("type") != "thinking"
+    ]
+
+
 def read_stream(output: str) -> Sample:
     """The final text, with every tool the session says it had or used.
 
@@ -103,12 +112,8 @@ def read_stream(output: str) -> Sample:
         if result.get("is_error") or not isinstance(result.get("result"), str):
             raise CannotStart(f"the session reported an error: {result.get('subtype')}")
         calls = [f"available: {name}" for name in init["tools"]]
-        for event in events:
-            if event.get("type") != "assistant":
-                continue
-            for part in event["message"]["content"]:
-                if part.get("type") != "text" and part.get("type") != "thinking":
-                    calls.append(str(part.get("name") or part.get("type")))
+        replies = (event for event in events if event.get("type") == "assistant")
+        calls += [call for reply in replies for call in _tools_used(reply["message"]["content"])]
     except (json.JSONDecodeError, StopIteration, KeyError, TypeError, AttributeError) as error:
         raise CannotStart(f"the session log cannot be read: {type(error).__name__}") from error
     return Sample(result["result"], tuple(calls), str(init.get("model", "")))

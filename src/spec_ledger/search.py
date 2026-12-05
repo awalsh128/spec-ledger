@@ -13,23 +13,23 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from pathlib import Path
+from typing import NamedTuple
 
-from spec_ledger.checks import ERROR, PASS, Run, check_clause, checkable_binding, read_reply
+from spec_ledger.judge import ERROR, PASS, Run, check_clause, checkable_binding, read_reply
 from spec_ledger.compare import encode
 from spec_ledger.config import Config, Limits, load_config
 from spec_ledger.docker_runner import DockerRunner
-from spec_ledger.evidence import STATE_DIR
 from spec_ledger.generator import to_written
 from spec_ledger.grouping import Split, merge, shrink
-from spec_ledger.invariants import parse_invariant
-from spec_ledger.ledger import Binding, Ledger, load_ledger
+from spec_ledger.invariants import ParsedInvariant, parse_invariant
+from spec_ledger.ledger import Binding, Ledger, load_ledger, ledger_path
 from spec_ledger.probes import Probe, make_probes
 from spec_ledger.properties import judge_case
 from spec_ledger.questions import RAISES, SEARCHED, Question, is_settled, store_search
-from spec_ledger.records import GENERATED, binding_of, record_errors
+from spec_ledger.records import accepted_examples, binding_of, record_errors, sharing
 from spec_ledger.runner import CannotStart, Runner, Seeds
 from spec_ledger.sampler import TEMPLATE_VERSION, Sample, Sampler, build_prompt, extract_code
-from spec_ledger.store import replace_file
+from spec_ledger.store import STATE_DIR, replace_file, state_dir
 from spec_ledger.values import parse_value
 
 CANDIDATES = 8
@@ -38,7 +38,7 @@ RUN_SEEDS = (Seeds(random=1, hash=1), Seeds(random=2, hash=2))
 
 
 @dataclass(frozen=True)
-class Reading:
+class CandidateReading:
     shown: str
     count: int  # candidates behaving this way
     output: dict
@@ -47,14 +47,24 @@ class Reading:
 @dataclass(frozen=True)
 class Disagreement:
     inputs: dict[str, object]  # as a ledger writes them
-    readings: tuple[Reading, ...]
+    readings: tuple[CandidateReading, ...]
     probes: int  # how many probes split this way
 
 
 @dataclass(frozen=True)
-class Failure:
+class ProbeFailure:
     inputs: dict[str, object]
     failed: int  # candidates that crashed, timed out or raised an unlisted exception here
+
+
+class Discard(NamedTuple):
+    reason: str
+    candidate: int  # its number in the order sampled
+
+
+class _Found(NamedTuple):
+    result: "SearchResult"
+    questions: list[Question]
 
 
 @dataclass(frozen=True)
@@ -64,12 +74,12 @@ class SearchResult:
     state: str
     usable: int = 0
     probes: int = 0
-    discarded: tuple[tuple[str, int], ...] = ()  # (reason, candidate number)
+    discarded: tuple[Discard, ...] = ()
     disagreements: tuple[Disagreement, ...] = ()  # open ones, ranked
     suppressed: int = 0  # dismissed or already settled by the records
     reason: str = ""
     compared: int = 0  # probes where at least two candidates gave an outcome
-    failures: tuple[Failure, ...] = ()
+    failures: tuple[ProbeFailure, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -83,20 +93,22 @@ class Function:
 
 
 def searchable(root: Path) -> list[Function]:
-    found = []
-    for spec in load_config(root).specs:
-        path = (root / spec).with_suffix(".ledger.yaml")
-        if not path.exists():
-            continue
-        ledger = load_ledger(path)
-        errors = record_errors(ledger)
-        if errors:
-            found.append(Function(spec, None, "-", f"record error: {'; '.join(errors)}"))
-            continue
-        for clause in ledger.clauses:
-            if isinstance(clause.binding, Binding) and checkable_binding(ledger, clause.id)[0]:
-                found.append(Function(spec, ledger, clause.id))
-    return found
+    return [function for spec in load_config(root).specs for function in _functions_of(root, spec)]
+
+
+def _functions_of(root: Path, spec: str) -> list[Function]:
+    path = ledger_path(root, spec)
+    if not path.exists():
+        return []
+    ledger = load_ledger(path)
+    errors = record_errors(ledger)
+    if errors:
+        return [Function(spec, None, "-", f"record error: {'; '.join(errors)}")]
+    return [
+        Function(spec, ledger, clause.id)
+        for clause in ledger.clauses
+        if isinstance(clause.binding, Binding) and checkable_binding(ledger, clause.id)[0]
+    ]
 
 
 def search_project(root: Path, sampler: Sampler, count: int = CANDIDATES) -> list[SearchResult]:
@@ -146,10 +158,10 @@ def _search_function(
 ) -> SearchResult:
     ledger, clause_id = function.ledger, function.clause
     binding = binding_of(ledger, next(c for c in ledger.clauses if c.id == clause_id))
-    ids = [c.id for c in ledger.clauses if binding_of(ledger, c) == binding]
+    ids = [c.id for c in sharing(ledger, binding)]
     probes = make_probes(ledger, clause_id, seed=0)
 
-    discarded: list[tuple[str, int]] = []
+    discarded: list[Discard] = []
     outcomes: list[list[Run]] = []
     sources: list[str] = []
     sessions_failed: list[CannotStart] = []
@@ -158,11 +170,11 @@ def _search_function(
             sample = _cached_sample(root, sampler, build_prompt(ledger, clause_id, number), number)
         except CannotStart as error:
             sessions_failed.append(error)
-            discarded.append((f"no session: {error}", number))
+            discarded.append(Discard(f"no session: {error}", number))
             continue
         answers, problem = _try_candidate(sample, binding, ledger, ids, probes, limits)
         if problem:
-            discarded.append((problem, number))
+            discarded.append(Discard(problem, number))
             continue
         outcomes.append(answers)
         sources.append(extract_code(sample.text))
@@ -191,11 +203,11 @@ def _search_function(
 
 def _found(
     result: SearchResult, ledger: Ledger, binding: Binding, splits: list[Split], sources: list[str], limits
-) -> tuple[SearchResult, list[Question]]:
+) -> _Found:
     """The result, and the questions to keep: open ones shrunk, merged and ranked, then settled ones."""
     compared = sum(sum(s is not None for s in split.shown) >= 2 for split in splits)
     failures = tuple(
-        Failure(split.inputs, split.shown.count(None)) for split in splits if None in split.shown
+        ProbeFailure(split.inputs, split.shown.count(None)) for split in splits if None in split.shown
     )
     live, settled = [], []
     # Suppression applies to each disagreement, before any are merged.
@@ -206,11 +218,11 @@ def _found(
         done = is_settled(ledger, binding, question.inputs, question.readings)
         (settled if done else live).append(split)
 
-    ids = {c.id for c in ledger.clauses if binding_of(ledger, c) == binding}
+    ids = {c.id for c in sharing(ledger, binding)}
     examples = [
         {name: parse_value(t, e.given[name]) for name, t in binding.inputs.items()}
-        for e in ledger.examples
-        if e.clause in ids and set(e.given) == set(binding.inputs) and e.source != GENERATED
+        for e in accepted_examples(ledger, ids)
+        if set(e.given) == set(binding.inputs)
     ]
 
     def split_all(inputs: list[dict]) -> list[Split]:
@@ -225,7 +237,7 @@ def _found(
         # A smaller input the records already settle would hide the question, so keep the original.
         if is_settled(ledger, binding, question.inputs, question.readings):
             small, question = merged.witness, _question(binding, merged.witness)
-        readings = tuple(Reading(shown, count, output) for shown, output, count in small.readings())
+        readings = tuple(CandidateReading(shown, count, output) for shown, output, count in small.readings())
         disagreements.append(Disagreement(question.inputs, readings, merged.probes))
         questions.append(question)
     # Every settled input is kept, so that removing the record behind one reopens it.
@@ -238,7 +250,7 @@ def _found(
         failures=failures,
         compared=compared,
     )
-    return result, questions
+    return _Found(result, questions)
 
 
 def _split(inputs: dict, answers: list[Run], binding: Binding) -> Split:
@@ -290,10 +302,11 @@ def _run_candidate(
 ) -> tuple[list[Run], str]:
     """The candidate's outcome on each probe, or why it is set aside."""
     with _runner_of(source, binding, limits) as runner:
-        for clause_id in ids:
-            problem = _breaks_examples(ledger, clause_id, runner)
-            if problem:
-                return [], problem
+        # Checked one clause at a time, stopping at the first that fails.
+        problems = (_breaks_examples(ledger, clause_id, runner) for clause_id in ids)
+        problem = next(filter(None, problems), "")
+        if problem:
+            return [], problem
         first = _answers(runner, binding, probes, RUN_SEEDS[0])
         # Reversed, so that a result depending on earlier calls shows.
         second = _answers(runner, binding, probes[::-1], RUN_SEEDS[1])[::-1]
@@ -352,13 +365,16 @@ def _broken_invariant(
     ledger: Ledger, ids: list[str], binding: Binding, probes: list[Probe], answers: list[Run]
 ) -> str:
     for record in ledger.invariants:
-        if record.clause not in ids:
-            continue
-        invariant = parse_invariant(record.text, binding)
-        for probe, answer in zip(probes, answers):
-            if answer.verdict == PASS and judge_case(invariant, probe.inputs, answer)[0] == "fail":
-                return record.id
+        if record.clause in ids and _breaks(parse_invariant(record.text, binding), probes, answers):
+            return record.id
     return ""
+
+
+def _breaks(invariant: ParsedInvariant, probes: list[Probe], answers: list[Run]) -> bool:
+    return any(
+        answer.verdict == PASS and judge_case(invariant, probe.inputs, answer)[0] == "fail"
+        for probe, answer in zip(probes, answers)
+    )
 
 
 def _shown(answer: Run) -> str | None:
@@ -408,7 +424,7 @@ def _cached_sample(root: Path, sampler: Sampler, prompt: str, number: int) -> Sa
         # A session that used a tool may have read the login, so its words are not kept.
         sample = replace(sample, text="")
     path.parent.mkdir(parents=True, exist_ok=True)
-    (root / STATE_DIR / ".gitignore").write_text("*\n", encoding="utf-8")
+    state_dir(root)
     kept = {"identity": sampler.identity, "prompt": prompt, "text": sample.text,
             "tool_calls": list(sample.tool_calls), "model": sample.model}  # fmt: skip
     replace_file(path, json.dumps(kept, indent=1))

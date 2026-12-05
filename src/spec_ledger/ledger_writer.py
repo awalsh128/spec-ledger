@@ -28,31 +28,37 @@ def edit_ledger(path: Path, change: Callable[[dict], None], read: str | None = N
             raise LedgerError(f"{path}: changed since it was read; try again")
         windows = path.exists() and b"\r\n" in path.read_bytes()
         text = before if before is not None else f"version: {FORMAT_VERSION}\n"
-        writer = YAML()
-        writer.preserve_quotes = True
-        writer.allow_unicode = True
-        writer.width = 100_000
-        writer.indent(mapping=2, sequence=4, offset=2)
-        try:
-            if before is not None:
-                load_ledger(path)
-            document = writer.load(text)
-            expected = _plain(text)
-        except YAMLError as error:
-            raise LedgerError(f"{path}: not valid YAML: {error}") from error
-
-        change(document)
-        change(expected)
-        output = io.StringIO()
-        writer.dump(document, output)
-        written = _as_it_was(text, output.getvalue())
-        if _plain(written) != _as_text(copy.deepcopy(expected)):
-            raise LedgerError(f"{path}: writing would change other values; edit the file by hand")
-        if _comments(written) < _comments(text):
-            raise LedgerError(f"{path}: writing would lose a comment; edit the file by hand")
+        written = _changed_text(path, before, text, change)
         if _text_of(path) != before:
             raise LedgerError(f"{path}: changed while it was being written; try again")
         replace_file(path, written.replace("\n", "\r\n") if windows else written)
+
+
+def _changed_text(path: Path, before: str | None, text: str, change: Callable[[dict], None]) -> str:
+    """`text` with the change applied. Raises LedgerError when more than the change would differ."""
+    writer = YAML()
+    writer.preserve_quotes = True
+    writer.allow_unicode = True
+    writer.width = 100_000
+    writer.indent(mapping=2, sequence=4, offset=2)
+    try:
+        if before is not None:
+            load_ledger(path)
+        document = writer.load(text)
+        expected = _plain(text)
+    except YAMLError as error:
+        raise LedgerError(f"{path}: not valid YAML: {error}") from error
+
+    change(document)
+    change(expected)
+    output = io.StringIO()
+    writer.dump(document, output)
+    written = _as_it_was(text, output.getvalue())
+    if _plain(written) != _as_text(copy.deepcopy(expected)):
+        raise LedgerError(f"{path}: writing would change other values; edit the file by hand")
+    if _comments(written) < _comments(text):
+        raise LedgerError(f"{path}: writing would lose a comment; edit the file by hand")
+    return written
 
 
 def _text_of(path: Path) -> str | None:

@@ -7,8 +7,8 @@ from decimal import Decimal
 
 from spec_ledger.generator import generate_cases, to_written
 from spec_ledger.ledger import Binding, Ledger
-from spec_ledger.records import GENERATED, binding_of
-from spec_ledger.values import ValueType, parse_value
+from spec_ledger.records import accepted_examples, binding_of, sharing
+from spec_ledger.values import bounds, ValueType, parse_value
 
 BUDGET = 200
 NUMBER_OR_QUOTED = re.compile(r'-?\d+(?:\.\d+)?|"([^"]*)"|\'([^\']*)\'')
@@ -23,19 +23,9 @@ class Probe:
 def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET) -> list[Probe]:
     clause = next(c for c in ledger.clauses if c.id == clause_id)
     binding = binding_of(ledger, clause)
-    ids = {c.id for c in ledger.clauses if binding_of(ledger, c) == binding}
-    given = [
-        _parsed(binding, e.given) for e in ledger.examples if e.clause in ids and e.source != GENERATED
-    ]
-    # A dismissed question is recognized only where it was asked, so those inputs are tried again.
-    witnesses = [d.fields.get("witness") for d in ledger.decisions if d.clause in ids]
-    for witness in witnesses:
-        given_there = witness.get("given") if isinstance(witness, dict) else None
-        if isinstance(given_there, dict) and set(given_there) == set(binding.inputs):
-            try:
-                given.append(_parsed(binding, given_there))
-            except (ValueError, ArithmeticError):
-                continue
+    ids = {c.id for c in sharing(ledger, binding)}
+    given = [_parsed(binding, e.given) for e in accepted_examples(ledger, ids)]
+    given += _witness_inputs(ledger, binding, ids)
     boundaries = {name: _boundaries(t) for name, t in binding.inputs.items()}
     texts = [c.text for c in ledger.clauses if c.id in ids]
     texts += [i.text for i in ledger.invariants if i.clause in ids]
@@ -46,12 +36,6 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
     if random_cases:
         usual = {**random_cases[0], **usual}
 
-    def one_at_a_time(values: dict, source: str):
-        for base in given:
-            for name, choices in values.items():
-                for choice in choices:
-                    yield Probe({**base, name: choice}, source)
-
     paired = (
         Probe({**usual, first: a, second: b}, "boundary")
         for first, second in itertools.combinations(binding.inputs, 2)
@@ -61,7 +45,7 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
     sources = [
         (Probe(inputs, "example") for inputs in given),
         (Probe({**usual, name: v}, "clause") for name, choices in mentioned.items() for v in choices),
-        one_at_a_time(boundaries, "variant") if given else iter(()),
+        _one_at_a_time(given, boundaries, "variant") if given else iter(()),
         (Probe({**usual, name: v}, "boundary") for name, choices in boundaries.items() for v in choices),
         paired,
         (Probe(case, "random") for case in random_cases),
@@ -76,6 +60,29 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
         for source in pending:
             _take(source, probes, binding, min(limit, budget - len(probes)))
     return list(probes.values())
+
+
+def _witness_inputs(ledger: Ledger, binding: Binding, ids: set[str]) -> list[dict]:
+    """A dismissed question is recognized only where it was asked, so those inputs are tried again."""
+    found = []
+    for decision in ledger.decisions:
+        if decision.clause not in ids or decision.witness is None:
+            continue
+        written = decision.witness.given
+        if not isinstance(written, dict) or set(written) != set(binding.inputs):
+            continue
+        try:
+            found.append(_parsed(binding, written))
+        except (ValueError, ArithmeticError):
+            continue
+    return found
+
+
+def _one_at_a_time(bases: list[dict], values: dict, source: str):
+    """Each base with one input at a time replaced by each of its values."""
+    for base in bases:
+        for name, choices in values.items():
+            yield from (Probe({**base, name: choice}, source) for choice in choices)
 
 
 def _take(source, probes: dict, binding: Binding, count: int) -> None:
@@ -95,8 +102,7 @@ def _parsed(binding: Binding, written: dict) -> dict:
 
 
 def _within(value_type: ValueType, values: list) -> list:
-    low = None if value_type.min is None else parse_value(value_type, value_type.min)
-    high = None if value_type.max is None else parse_value(value_type, value_type.max)
+    low, high = bounds(value_type)
     return [v for v in values if (low is None or v >= low) and (high is None or v <= high)]
 
 

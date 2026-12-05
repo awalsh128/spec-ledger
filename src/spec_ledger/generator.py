@@ -10,7 +10,7 @@ import random
 from decimal import Decimal
 
 from spec_ledger.ledger import Binding
-from spec_ledger.values import EMPTY_SPELLINGS, ValueType, parse_value
+from spec_ledger.values import bounds, EMPTY_SPELLINGS, ValueType
 
 CASE_COUNT = 200  # leaves room for refused cases above the 100 a pass needs (Q-20)
 SMALL_DOMAIN = 100  # a smaller domain is listed in full (Q-30)
@@ -55,8 +55,7 @@ class _EmptyDomain(Exception):
 
 
 def _bounds(value_type: ValueType) -> tuple[object, object]:
-    low = None if value_type.min is None else parse_value(value_type, value_type.min)
-    high = None if value_type.max is None else parse_value(value_type, value_type.max)
+    low, high = bounds(value_type)
     return low, high
 
 

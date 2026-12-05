@@ -12,15 +12,12 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from spec_ledger.compare import Mismatch, canonical
-from spec_ledger.evidence import STATE_DIR
 from spec_ledger.invariants import InvariantError, parse_invariant
-from spec_ledger.ledger import Binding, Decision, Ledger
-from spec_ledger.records import GENERATED, binding_of
-from spec_ledger.store import locked, replace_file
+from spec_ledger.ledger import DISMISSING_OUTCOMES, Binding, Decision, Ledger
+from spec_ledger.records import RAISES, accepted_examples, binding_of, sharing
+from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 from spec_ledger.values import EMPTY_SPELLINGS, ValueType, parse_value
 
-DISMISSING = ("either", "not_real")
-RAISES = "raises"
 SEARCHED, NOT_COMPLETED = "searched", "not completed"
 
 
@@ -40,6 +37,27 @@ class Search:
     questions: tuple[Question, ...]
     records_hash: str
     summary: str = ""
+
+
+@dataclass(frozen=True)
+class _StoredSearch:
+    spec: str
+    clause: str
+    search: Search
+
+
+def _stored_search(entry: object) -> _StoredSearch | None:
+    """One entry of searches.json by its type, or None when it cannot be read."""
+    try:
+        questions = tuple(
+            Question(q["inputs"], q["readings"], counts=q.get("counts", ())) for q in entry["questions"]
+        )
+        search = Search(entry["state"], questions, entry["records_hash"], entry["summary"])
+        if not isinstance(entry["clause"], str):
+            return None
+        return _StoredSearch(entry["spec"], entry["clause"], search)
+    except (KeyError, TypeError, AttributeError):
+        return None
 
 
 def records_hash(ledger: Ledger, binding: Binding) -> str:
@@ -66,9 +84,7 @@ def store_search(
 ) -> None:
     """A search that did not complete keeps the questions already open (Q-44)."""
     binding = binding_of(ledger, next(c for c in ledger.clauses if c.id == clause))
-    directory = root / STATE_DIR
-    directory.mkdir(exist_ok=True)
-    (directory / ".gitignore").write_text("*\n", encoding="utf-8")
+    directory = state_dir(root)
     with locked(directory):
         stored = _load(root)
         key = f"{spec}::{clause}"
@@ -99,21 +115,17 @@ def search_for(root: Path, spec: str, ledger: Ledger, binding: Binding) -> Searc
     ids = clauses_of_function(ledger, binding)
     found = []
     for entry in _load(root).values():
-        try:
-            if entry["spec"] != spec or entry["clause"] not in ids:
-                continue
-            questions = tuple(
-                Question(
-                    q["inputs"],
-                    q["readings"],
-                    is_settled(ledger, binding, q["inputs"], q["readings"]),
-                    q.get("counts", ()),
-                )
-                for q in entry["questions"]
-            )
-            found.append(Search(entry["state"], questions, entry["records_hash"], entry["summary"]))
-        except (KeyError, TypeError, AttributeError):
+        stored = _stored_search(entry)
+        if stored is None or stored.spec != spec or stored.clause not in ids:
             continue
+        try:
+            questions = tuple(
+                replace(q, settled=is_settled(ledger, binding, q.inputs, q.readings))
+                for q in stored.search.questions
+            )
+        except (KeyError, TypeError, AttributeError):
+            continue  # a stored value of the wrong shape, as in an unreadable entry
+        found.append(replace(stored.search, questions=questions))
     if not found:
         return None
     current = records_hash(ledger, binding)
@@ -135,9 +147,7 @@ def is_settled(ledger: Ledger, binding: Binding, inputs: dict, readings: Sequenc
 
     differing = _differing(outputs)
     surviving = list(range(len(outputs)))
-    for example in ledger.examples:
-        if example.clause not in ids or example.source == GENERATED:
-            continue
+    for example in accepted_examples(ledger, ids):
         if _typed_inputs(binding, example.given) != given:
             continue
         expect = _typed_output(binding, example.expect)
@@ -158,29 +168,28 @@ def is_settled(ledger: Ledger, binding: Binding, inputs: dict, readings: Sequenc
 def _keeps_invariants(ledger: Ledger, binding: Binding, ids: set, inputs: dict, output) -> bool:
     if output is None or RAISES in output:
         return True
-    for record in ledger.invariants:
-        if record.clause not in ids:
-            continue
-        try:
-            if not parse_invariant(record.text, binding).evaluate(inputs, output):
-                return False
-        except (InvariantError, ArithmeticError, KeyError, TypeError, ValueError):
-            continue  # an invariant that cannot be evaluated rules nothing out
-    return True
+    records = [record for record in ledger.invariants if record.clause in ids]
+    return all(_keeps(record.text, binding, inputs, output) for record in records)
+
+
+def _keeps(invariant: str, binding: Binding, inputs: dict, output: dict) -> bool:
+    try:
+        return bool(parse_invariant(invariant, binding).evaluate(inputs, output))
+    except (InvariantError, ArithmeticError, KeyError, TypeError, ValueError):
+        return True  # an invariant that cannot be evaluated rules nothing out
 
 
 def _dismissed(ledger: Ledger, binding: Binding, ids: set, given: dict, outputs: list) -> bool:
     if not outputs or any(output is None for output in outputs):
         return False
     for decision in ledger.decisions:
-        if decision.clause not in ids or decision.outcome not in DISMISSING or "stale" in decision.fields:
+        if decision.clause not in ids or decision.outcome not in DISMISSING_OUTCOMES or decision.stale:
             continue
-        witness, shown = decision.fields.get("witness"), decision.fields.get("readings")
-        if not isinstance(witness, dict) or not isinstance(shown, list):
+        if decision.witness is None or decision.readings is None:
             continue
-        if _typed_inputs(binding, witness.get("given")) != given:
+        if _typed_inputs(binding, decision.witness.given) != given:
             continue
-        recorded = [_typed_output(binding, r.get("output")) for r in shown if isinstance(r, dict)]
+        recorded = [_typed_output(binding, reading.output) for reading in decision.readings]
         # Only what was dismissed: a new output at the same input is asked again (Q-164).
         if all(output in recorded for output in outputs):
             return True
@@ -251,7 +260,7 @@ def _typed_output(binding: Binding, written: object) -> dict | None:
 
 def clauses_of_function(ledger: Ledger, binding: Binding) -> set[str]:
     """The clauses whose records speak about this bound function."""
-    return {c.id for c in ledger.clauses if binding_of(ledger, c) == binding}
+    return {c.id for c in sharing(ledger, binding)}
 
 
 def decisions_at_stake(ledger: Ledger, changed: Collection[str]) -> list[Decision]:
@@ -264,7 +273,7 @@ def decisions_at_stake(ledger: Ledger, changed: Collection[str]) -> list[Decisio
     return [
         decision
         for decision in ledger.decisions
-        if decision.clause in changed or (decision.clause in shared and "stale" not in decision.fields)
+        if decision.clause in changed or (decision.clause in shared and not decision.stale)
     ]
 
 

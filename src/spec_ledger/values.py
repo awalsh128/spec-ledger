@@ -43,6 +43,13 @@ class ValueType:
             yield self.name
 
 
+def bounds(value_type: ValueType) -> tuple[object, object]:
+    """The domain's ends as values of the type, None where there is none."""
+    low = None if value_type.min is None else parse_value(value_type, value_type.min)
+    high = None if value_type.max is None else parse_value(value_type, value_type.max)
+    return low, high
+
+
 def parse_value(value_type: ValueType, raw: object) -> object:
     """Read a ledger value as the declared type. Raises ValueError when it is not one."""
     match value_type.name:

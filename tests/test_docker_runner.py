@@ -4,10 +4,12 @@ import io
 import subprocess
 
 import pytest
+from support import Project
 
 from spec_ledger.config import load_config
 from spec_ledger.docker_runner import STARTED, DockerRunner
 from spec_ledger.runner import Seeds
+
 
 LIMIT = 100
 
@@ -36,3 +38,23 @@ def test_run_output_longer_than_the_cap_stops_the_run(tmp_path, monkeypatch, siz
         found = runner.run(["{}"], Seeds(random=1, hash=1))
 
     assert (found.failure == "the process wrote too much output") is stopped
+
+
+@pytest.fixture
+def project(tmp_path):
+    return Project(tmp_path / "project")
+
+
+@pytest.mark.parametrize("limit", ["case_seconds: 9", "process_seconds: 99", "memory_mb: 1024"])
+def test_environment_hash_changed_run_limit_changes_it(project, monkeypatch, limit):
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, b"sha256:1\n"))
+
+    def environment_hash():
+        with DockerRunner(project.root, load_config(project.root)) as runner:
+            return runner.environment_hash()
+
+    before = environment_hash()
+    config = project.root / "spec-ledger.yaml"
+    config.write_text(config.read_text() + f"limits: {{ {limit} }}\n", encoding="utf-8")
+
+    assert environment_hash() != before

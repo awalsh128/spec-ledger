@@ -1,0 +1,75 @@
+"""The inputs a search tries."""
+
+import pytest
+
+from spec_ledger.checks import binding_hash
+from spec_ledger.ledger import load_ledger
+from spec_ledger.probes import make_probes
+from spec_ledger.reader import read_spec
+
+
+LEDGER = """\
+version: 1
+clauses:
+  - id: c1
+    text: Orders of 100 or more ship free.
+    anchor: { file: shipping.md, headings: [], hash: HASH }
+    binding:
+      call: shipping:fee
+      inputs:
+        total: { type: int, min: 0, max: 1000 }
+      outputs:
+        fee: { type: int }
+      errors: [BadTotal]
+CONFIRMEDexamples:
+  - { id: e1, clause: c1, given: { total: 50 }, expect: { fee: 5 }, source: human }
+"""
+
+
+@pytest.fixture
+def project(tmp_path):
+    root = tmp_path / "shop"
+    root.mkdir()
+    (root / "shipping.md").write_text("Orders of 100 or more ship free.\n", encoding="utf-8")
+    (root / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
+    ledger = root / "shipping.ledger.yaml"
+    anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
+    written = LEDGER.replace("HASH", anchor)
+    ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
+    digest = binding_hash(load_ledger(ledger).clauses[0].binding)
+    ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
+    return root
+
+
+def test_make_probes_includes_examples_boundaries_and_clause_numbers_once(project):
+    ledger = load_ledger(project / "shipping.ledger.yaml")
+
+    probes = make_probes(ledger, "c1", seed=1, budget=60)
+
+    totals = [probe.inputs["total"] for probe in probes]
+    assert totals[0] == 50
+    for value in (0, 1000, 99, 100, 101):
+        assert value in totals
+    assert len(totals) == len(set(totals)) <= 60
+    # With one input every boundary is already a variant of the example.
+    assert {probe.source for probe in probes} >= {"example", "variant", "clause", "random"}
+
+
+def test_make_probes_many_examples_do_not_crowd_out_the_clause_thresholds(project):
+    path = project / "shipping.ledger.yaml"
+    more = "".join(
+        f"  - {{ id: x{n}, clause: c1, given: {{ total: {n} }}, expect: {{ fee: 5 }}, source: human }}\n"
+        for n in range(200, 240)
+    )
+    path.write_text(path.read_text() + more)
+
+    totals = [probe.inputs["total"] for probe in make_probes(load_ledger(path), "c1", seed=1, budget=100)]
+
+    assert {99, 100, 101} <= set(totals)
+
+
+def test_make_probes_decision_with_a_malformed_witness_is_ignored(project):
+    path = project / "shipping.ledger.yaml"
+    path.write_text(path.read_text() + "decisions:\n  - { id: d1, clause: c1, outcome: either, witness: { given: [total] } }\n")
+
+    assert make_probes(load_ledger(path), "c1", seed=1, budget=20)

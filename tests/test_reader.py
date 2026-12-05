@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from spec_ledger.reader import read_spec
+from spec_ledger.reader import anchor_states, read_spec
 
 SPECS_DIR = Path(__file__).parent / "fixtures" / "specs"
 FIXTURE_SPECS = sorted(SPECS_DIR.glob("*/spec.md"))
@@ -255,3 +255,19 @@ def test_read_spec_decorated_lead_in_is_still_part_of_the_hash(template):
     edited = read_spec(template.format("all")).clauses[-1]
 
     assert edited.hash != original.hash
+
+
+@pytest.mark.parametrize(
+    ("now", "states"),
+    [
+        pytest.param("# A\n\nOne.\n\nTwo.\n", ["matched", "matched"], id="unchanged"),
+        pytest.param("# B\n\nOne.\n\nTwo.\n", ["source_changed", "source_changed"], id="heading-renamed"),
+        pytest.param("# A\n\nOne, edited.\n\nTwo.\n", ["source_changed", "matched"], id="one-edited"),
+        pytest.param("# A\n\nUno.\n\nDos.\n", ["orphaned", "orphaned"], id="both-replaced"),
+        pytest.param("# A\n\nTwo.\n", ["orphaned", "matched"], id="one-removed"),
+    ],
+)
+def test_anchor_states_say_what_happened_to_each_clause(now, states):
+    anchors = [(c.headings, c.hash) for c in read_spec("# A\n\nOne.\n\nTwo.\n").clauses]
+
+    assert anchor_states(anchors, read_spec(now)) == states

@@ -1,0 +1,76 @@
+"""Accepting and discarding proposed clauses."""
+
+import pytest
+
+from spec_ledger.checks import binding_hash
+from spec_ledger.ledger import load_ledger
+from spec_ledger.proposals import accept_proposal, discard_proposal, proposed
+from spec_ledger.questions import Question, store_search
+from spec_ledger.reader import read_spec
+
+
+SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"
+
+
+LEDGER = """\
+# Shipping, kept by hand.
+version: 1
+clauses:
+  - id: c1
+    text: Orders of 100 or more ship free.   # the threshold
+    anchor: { file: shipping.md, headings: [], hash: HASH }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 1000 } }
+      outputs: { fee: { type: int } }
+invariants:
+  - { id: i1, clause: c1, text: fee >= 0 }
+"""
+
+
+QUESTION = Question({"total": "100"}, ({"fee": "0"}, {"fee": "5"}), counts=(2, 1))
+
+
+@pytest.fixture
+def project(tmp_path):
+    (tmp_path / "shipping.md").write_text(SPEC, encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
+    written = LEDGER.replace("HASH", read_spec(SPEC).clauses[0].hash)
+    path = tmp_path / "shipping.ledger.yaml"
+    path.write_text(written, encoding="utf-8")
+    digest = binding_hash(load_ledger(path).clauses[0].binding)
+    path.write_text(
+        written.replace("      outputs: { fee: { type: int } }\n", f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n"),
+        encoding="utf-8",
+    )
+    store_search(tmp_path, "shipping.md", "c1", load_ledger(path), [QUESTION])
+    return tmp_path
+
+
+def ledger_of(project):
+    return load_ledger(project / "shipping.ledger.yaml")
+
+
+def test_accept_proposal_adds_the_block_as_the_next_clause(project):
+    (block,) = proposed(project, "shipping.md")
+
+    assert accept_proposal(project, "shipping.md", block.hash) == "c2"
+
+    assert ledger_of(project).clauses[1].text == "Fees are <never> negative."
+    assert proposed(project, "shipping.md") == []
+
+
+def test_discard_proposal_is_remembered_until_the_state_is_deleted(project):
+    (block,) = proposed(project, "shipping.md")
+
+    discard_proposal(project, "shipping.md", block.hash)
+
+    assert proposed(project, "shipping.md") == []
+
+
+def test_accept_proposal_never_reuses_an_id_a_record_still_names(project):
+    path = project / "shipping.ledger.yaml"
+    path.write_text(path.read_text() + "  - { id: i9, clause: c2, text: fee >= 0 }\n")
+    (block,) = proposed(project, "shipping.md")
+
+    assert accept_proposal(project, "shipping.md", block.hash) == "c3"

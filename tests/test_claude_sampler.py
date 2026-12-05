@@ -14,8 +14,14 @@ def stream(*events):
 
 
 INIT = {"type": "system", "subtype": "init", "tools": [], "model": "model-x"}
+
+
 TEXT = {"type": "assistant", "message": {"content": [{"type": "text", "text": "```\nx\n```"}]}}
+
+
 TOOL = {"type": "assistant", "message": {"content": [{"type": "tool_use", "name": "Read"}]}}
+
+
 DONE = {"type": "result", "subtype": "success", "is_error": False, "result": "```\nx\n```"}
 
 
@@ -92,3 +98,22 @@ def test_sample_output_longer_than_the_cap_cannot_be_checked(monkeypatch, spare,
             sampler.sample("p")
         return
     assert sampler.sample("p").text == DONE["result"]
+
+
+def test_sample_timed_out_session_container_is_removed(monkeypatch):
+    commands = []
+
+    def fake_run(command, **options):
+        commands.append(command)
+        if command[1] == "run":
+            raise subprocess.TimeoutExpired(command, 1)
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    sampler = ClaudeSampler(image="image")
+
+    with pytest.raises(CannotStart):
+        sampler.sample("p")
+
+    name = commands[0][commands[0].index("--name") + 1]
+    assert commands[-1] == ["docker", "rm", "--force", name]

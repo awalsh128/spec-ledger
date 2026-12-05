@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from spec_ledger.generator import generate_cases, to_written
 from spec_ledger.ledger import Binding, Ledger
-from spec_ledger.records import GENERATED, accepted_examples, binding_of, read_input, sharing
+from spec_ledger.records import GENERATED, accepted_examples, binding_of, check_places, read_input, sharing
 from spec_ledger.values import bounds, ValueType, parse_value
 
 BUDGET = 200
@@ -101,9 +101,17 @@ def _take(source, probes: dict, binding: Binding, count: int) -> None:
         if probe is None:
             return
         key = repr(to_written(probe.inputs))
-        if set(probe.inputs) == set(binding.inputs) and key not in probes:
+        if set(probe.inputs) == set(binding.inputs) and key not in probes and _answerable(binding, probe):
             probes[key] = probe
             taken += 1
+
+
+def _answerable(binding: Binding, probe: Probe) -> bool:
+    """No pick can record an input with more decimal places than declared (Q-193)."""
+    errors: list[str] = []
+    for name, value in probe.inputs.items():
+        check_places(binding.inputs[name], value, name, errors)
+    return not errors
 
 
 def _parsed(binding: Binding, written: dict) -> dict:
@@ -116,7 +124,9 @@ def _within(value_type: ValueType, values: list) -> list:
 
 
 def _step(value_type: ValueType) -> object:
-    return 1 if value_type.name == "int" else Decimal(1).scaleb(-(value_type.places or 2))
+    if value_type.name == "int":
+        return 1
+    return Decimal(1).scaleb(-(2 if value_type.places is None else value_type.places))
 
 
 def _as_type(value_type: ValueType, number: Decimal) -> object:
@@ -145,7 +155,7 @@ def _boundaries(value_type: ValueType) -> list:
             numbers = [Decimal(0), Decimal(1), Decimal(-1)]
             numbers += [Decimal(b) for b in (value_type.min, value_type.max) if b is not None]
             if value_type.name != "int":
-                half = Decimal(5).scaleb(-(value_type.places or 2) - 1)
+                half = Decimal(_step(value_type)) / 2
                 numbers += [Decimal(1) + half, Decimal(_step(value_type))]
             return _within(value_type, list(dict.fromkeys(_as_type(value_type, n) for n in numbers)))
         case "date":

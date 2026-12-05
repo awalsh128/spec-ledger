@@ -210,22 +210,22 @@ def _read(value_type: ValueType, raw: object, where: str, errors: list[str]) -> 
     except ValueError as error:
         errors.append(f"{where}: {error}")
         return None
-    _check_places(value_type, value, where, errors)
+    check_places(value_type, value, where, errors)
     return value
 
 
-def _check_places(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
+def check_places(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
     """Declared places apply at every depth of a list, record or optional, as bounds do (Q-191)."""
     if value is None:
         return
     if value_type.name == "optional" and value_type.of:
-        _check_places(value_type.of, value, where, errors)
+        check_places(value_type.of, value, where, errors)
     if value_type.items and isinstance(value, list):
         for item in value:
-            _check_places(value_type.items, item, where, errors)
+            check_places(value_type.items, item, where, errors)
     if value_type.fields and isinstance(value, dict):
         for name, part in value_type.fields.items():
-            _check_places(part, value.get(name), f"{where}.{name}", errors)
+            check_places(part, value.get(name), f"{where}.{name}", errors)
     if value_type.name == "decimal" and value_type.places is not None:
         if decimal_places(value) > value_type.places:
             errors.append(f"{where}: more than {value_type.places} places")

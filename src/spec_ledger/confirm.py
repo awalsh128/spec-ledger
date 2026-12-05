@@ -109,15 +109,15 @@ def confirm_text(
 
 
 def _refuse_conflicting_ticks(ledger: Ledger, ticked: set[str]) -> None:
-    """A stale pick's example was not checked for contradictions, so ticking it again could write a ledger
-    the page cannot repair."""
+    """A stale pick's example was not checked for contradictions or format, so ticking it again could write
+    a ledger the page cannot repair."""
     revived = tuple(
         replace(d, fields={k: v for k, v in d.fields.items() if k != "stale"}) if d.id in ticked else d
         for d in ledger.decisions
     )
     new = set(record_errors(replace(ledger, decisions=revived))) - set(record_errors(ledger))
     if new:
-        raise ValueError(f"these ticks would contradict later records: {'; '.join(sorted(new))}")
+        raise ValueError(f"these ticks would leave record errors: {'; '.join(sorted(new))}")
 
 
 def _is_orphaned(root: Path, spec: str, ledger: Ledger, position: int) -> bool:

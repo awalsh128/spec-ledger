@@ -61,6 +61,7 @@ class ClauseRun:
     kind: str = EXAMPLES
     sequences: dict[str, dict] = field(default_factory=dict)  # a new failing sequence for each name
     replay_failed: tuple[str, ...] = ()  # names whose stored sequences did not pass again
+    stale: tuple[str, ...] = ()  # examples of stale picks: unused, but not gone (Q-184)
 
 
 def after_run(entry: Failure | None, run: ClauseRun, now: datetime) -> Failure | None:
@@ -103,7 +104,8 @@ def _clear(entry: Failure, run: ClauseRun) -> Failure:
     # A run that began before the failure was recorded may have seen older code or records (Q-43).
     if datetime.fromisoformat(entry.recorded_at) >= run.started:
         return entry
-    deleted = _joined(entry.deleted, [name for name in entry.failed if name not in run.accepted])
+    gone = [name for name in entry.failed if name not in run.accepted]
+    deleted = tuple(name for name in _joined(entry.deleted, gone) if name not in run.stale)
     entry = replace(entry, deleted=deleted)
     if not run.anchor_matched or run.binding_hash != entry.binding_hash:
         return entry

@@ -38,6 +38,12 @@ def accepted_examples(ledger: Ledger, clause_ids: Collection[str]) -> list[Examp
     return [e for e in ledger.examples if e.clause in clause_ids and _counts(e, stale)]
 
 
+def stale_examples(ledger: Ledger, clause_ids: Collection[str]) -> list[Example]:
+    """The examples of these clauses that a stale pick wrote: still in the ledger, not counting."""
+    stale = _stale_sources(ledger)
+    return [e for e in ledger.examples if e.clause in clause_ids and e.source in stale]
+
+
 def _counts(example: Example, stale_sources: set[str]) -> bool:
     """A generated example never does, nor one whose pick is stale until ticked again (Q-176, Q-179)."""
     return example.source != GENERATED and example.source not in stale_sources
@@ -87,13 +93,16 @@ def _example_errors(ledger: Ledger) -> list[str]:
         if clause is None:
             errors.append(f"{example.id}: no clause {example.clause}")
             continue
+        # A stale pick's example is not held to the binding's format (Q-186).
+        if example.source in stale:
+            continue
         binding = binding_of(ledger, clause)
         if binding is None and not example.expect:
             errors.append(f"{example.id}: expect is empty")
         if binding is None:
             continue
         parsed = _parse_example(example, binding, errors)
-        if parsed is not None and _counts(example, stale):
+        if parsed is not None and example.source != GENERATED:
             comparable.append((example, *parsed))
 
     errors.extend(_contradictions(comparable))

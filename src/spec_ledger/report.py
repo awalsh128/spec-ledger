@@ -25,7 +25,7 @@ from spec_ledger.ledger import (
 )
 from spec_ledger.questions import SEARCHED, Question, records_hash, search_for
 from spec_ledger.reader import ORPHANED, SOURCE_CHANGED, match_clauses
-from spec_ledger.records import accepted_examples, binding_of, record_errors
+from spec_ledger.records import accepted_examples, binding_of, record_errors, stale_examples
 from spec_ledger.runner import CannotStart, Runner
 from spec_ledger.status import UNCHECKED, Facts, headline
 
@@ -299,6 +299,9 @@ class _SpecContext:
         parts = [
             f"recorded {failure.result} ({', '.join(failure.failed)}) at {failure.code_hash[:12]}",
         ]
+        stale = [e.id for e in stale_examples(self.ledger, {clause.id}) if e.id in failure.failed]
+        if stale:
+            parts.append(f"stale pick: {', '.join(stale)}")
         if failure.deleted:
             parts.append(f"deleted, awaiting your confirmation: {', '.join(failure.deleted)}")
         binding = binding_of(self.ledger, clause)

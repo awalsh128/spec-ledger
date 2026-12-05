@@ -164,8 +164,7 @@ def _parse_example(example: Example, binding: Binding, errors: list[str]) -> tup
         errors.append(f"{example.id}: {problem} {name}")
     for name, raw in example.given.items():
         if name in binding.inputs:
-            given[name] = _read(binding.inputs[name], raw, f"{example.id}: given {name}", errors)
-            check_domain(binding.inputs[name], given[name], f"{example.id}: given {name}", errors)
+            given[name] = read_input(binding.inputs[name], raw, f"{example.id}: given {name}", errors)
     expect = _parse_expect(example, binding, errors)
 
     return (given, expect) if len(errors) == found else None
@@ -217,18 +216,25 @@ def _read(value_type: ValueType, raw: object, where: str, errors: list[str]) -> 
     return value
 
 
-def check_domain(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
+def read_input(value_type: ValueType, raw: object, where: str, errors: list[str]) -> object:
+    """An input by its type, noting what keeps it outside the binding."""
+    value = _read(value_type, raw, where, errors)
+    _check_domain(value_type, value, where, errors)
+    return value
+
+
+def _check_domain(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
     """Bounds apply at every depth of a list, record or optional."""
     if value is None:
         return
     if value_type.name == "optional" and value_type.of:
-        check_domain(value_type.of, value, where, errors)
+        _check_domain(value_type.of, value, where, errors)
     if value_type.items and isinstance(value, list):
         for item in value:
-            check_domain(value_type.items, item, where, errors)
+            _check_domain(value_type.items, item, where, errors)
     if value_type.fields and isinstance(value, dict):
         for name, part in value_type.fields.items():
-            check_domain(part, value.get(name), f"{where}.{name}", errors)
+            _check_domain(part, value.get(name), f"{where}.{name}", errors)
 
     for bound, is_minimum in ((value_type.min, True), (value_type.max, False)):
         if bound is None:

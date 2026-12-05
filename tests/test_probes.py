@@ -1,5 +1,7 @@
 """The inputs a search tries."""
 
+from decimal import Decimal
+
 import pytest
 
 from spec_ledger.checks import binding_hash
@@ -99,3 +101,20 @@ def test_make_probes_leaves_out_a_stale_input_outside_the_domain(project):
     probes = make_probes(load_ledger(path), "c1", seed=1, budget=60)
 
     assert max(probe.inputs["total"] for probe in probes) <= 1000
+
+
+def test_make_probes_leaves_out_a_stale_input_with_too_many_decimal_places(project):
+    # Regression: PR 26 re-review. Only min and max were applied.
+    path = project / "shipping.ledger.yaml"
+    path.write_text(
+        path.read_text().replace(
+            "total: { type: int, min: 0, max: 1000 }", "total: { type: decimal, places: 2, min: 0, max: 10 }"
+        )
+        + "  - { id: e2, clause: c1, given: { total: 1.23456 }, expect: { fee: 0 }, source: 'decision:d1' }\n"
+        + "decisions:\n  - { id: d1, clause: c1, outcome: picked, witness: e2, stale: 'true' }\n"
+    )
+    path.write_text(path.read_text().replace("total: 50 }", "total: 5 }"))
+
+    probes = make_probes(load_ledger(path), "c1", seed=1, budget=60)
+
+    assert Decimal("1.23456") not in [probe.inputs["total"] for probe in probes]

@@ -838,6 +838,8 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Only verified lines say that authorship is not established, so an agent-written decision and example read "human-confirmed" without that notice.
 - After a text change and before it is confirmed, an unticked example can still count toward "example-verified", and a dismissal keeps suppressing a question on another clause that shares the function.
 - A stale pick is offered a tick only when text at stake for it changes again, so a mistaken untick cannot be undone from the page. To drop its recorded failure, delete the example by hand, run `check`, then confirm on the page.
+- A stale pick's failure that an earlier version marked deleted keeps that mark, and no pass clears it. The same workaround applies. Nothing is migrated: no failures file is tracked in this repository and the prototype has no users (D-87).
+- A deleted check whose id a stale example takes shows as both, and cannot be confirmed until the new example is removed or renamed. It needs an id to be reused, which Q-41 forbids.
 - Confirming that an orphaned or removed clause was meant to go also drops a stale pick's failure.
 - The tick for a decision shows its id, clause and outcome, not its witness or outputs.
 - Rewriting an anchor's hash in the ledger avoids "source changed", so a failure can clear and old picks count; only the git flag shows it.

@@ -86,11 +86,11 @@ class _Request(BaseHTTPRequestHandler):
             # Only a configured spec, so a form cannot name another file.
             if spec not in load_config(self.server.root).specs:
                 raise ValueError(f"not a configured spec: {spec}")
-            handler(self.server.root, spec, form)
+            written = handler(self.server.root, spec, form)
         except (ValueError, KeyError, LedgerError, FailuresError, ConfigError, OSError) as error:
             self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {error}")
             return
-        _log_action(self.server.root, urlsplit(self.path).path, spec, form)
+        _log_action(self.server.root, urlsplit(self.path).path, spec, form, written)
         self._show(view, HTTPStatus.OK, "Written. Review the change and commit it.")
 
     def _from_this_page(self, fields: dict) -> bool:
@@ -133,16 +133,21 @@ def _answer(root: Path, spec: str, form: dict) -> None:
     reading = form.get("reading", [None])[0]
     answer = Answer(form["outcome"][0], None if reading is None else int(reading), third or None)
     clause = form.get("for", form["clause"])[0]
-    answer_question(root, spec, form["clause"][0], int(form["number"][0]), answer, form["seen"][0], clause)
+    return answer_question(
+        root, spec, form["clause"][0], int(form["number"][0]), answer, form["seen"][0], clause
+    )
 
 
-def _log_action(root: Path, path: str, spec: str, form: dict) -> None:
+def _log_action(root: Path, path: str, spec: str, form: dict, decision: str | None) -> None:
     """What the person did on the page, once it is written."""
     clause = form.get("for", form.get("clause", [None]))[0]
     if path == "/answer":
         third = any(name.startswith("third.") for name in form)
         answer = "third" if third else form["outcome"][0]
-        log_event(root, "answer", PAGE, spec=spec, clause=clause, answer=answer, question=form["seen"][0])
+        log_event(
+            root, "answer", PAGE, spec=spec, clause=clause, answer=answer, question=form["seen"][0],
+            decision=decision,
+        )  # fmt: skip
     elif path.startswith("/confirm/"):
         kind = path.removeprefix("/confirm/")
         for each in form.get("clause", []):
@@ -153,7 +158,9 @@ def _log_action(root: Path, path: str, spec: str, form: dict) -> None:
             "/accept": "proposal_accepted",
             "/discard": "proposal_discarded",
         }[path]
-        log_event(root, event, PAGE, spec=spec)
+        edited = bool(form.get("text", [""])[0]) if path == "/accept" else None
+        removed = form.get("decision", [None])[0]
+        log_event(root, event, PAGE, spec=spec, decision=removed, edited=edited)
 
 
 # path: (what it writes, the view to show afterwards)

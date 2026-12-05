@@ -14,6 +14,7 @@ from spec_ledger.cli import main
 from spec_ledger.events import log_event
 from spec_ledger.ledger import load_ledger
 from spec_ledger.questions import Question, store_search
+from spec_ledger.runner import CannotStart
 from spec_ledger.server import make_server
 
 WITNESS = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "21"}
@@ -147,3 +148,26 @@ def test_page_refused_answer_logs_no_answer(project, page):
     page.post("/answer", spec="pricing.md", clause="c1", number=0, seen="another", outcome="either")
 
     assert "answer" not in [event["event"] for event in logged(project.root)]
+
+
+def test_page_logs_which_decision_an_answer_wrote_and_which_was_removed(project, page):
+    digest = shown_digest(page.get("/questions"))
+
+    page.post("/answer", spec="pricing.md", clause="c1", number=0, seen=digest, outcome="either")
+    page.post("/decision/remove", spec="pricing.md", decision="d1")
+
+    events = [(e["event"], e.get("decision")) for e in logged(project.root)]
+    assert ("answer", "d1") in events and ("decision_removed", "d1") in events
+
+
+class Unavailable:
+    identity = "fake"
+
+    def sample(self, prompt):
+        raise CannotStart("no sign-in")
+
+
+def test_main_check_that_cannot_start_is_logged(tmp_path):
+    main(["check", str(tmp_path)])
+
+    assert [(e["event"], e["result"]) for e in logged(tmp_path)] == [("check", "not_started")]

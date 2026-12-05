@@ -46,8 +46,8 @@ def answer_question(
     seen: str | None = None,
     filed_under: str = "",
     today: date | None = None,
-) -> None:
-    """Raises ValueError, writing nothing, when the question is stale or the answer conflicts."""
+) -> str:
+    """The id of the decision written. Raises ValueError, writing nothing, when the question is stale or the answer conflicts."""
     path = ledger_path(root, spec)
     read = path.read_text(encoding="utf-8")
     ledger = load_ledger(path)
@@ -105,6 +105,7 @@ def answer_question(
         append(document, "decisions", decision)
 
     edit_ledger(path, write, read)
+    return decision_id
 
 
 def remove_decision(root: Path, spec: str, decision_id: str) -> None:

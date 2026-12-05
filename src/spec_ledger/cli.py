@@ -78,6 +78,7 @@ def _check(project: Path, strict: bool, runner: Runner | None) -> int:
         recorded = report_project(project, runner)
     except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
+        log_event(project, "check", command_origin(), result="not_started")
         return 1
     # No line here is a trust status; those come from `report`.
     print("Results of this run. For the trust status of each clause, run report.")
@@ -181,6 +182,7 @@ def _search(project: Path, count: int, confirmed: bool, sampler: Sampler | None)
         results = search_project(project, sampler or ClaudeSampler(), count)
     except (ConfigError, LedgerError, CannotStart, EOFError) as error:
         print(error, file=sys.stderr)
+        log_event(project, "search_finished", command_origin(), state="not_started")
         return 1
     for result in results:
         print_search(result)

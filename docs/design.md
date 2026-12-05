@@ -171,6 +171,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-170 | Are the M7 confirmation oracle tests approved? | Yes, as at commit 51bccf6 |
 | Q-171 | Is a two-line fix to one approved M7 test accepted? | Yes |
 | Q-172 | Do dismissals also need a tick after changed text is confirmed? | Yes, like picks: unticked ones go stale and stop silencing |
+| Q-174 | Does confirming changed text cover decisions of other clauses on the function? | Yes, they are offered and go stale unless ticked |
 | Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
 ## Scope
@@ -217,7 +218,7 @@ Each clause keeps an anchor in the ledger: source file, heading path and a hash 
 - Any other unmatched anchor: mark the clause **orphaned**, show it apart from the live clauses and keep its records.
 - Any other unmatched block: propose it.
 
-A source-changed clause's evidence, decisions and open questions stop counting toward status until the person confirms the new text. A recorded failure stays visible meanwhile (Q-37). Confirming it updates the anchor, which is part of the check hash, so earlier passes become out of date (Q-42). Several changed clauses, such as all those under a renamed heading, can be confirmed in one action after the old and new text of each is shown. An earlier decision that counted toward "human-confirmed" counts again only if the person ticks it in the same confirmation (Q-77). Confirming rewrites the clause's `text` (Q-167) and marks an unticked decision, a dismissal included, `stale: true` (Q-166, Q-172); the changed records mark the search as made before the change.
+A source-changed clause's evidence, decisions and open questions stop counting toward status until the person confirms the new text. A recorded failure stays visible meanwhile (Q-37). Confirming it updates the anchor, which is part of the check hash, so earlier passes become out of date (Q-42). Several changed clauses, such as all those under a renamed heading, can be confirmed in one action after the old and new text of each is shown. An earlier decision that counted toward "human-confirmed" counts again only if the person ticks it in the same confirmation (Q-77). Confirming rewrites the clause's `text` (Q-167). It offers every decision filed under the changed clauses or under another clause whose binding calls the same function and that is not already stale (Q-174), and marks an unticked one, a dismissal included, `stale: true` (Q-166, Q-172); the changed records mark the search as made before the change.
 
 An orphaned clause is treated as changed text too: its recorded failure counts like that of a removed clause ([Trust status](#trust-status)). Its headline is orphaned (Q-147); how it could be attached to new text is open. The report also lists blocks still waiting to be accepted. Discarded blocks are remembered in the state directory, so deleting that directory proposes them again.
 
@@ -829,7 +830,8 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Deleted state, or a fresh clone, removes out-of-date evidence, so a clause that read as out of date can read "human-confirmed".
 - Only verified lines say that authorship is not established, so an agent-written decision and example read "human-confirmed" without that notice.
 - After a text change and before it is confirmed, an unticked example can still count toward "example-verified", and a dismissal keeps suppressing a question on another clause that shares the function.
-- Confirming changed text offers and stales only that clause's decisions. A dismissal filed under another clause on the same function keeps suppressing, though it may have answered a question raised by the changed wording.
+- A pick that goes stale stops counting toward "human-confirmed", but the example it wrote still settles its question and still goes into sampling prompts.
+- The tick for a decision shows its id, clause and outcome, not its witness or outputs.
 - Rewriting an anchor's hash in the ledger avoids "source changed", so a failure can clear and old picks count; only the git flag shows it.
 - What makes a candidate "usable", which decides whether a new search completes and so removes open questions.
 - Whether each of a flaky property check's twenty runs also needs the replay and a full pass.

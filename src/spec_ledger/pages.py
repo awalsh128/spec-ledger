@@ -10,6 +10,7 @@ from spec_ledger.config import load_config
 from spec_ledger.failures import FailuresError, load_failures
 from spec_ledger.ledger import Binding, Ledger, LedgerError, load_ledger
 from spec_ledger.proposals import proposed
+from spec_ledger.questions import decisions_at_stake
 from spec_ledger.reader import ORPHANED, SOURCE_CHANGED, anchor_matches, read_spec
 from spec_ledger.records import binding_of
 from spec_ledger.report import Report, report_project
@@ -156,8 +157,7 @@ class Page:
             ticks = "".join(
                 f'<label><input type="checkbox" name="keep" value="{escape(d.id)}"> '
                 f"{escape(d.id)} ({escape(d.clause)}, {escape(d.outcome)}) still holds</label><br>"
-                for d in ledger.decisions
-                if d.clause in changed
+                for d in decisions_at_stake(ledger, changed)
             )
             ids = "".join(
                 f'<label><input type="checkbox" name="clause" value="{escape(c)}" checked> {escape(c)}</label> '

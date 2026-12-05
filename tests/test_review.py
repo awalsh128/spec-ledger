@@ -328,3 +328,62 @@ def test_page_offers_a_tick_for_each_dismissal_of_changed_text(page, project):
     _, body = page("/clauses")
 
     assert 'name="keep" value="d1"' in body
+
+
+def file_dismissal_under_a_second_clause_of_the_function(project):
+    """c2 shares c1's function, its text does not change, and the dismissal d1 is filed under it."""
+    reading = read_spec(SPEC)
+    second = (
+        f"  - id: c2\n    text: Fees are <never> negative.\n"
+        f"    anchor: {{ file: shipping.md, headings: [], hash: {reading.clauses[1].hash} }}\n"
+        "    binding: c1\n"
+    )
+    path = project / "shipping.ledger.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("invariants:\n", second + "invariants:\n"))
+    store_search(project, "shipping.md", "c1", load_ledger(path), [QUESTION])
+    answer_question(project, "shipping.md", "c2", 0, Answer("either"))
+    (project / "shipping.md").write_text("Orders of 200 or more ship free.\n\nFees are <never> negative.\n")
+
+
+@pytest.mark.parametrize("keep", [(), ("d1",)], ids=["unticked", "ticked"])
+def test_confirm_text_covers_dismissals_of_other_clauses_on_the_function(project, keep):
+    file_dismissal_under_a_second_clause_of_the_function(project)
+
+    confirm_text(project, "shipping.md", ["c1"], keep=keep)
+
+    assert [question.settled for question in questions_of(project)] == [bool(keep)]
+
+
+def test_page_offers_a_tick_for_a_dismissal_of_another_clause_on_the_function(page, project):
+    file_dismissal_under_a_second_clause_of_the_function(project)
+
+    _, body = page("/clauses")
+
+    assert 'name="keep" value="d1"' in body
+
+
+@pytest.mark.parametrize(
+    "call, stale", [("shipping:fee", True), ("shipping:other", False)], ids=["same function", "other function"]
+)
+def test_confirm_text_follows_the_function_a_written_out_binding_calls(project, call, stale):
+    """c2 writes its own binding, unconfirmed, so it does not equal c1's."""
+    file_dismissal_under_a_second_clause_of_the_function(project)
+    path = project / "shipping.ledger.yaml"
+    own = f"    binding: {{ call: '{call}', inputs: {{ total: {{ type: int }} }}, outputs: {{ fee: {{ type: int }} }} }}\n"
+    path.write_text(path.read_text(encoding="utf-8").replace("    binding: c1\n", own), encoding="utf-8")
+
+    confirm_text(project, "shipping.md", ["c1"])
+
+    assert ("stale" in ledger_of(project).decisions[0].fields) is stale
+
+
+def test_confirm_text_does_not_revive_a_stale_decision_of_an_unchanged_clause(project):
+    file_dismissal_under_a_second_clause_of_the_function(project)
+    path = project / "shipping.ledger.yaml"
+    written = path.read_text(encoding="utf-8").replace("outcome: either", "outcome: either\n    stale: 'true'")
+    assert "stale" in written
+    path.write_text(written, encoding="utf-8")
+
+    confirm_text(project, "shipping.md", ["c1"], keep=["d1"])
+
+    assert "stale" in ledger_of(project).decisions[0].fields

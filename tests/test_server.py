@@ -179,3 +179,26 @@ def test_page_offers_a_tick_for_each_dismissal_of_changed_text(page, project):
     _, body = page("/clauses")
 
     assert 'name="keep" value="d1"' in body
+
+
+def file_dismissal_under_a_second_clause_of_the_function(project):
+    """c2 shares c1's function, its text does not change, and the dismissal d1 is filed under it."""
+    reading = read_spec(SPEC)
+    second = (
+        f"  - id: c2\n    text: Fees are <never> negative.\n"
+        f"    anchor: {{ file: shipping.md, headings: [], hash: {reading.clauses[1].hash} }}\n"
+        "    binding: c1\n"
+    )
+    path = project / "shipping.ledger.yaml"
+    path.write_text(path.read_text(encoding="utf-8").replace("invariants:\n", second + "invariants:\n"))
+    store_search(project, "shipping.md", "c1", load_ledger(path), [QUESTION])
+    answer_question(project, "shipping.md", "c2", 0, Answer("either"))
+    (project / "shipping.md").write_text("Orders of 200 or more ship free.\n\nFees are <never> negative.\n")
+
+
+def test_page_offers_a_tick_for_a_dismissal_of_another_clause_on_the_function(page, project):
+    file_dismissal_under_a_second_clause_of_the_function(project)
+
+    _, body = page("/clauses")
+
+    assert 'name="keep" value="d1"' in body

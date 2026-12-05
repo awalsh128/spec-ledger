@@ -7,14 +7,14 @@ Values are kept as a ledger writes them, and read by declared type only to be co
 import datetime
 import hashlib
 import json
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from spec_ledger.compare import Mismatch, canonical
 from spec_ledger.evidence import STATE_DIR
 from spec_ledger.invariants import InvariantError, parse_invariant
-from spec_ledger.ledger import Binding, Ledger
+from spec_ledger.ledger import Binding, Decision, Ledger
 from spec_ledger.records import GENERATED, binding_of
 from spec_ledger.store import locked, replace_file
 from spec_ledger.values import EMPTY_SPELLINGS, ValueType, parse_value
@@ -44,7 +44,7 @@ class Search:
 
 def records_hash(ledger: Ledger, binding: Binding) -> str:
     """Changes with the function's clause texts, binding, examples, invariants or decisions."""
-    ids = _clauses_of(ledger, binding)
+    ids = clauses_of_function(ledger, binding)
     content = {
         "binding": {**asdict(binding), "errors": sorted(binding.errors)},
         "texts": [c.text for c in ledger.clauses if c.id in ids],
@@ -96,7 +96,7 @@ def search_for(root: Path, spec: str, ledger: Ledger, binding: Binding) -> Searc
 
     Clauses that write out the same binding are searched apart, so their questions are put together.
     """
-    ids = _clauses_of(ledger, binding)
+    ids = clauses_of_function(ledger, binding)
     found = []
     for entry in _load(root).values():
         try:
@@ -125,7 +125,7 @@ def search_for(root: Path, spec: str, ledger: Ledger, binding: Binding) -> Searc
 def is_settled(ledger: Ledger, binding: Binding, inputs: dict, readings: Sequence[dict]) -> bool:
     """An accepted example fixes the output at this input, or the records rule out all readings but one
     (Q-161), or the person dismissed this disagreement here (Q-162)."""
-    ids = _clauses_of(ledger, binding)
+    ids = clauses_of_function(ledger, binding)
     given = _typed_inputs(binding, inputs)
     if given is None:
         return False
@@ -249,8 +249,23 @@ def _typed_output(binding: Binding, written: object) -> dict | None:
         return None
 
 
-def _clauses_of(ledger: Ledger, binding: Binding) -> set[str]:
+def clauses_of_function(ledger: Ledger, binding: Binding) -> set[str]:
+    """The clauses whose records speak about this bound function."""
     return {c.id for c in ledger.clauses if binding_of(ledger, c) == binding}
+
+
+def decisions_at_stake(ledger: Ledger, changed: Collection[str]) -> list[Decision]:
+    """The decisions a change to these clauses' text puts in doubt: their own, and those not yet stale
+    under another clause on the same function (Q-174). The function is the one the binding calls, so a
+    binding written out again, and not yet confirmed, is still covered."""
+    bindings = {clause.id: binding_of(ledger, clause) for clause in ledger.clauses}
+    calls = {binding.call for id_, binding in bindings.items() if binding and id_ in changed}
+    shared = {id_ for id_, binding in bindings.items() if binding and binding.call in calls}
+    return [
+        decision
+        for decision in ledger.decisions
+        if decision.clause in changed or (decision.clause in shared and "stale" not in decision.fields)
+    ]
 
 
 def _load(root: Path) -> dict:

@@ -73,3 +73,16 @@ def test_make_probes_decision_with_a_malformed_witness_is_ignored(project):
     path.write_text(path.read_text() + "decisions:\n  - { id: d1, clause: c1, outcome: either, witness: { given: [total] } }\n")
 
     assert make_probes(load_ledger(path), "c1", seed=1, budget=20)
+
+
+def test_make_probes_keeps_the_input_a_stale_pick_answered(project):
+    path = project / "shipping.ledger.yaml"
+    path.write_text(
+        path.read_text()
+        + "  - { id: e2, clause: c1, given: { total: 537 }, expect: { fee: 0 }, source: 'decision:d1' }\n"
+        + "decisions:\n  - { id: d1, clause: c1, outcome: picked, witness: e2, stale: 'true' }\n"
+    )
+
+    probes = make_probes(load_ledger(path), "c1", seed=1, budget=60)
+
+    assert 537 in [probe.inputs["total"] for probe in probes]

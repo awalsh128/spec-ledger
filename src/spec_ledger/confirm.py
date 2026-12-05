@@ -10,7 +10,7 @@ from spec_ledger.ledger import Binding, Ledger, ledger_path, load_ledger
 from spec_ledger.ledger_writer import edit_ledger
 from spec_ledger.questions import decisions_at_stake
 from spec_ledger.reader import SOURCE_CHANGED, match_clauses
-from spec_ledger.records import binding_of, clause_by_id
+from spec_ledger.records import binding_of, clause_by_id, record_errors
 from spec_ledger.values import ValueType, bounds, parse_value
 
 def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None:
@@ -89,6 +89,7 @@ def confirm_text(
             raise ValueError(f"the text of {clause_id} is no longer the one shown; look again")
 
     at_stake = {decision.id for decision in decisions_at_stake(ledger, changed)}
+    _refuse_conflicting_ticks(ledger, at_stake.intersection(keep))
 
     def accept(document: dict) -> None:
         for clause_id, block in changed.items():
@@ -105,6 +106,18 @@ def confirm_text(
                 del decision["stale"]
 
     edit_ledger(path, accept)
+
+
+def _refuse_conflicting_ticks(ledger: Ledger, ticked: set[str]) -> None:
+    """A stale pick's example was not checked for contradictions, so ticking it again could write a ledger
+    the page cannot repair."""
+    revived = tuple(
+        replace(d, fields={k: v for k, v in d.fields.items() if k != "stale"}) if d.id in ticked else d
+        for d in ledger.decisions
+    )
+    new = set(record_errors(replace(ledger, decisions=revived))) - set(record_errors(ledger))
+    if new:
+        raise ValueError(f"these ticks would contradict later records: {'; '.join(sorted(new))}")
 
 
 def _is_orphaned(root: Path, spec: str, ledger: Ledger, position: int) -> bool:

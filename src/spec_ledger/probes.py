@@ -7,7 +7,7 @@ from decimal import Decimal
 
 from spec_ledger.generator import generate_cases, to_written
 from spec_ledger.ledger import Binding, Ledger
-from spec_ledger.records import accepted_examples, binding_of, sharing
+from spec_ledger.records import GENERATED, accepted_examples, binding_of, sharing
 from spec_ledger.values import bounds, ValueType, parse_value
 
 BUDGET = 200
@@ -25,7 +25,7 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
     binding = binding_of(ledger, clause)
     ids = {c.id for c in sharing(ledger, binding)}
     given = [_parsed(binding, e.given) for e in accepted_examples(ledger, ids)]
-    given += _witness_inputs(ledger, binding, ids)
+    given += _answered_inputs(ledger, binding, ids)
     boundaries = {name: _boundaries(t) for name, t in binding.inputs.items()}
     texts = [c.text for c in ledger.clauses if c.id in ids]
     texts += [i.text for i in ledger.invariants if i.clause in ids]
@@ -62,13 +62,16 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
     return list(probes.values())
 
 
-def _witness_inputs(ledger: Ledger, binding: Binding, ids: set[str]) -> list[dict]:
-    """A dismissed question is recognized only where it was asked, so those inputs are tried again."""
+def _answered_inputs(ledger: Ledger, binding: Binding, ids: set[str]) -> list[dict]:
+    """Where a question was answered. A dismissed one is recognized only at its witness, and a stale pick's
+    disagreement must be found again, though its expected output no longer counts."""
+    accepted = {e.id for e in accepted_examples(ledger, ids)}
+    written_inputs = [d.witness.given for d in ledger.decisions if d.clause in ids and d.witness]
+    written_inputs += [
+        e.given for e in ledger.examples if e.clause in ids and e.id not in accepted and e.source != GENERATED
+    ]
     found = []
-    for decision in ledger.decisions:
-        if decision.clause not in ids or decision.witness is None:
-            continue
-        written = decision.witness.given
+    for written in written_inputs:
         if not isinstance(written, dict) or set(written) != set(binding.inputs):
             continue
         try:

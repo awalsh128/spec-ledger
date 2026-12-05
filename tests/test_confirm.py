@@ -1,5 +1,7 @@
 """What only the person's confirmation may change."""
 
+import re
+
 import pytest
 
 from spec_ledger.answers import Answer, answer_question
@@ -128,3 +130,19 @@ def test_confirm_text_does_not_revive_a_stale_decision_of_an_unchanged_clause(pr
     confirm_text(project, "shipping.md", ["c1"], keep=["d1"])
 
     assert "stale" in ledger_of(project).decisions[0].fields
+
+
+def test_confirm_text_tick_that_would_contradict_a_later_answer_is_refused(project):
+    answer_question(project, "shipping.md", "c1", 0, Answer("picked", reading=0))
+    path = project / "shipping.ledger.yaml"
+    answered = path.read_text(encoding="utf-8")
+    later = "  - { id: e9, clause: c1, given: { total: 100 }, expect: { fee: 5 }, source: human }\n"
+    stale = re.sub(r"( +)outcome: picked\n", r"\1outcome: picked\n\1stale: 'true'\n", answered)
+    path.write_text(stale.replace("examples:\n", f"examples:\n{later}"), encoding="utf-8")
+    (project / "shipping.md").write_text(CHANGED, encoding="utf-8")
+    before = path.read_text(encoding="utf-8")
+
+    with pytest.raises(ValueError, match="same inputs"):
+        confirm_text(project, "shipping.md", ["c1"], keep=["d1"])
+
+    assert path.read_text(encoding="utf-8") == before

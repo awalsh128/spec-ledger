@@ -107,6 +107,7 @@ class DockerRunner:
         return hashlib.sha256(content.encode()).hexdigest()
 
     def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
+        """Run the requests in a new container. Raises CannotStart when no project code could be run."""
         image = self._built_image()
         name = f"spec-ledger-{uuid.uuid4().hex}"
         limits = self.config.limits

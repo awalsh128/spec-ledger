@@ -54,6 +54,7 @@ def _stale_sources(ledger: Ledger) -> set[str]:
 
 
 def record_errors(ledger: Ledger) -> list[str]:
+    """Every way the ledger is invalid or contradicts itself, one message each. Empty when it is sound."""
     errors = []
     records = (*ledger.clauses, *ledger.examples, *ledger.invariants, *ledger.decisions)
     for record_id, count in Counter(record.id for record in records).items():

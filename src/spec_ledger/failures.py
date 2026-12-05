@@ -24,6 +24,8 @@ class FailuresError(Exception):
 
 @dataclass(frozen=True)
 class Failure:
+    """One entry of the failures file: a clause's outstanding failure of one kind of check."""
+
     clause: str
     kind: str
     result: str  # fail | flaky | error

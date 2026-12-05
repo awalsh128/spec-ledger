@@ -71,6 +71,7 @@ def _comments(text: str) -> Counter:
 
 
 def append(document: dict, section: str, record: dict) -> None:
+    """Add a record to a section of the document, which need not exist yet."""
     if section not in document:
         document[section] = []
     document[section].append(copy.deepcopy(record))

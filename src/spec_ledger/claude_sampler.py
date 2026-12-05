@@ -52,6 +52,8 @@ def build_image() -> str:
 
 
 class ClaudeSampler:
+    """A Sampler that runs each session in a new container."""
+
     identity = IMAGE
 
     def __init__(self, image: str | None = None, output_limit: int = OUTPUT_LIMIT):
@@ -60,6 +62,7 @@ class ClaudeSampler:
         self._output_limit = output_limit
 
     def sample(self, prompt: str) -> Sample:
+        """One session. Raises CannotStart when it fails, its log cannot be read, or it wrote too much."""
         if self._image is None:
             self._image = build_image()
         name = f"spec-ledger-sampling-{uuid.uuid4().hex}"

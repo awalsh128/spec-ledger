@@ -14,6 +14,8 @@ SHRINK_ROUNDS = 20
 
 
 class ReadingGroup(NamedTuple):
+    """One behaviour on an input and how many candidates showed it."""
+
     shown: str
     output: dict
     candidates: int
@@ -46,10 +48,12 @@ class Split:
 
     @property
     def disagrees(self) -> bool:
+        """Whether two candidates gave different outcomes. A failure to answer is not a behaviour."""
         return len({s for s in self.shown if s is not None}) > 1
 
     @property
     def differing_fields(self) -> frozenset[str]:
+        """The output fields on which the answering candidates differ."""
         known = [o for o in self.outputs if o is not None]
         names = {name for o in known for name in o}
         return frozenset(n for n in names if any(o.get(n) != known[0].get(n) for o in known))
@@ -63,6 +67,8 @@ class Split:
 
 @dataclass(frozen=True)
 class Merged:
+    """Probes that divide the candidates the same way, shown as one of them."""
+
     witness: Split
     probes: int  # how many probes split this way
 

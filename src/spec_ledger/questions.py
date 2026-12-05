@@ -23,6 +23,8 @@ SEARCHED, NOT_COMPLETED = "searched", "not completed"
 
 @dataclass(frozen=True)
 class Question:
+    """One disagreement to put to the person."""
+
     inputs: dict[str, object]
     readings: Sequence[dict[str, object]]  # each output shown, or {"raises": name}
     settled: bool = False  # worked out from the records on each read, never stored

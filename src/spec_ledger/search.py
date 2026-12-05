@@ -39,6 +39,8 @@ RUN_SEEDS = (Seeds(random=1, hash=1), Seeds(random=2, hash=2))
 
 @dataclass(frozen=True)
 class CandidateReading:
+    """One behaviour among the candidates on an input."""
+
     shown: str
     count: int  # candidates behaving this way
     output: dict
@@ -46,6 +48,8 @@ class CandidateReading:
 
 @dataclass(frozen=True)
 class Disagreement:
+    """An input on which usable candidates behave differently."""
+
     inputs: dict[str, object]  # as a ledger writes them
     readings: tuple[CandidateReading, ...]
     probes: int  # how many probes split this way
@@ -53,11 +57,15 @@ class Disagreement:
 
 @dataclass(frozen=True)
 class ProbeFailure:
+    """An input on which some candidates gave no outcome."""
+
     inputs: dict[str, object]
     failed: int  # candidates that crashed, timed out or raised an unlisted exception here
 
 
 class Discard(NamedTuple):
+    """A candidate set aside, and why."""
+
     reason: str
     candidate: int  # its number in the order sampled
 
@@ -69,6 +77,9 @@ class _Found(NamedTuple):
 
 @dataclass(frozen=True)
 class SearchResult:
+    """What one search of one bound function found. `state` is COMPLETED only if at least one probe was
+    answered by two candidates."""
+
     spec: str
     clause: str  # the clause that holds the binding
     state: str
@@ -93,6 +104,8 @@ class Function:
 
 
 def searchable(root: Path) -> list[Function]:
+    """The functions of every configured spec that have a confirmed binding, and an entry with `problem`
+    for each ledger with record errors."""
     return [function for spec in load_config(root).specs for function in _functions_of(root, spec)]
 
 
@@ -112,6 +125,8 @@ def _functions_of(root: Path, spec: str) -> list[Function]:
 
 
 def search_project(root: Path, sampler: Sampler, count: int = CANDIDATES) -> list[SearchResult]:
+    """Search each searchable function with `count` sampled candidates, storing the open questions. Raises
+    CannotStart when no session or container can be run."""
     limits = load_config(root).limits
     results = []
     for function in searchable(root):
@@ -390,6 +405,7 @@ def _shown(answer: Run) -> str | None:
 
 
 def shown_value(value: object) -> str:
+    """A value as text that is equal when the value is, for grouping and showing."""
     if isinstance(value, Decimal):
         return _decimal_text(value)
     if isinstance(value, list):

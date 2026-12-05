@@ -25,6 +25,7 @@ UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 
 
 def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: Sampler | None = None) -> int:
+    """Run one command and return its exit code. A runner or sampler passed in replaces the real one."""
     parser = argparse.ArgumentParser(prog="spec-ledger")
     commands = parser.add_subparsers(dest="command", required=True)
     read = commands.add_parser("read", help="propose clauses from Markdown specs")

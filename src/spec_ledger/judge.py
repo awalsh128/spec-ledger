@@ -25,17 +25,23 @@ NO_EXAMPLE = "no checks: the clause has no accepted example"
 
 
 class Outcome(NamedTuple):
+    """What one run came back with, in a form two runs can be compared in."""
+
     kind: str  # value | raised | invalid
     got: object
 
 
 class ExampleVerdict(NamedTuple):
+    """How one example was judged."""
+
     example: str
     verdict: str
 
 
 @dataclass(frozen=True)
 class ClauseCheck:
+    """The result of checking one clause."""
+
     clause: str
     result: str | None  # None when no check could run
     reason: str = ""
@@ -48,6 +54,8 @@ class ClauseCheck:
 
 @dataclass(frozen=True)
 class Run:
+    """One judged reply, or the repeats of one example taken together."""
+
     verdict: str
     outcome: Outcome | None  # what came back, for telling runs apart
     reason: str = ""
@@ -69,6 +77,8 @@ def binding_hash(binding: Binding) -> str:
 def check_clause(
     ledger: Ledger, clause_id: str, runner: Runner, rng: random.Random | None = None
 ) -> ClauseCheck:
+    """Judge the clause's accepted examples. Only a confirmed binding in a ledger without record errors is
+    run; anything else gives a result of None or RECORD_ERROR."""
     errors = record_errors(ledger)
     if errors:
         return ClauseCheck(clause_id, RECORD_ERROR, "; ".join(errors))
@@ -121,6 +131,7 @@ def _run_examples(
 
 
 def checkable_binding(ledger: Ledger, clause_id: str) -> tuple[Binding | None, str]:
+    """The clause's binding if it may be run, else None and why not."""
     clause = clause_by_id(ledger, clause_id)
     binding = binding_of(ledger, clause) if clause else None
     if binding is None:

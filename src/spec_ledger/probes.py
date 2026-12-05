@@ -16,11 +16,15 @@ NUMBER_OR_QUOTED = re.compile(r'-?\d+(?:\.\d+)?|"([^"]*)"|\'([^\']*)\'')
 
 @dataclass(frozen=True)
 class Probe:
+    """One input to try the candidates on, and where it came from."""
+
     inputs: dict[str, object]
     source: str  # example | variant | boundary | clause | random
 
 
 def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET) -> list[Probe]:
+    """Up to `budget` distinct inputs for the clause's function. The same records and seed give the same
+    list."""
     clause = next(c for c in ledger.clauses if c.id == clause_id)
     binding = binding_of(ledger, clause)
     ids = {c.id for c in sharing(ledger, binding)}

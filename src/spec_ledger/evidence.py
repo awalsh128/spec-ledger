@@ -20,12 +20,16 @@ ORACLE_VERSION = "2"  # raise it when the judge or a fixed run limit changes wha
 
 @dataclass(frozen=True)
 class Keys:
+    """The four things a result was checked against. It is current only while all four are unchanged
+    (Q-11)."""
+
     code_hash: str
     check_hash: str
     env_hash: str
     oracle_version: str
 
     def changed_since(self, earlier: "Keys") -> tuple[str, ...]:
+        """The names, for a person, of the keys that differ from `earlier`."""
         names = {"code_hash": "code", "check_hash": "records", "env_hash": "environment"}
         names["oracle_version"] = "oracle version"
         return tuple(label for key, label in names.items() if getattr(self, key) != getattr(earlier, key))
@@ -33,6 +37,8 @@ class Keys:
 
 @dataclass(frozen=True)
 class Evidence:
+    """The latest result of one kind of check on one clause."""
+
     spec: str
     clause: str
     result: str
@@ -76,6 +82,7 @@ def load_evidence(root: Path) -> dict[tuple[str, str, str], Evidence]:
 
 
 def store_evidence(root: Path, new: list[Evidence]) -> None:
+    """Replace what is held for each spec, clause and kind in `new`, keeping the rest."""
     if not new:
         return
     state = state_dir(root)

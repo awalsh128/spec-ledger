@@ -26,6 +26,8 @@ from spec_ledger.values import parse_value
 
 @dataclass(frozen=True)
 class Answer:
+    """What the person chose for a question."""
+
     outcome: str  # picked | either | not_real | in_spec
     reading: int | None = None  # the reading chosen
     third: dict | None = None  # or the outputs of a behavior no candidate showed

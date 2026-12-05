@@ -33,6 +33,7 @@ def take_channel():
 
 
 def decode(encoded):
+    """An input back as a Python value, by the type the judge sent with it."""
     kind = encoded["type"]
     if kind == "none":
         return None
@@ -92,6 +93,7 @@ def loaded_modules(entry, source_modules):
 
 
 def run_case(function, inputs, case_seconds):
+    """Call the function once and describe what happened as the fields of a reply."""
     # A call that does not fit the function is not the function raising anything.
     try:
         arguments = {name: decode(value) for name, value in inputs.items()}
@@ -130,10 +132,13 @@ def run_case(function, inputs, case_seconds):
 
 
 def stop_case(signal_number, frame):
+    """The alarm signal's handler."""
     raise CaseTimeout
 
 
 def main():
+    """Take the settings from the first argument, then answer requests until input ends or the function
+    cannot be found."""
     settings = json.loads(sys.argv[1])
     requests, replies = take_channel()
     signal.signal(signal.SIGALRM, stop_case)

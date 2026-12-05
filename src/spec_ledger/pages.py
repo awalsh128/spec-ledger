@@ -41,16 +41,21 @@ Specs = dict[str, Ledger | None]
 
 
 class Gone(NamedTuple):
+    """A recorded failure whose clause is removed or orphaned."""
+
     spec: str
     clause: str
     failed: str  # the names of the failed checks
 
 
 class Page:
+    """Render the views from the files as they are now; nothing is cached."""
+
     def __init__(self, root: Path, token: str, runner: Runner | None = None):
         self.root, self.token, self.runner = root, token, runner
 
     def render(self, path: str, message: str = "") -> str:
+        """The HTML of the view at `path`, the ledger view for any other path, with `message` above it."""
         body = {"/clauses": self._clauses, "/questions": self._questions}.get(path, self._ledger)
         links = " | ".join(f'<a href="{at}?token={self.token}">{name}</a>' for at, name in VIEWS.items())
         note = f"<p><strong>{escape(message)}</strong></p>" if message else ""

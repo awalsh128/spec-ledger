@@ -25,6 +25,8 @@ FRONT_MATTER_CLOSE = ("---", "...")
 
 @dataclass(frozen=True)
 class ProposedClause:
+    """A block of a spec that could become a clause."""
+
     headings: tuple[str, ...]
     text: str
     line: int
@@ -35,12 +37,16 @@ class ProposedClause:
 
 @dataclass(frozen=True)
 class SkippedBlock:
+    """A block no clause is proposed for, listed so that nothing is dropped silently."""
+
     kind: str
     line: int
 
 
 @dataclass(frozen=True)
 class Reading:
+    """Everything found in one spec."""
+
     clauses: tuple[ProposedClause, ...]
     skipped: tuple[SkippedBlock, ...]
 

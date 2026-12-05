@@ -22,6 +22,8 @@ PROCESS_FAILED: dict = {}  # marks outcomes lost because the whole process faile
 
 @dataclass(frozen=True)
 class InvariantResult:
+    """What the generated cases showed about one invariant."""
+
     id: str
     result: str  # pass | fail | flaky | error | too_few
     evaluated: int = 0
@@ -34,6 +36,8 @@ class InvariantResult:
 
 @dataclass(frozen=True)
 class PropertyCheck:
+    """The result of checking all of a clause's invariants."""
+
     clause: str
     result: str | None  # None when no check could run
     invariants: tuple[InvariantResult, ...] = ()
@@ -83,6 +87,8 @@ def check_properties(
     rng: random.Random | None = None,
     shrink_runs: int = SHRINK_RUNS,
 ) -> PropertyCheck:
+    """Judge every invariant of the clause on generated cases. `seed` fixes the cases; without it one is
+    drawn from `rng`."""
     errors = record_errors(ledger)
     if errors:
         return PropertyCheck(clause_id, RECORD_ERROR, reason="; ".join(errors))

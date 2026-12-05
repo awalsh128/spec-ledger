@@ -42,11 +42,14 @@ class InvariantError(Exception):
 
 @dataclass(frozen=True)
 class ParsedInvariant:
+    """An invariant checked against one binding, ready to evaluate."""
+
     tree: ast.expr
     source: str
     names: dict[str, tuple[str, str]]  # name in the text to ("input" | "output", field)
 
     def evaluate(self, inputs: dict[str, object], outputs: dict[str, object]) -> bool:
+        """Whether it holds for one case. Raises InvariantError when that cannot be decided."""
         values = {"input": inputs, "output": outputs}
         scope = {name: _exact(values[side][field]) for name, (side, field) in self.names.items()}
         try:
@@ -62,6 +65,8 @@ class ParsedInvariant:
 
 
 def parse_invariant(text: str, binding: Binding) -> ParsedInvariant:
+    """Raises InvariantError for text outside the language, naming a field the binding does not have, or
+    not true or false."""
     names = {name: ("input", name) for name in binding.inputs}
     for name in binding.outputs:
         written = f"{OUTPUT_PREFIX}{name}" if name in binding.inputs else name

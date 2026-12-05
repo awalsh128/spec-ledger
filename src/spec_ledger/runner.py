@@ -13,17 +13,23 @@ class CannotStart(Exception):
 
 @dataclass(frozen=True)
 class Seeds:
+    """The random and hash seeds of one process, kept so a result can be reproduced."""
+
     random: int
     hash: int
 
 
 @dataclass(frozen=True)
 class RunnerOutput:
+    """What came back from one process."""
+
     lines: tuple[str, ...]  # one JSON reply for each request, if the process behaved
     failure: str | None  # why the process did not end well
 
 
 class Runner(Protocol):
+    """Runs requests against one copy of the repository's code."""
+
     run_root: str  # where the run copy of the source sits for the code that runs
     source_modules: tuple[str, ...]  # top-level module names found under the source roots
     code_hash: str  # of the copy of the source and dependency files that this runner runs

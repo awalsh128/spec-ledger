@@ -26,6 +26,8 @@ class LedgerError(Exception):
 
 @dataclass(frozen=True)
 class Anchor:
+    """Where in the spec a clause was taken from, and the hash of what it said there."""
+
     file: str
     headings: tuple[str, ...]
     hash: str
@@ -33,6 +35,9 @@ class Anchor:
 
 @dataclass(frozen=True)
 class Binding:
+    """The function a clause is about: its signature as declared types, and the errors it may raise.
+    `confirmed` is the binding hash the person accepted."""
+
     call: str
     inputs: dict[str, ValueType]
     outputs: dict[str, ValueType]
@@ -42,6 +47,8 @@ class Binding:
 
 @dataclass(frozen=True)
 class Clause:
+    """One statement of the spec, accepted by the person."""
+
     id: str
     text: str
     anchor: Anchor
@@ -50,6 +57,9 @@ class Clause:
 
 @dataclass(frozen=True)
 class Example:
+    """Inputs and what the function must give for them. `source` says who wrote it: human, generated or
+    decision:<id>."""
+
     id: str
     clause: str
     given: dict[str, object]  # as written; typed by the clause's binding when checked
@@ -59,6 +69,8 @@ class Example:
 
 @dataclass(frozen=True)
 class Invariant:
+    """A boolean expression that must hold on every case of the clause's function."""
+
     id: str
     clause: str
     text: str
@@ -73,11 +85,15 @@ class Witness:
 
 @dataclass(frozen=True)
 class ShownReading:
+    """One behaviour the person was shown when they decided."""
+
     output: object  # as written
 
 
 @dataclass(frozen=True)
 class Decision:
+    """The person's answer to a question."""
+
     id: str
     clause: str
     outcome: str
@@ -93,6 +109,8 @@ class Decision:
 
 @dataclass(frozen=True)
 class Ledger:
+    """The four human-written record types of one spec."""
+
     clauses: tuple[Clause, ...]
     examples: tuple[Example, ...]
     invariants: tuple[Invariant, ...]
@@ -104,6 +122,7 @@ def ledger_path(root: Path, spec: str) -> Path:
 
 
 def load_ledger(path: Path) -> Ledger:
+    """Raises LedgerError for a file that cannot be read or has the wrong shape."""
     try:
         document = YAML(typ="base", pure=True).load(path.read_text(encoding="utf-8-sig"))
     except (OSError, UnicodeDecodeError) as error:

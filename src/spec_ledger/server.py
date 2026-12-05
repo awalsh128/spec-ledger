@@ -33,6 +33,8 @@ HEADERS = {
 
 
 class ReviewServer(ThreadingHTTPServer):
+    """The review page's server, with a token drawn for this run."""
+
     daemon_threads = True
 
     def __init__(self, root: Path, runner: Runner | None = None, port: int = 0):

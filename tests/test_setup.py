@@ -40,3 +40,21 @@ def test_main_init_quotes_a_name_holding_a_quote(tmp_path):
     (tmp_path / "bob's.md").write_text("A.\n")
 
     assert main(["init", str(tmp_path), "--spec", "bob's.md", "--source", "src"]) == 0
+
+
+def test_main_init_pattern_matching_nothing_fails_and_writes_no_configuration(tmp_path, capsys):
+    # Regression: a failed init left an invalid file behind, and a second init then refused to run.
+    exit_code = main(["init", str(tmp_path), "--spec", "nothing/*.md", "--source", "src"])
+
+    assert exit_code == 1
+    assert "nothing matches nothing/*.md" in capsys.readouterr().err
+    assert not (tmp_path / "spec-ledger.yaml").exists()
+
+
+def test_main_init_after_a_failed_init_succeeds_with_corrected_patterns(tmp_path):
+    (tmp_path / "a.md").write_text("A.\n")
+    main(["init", str(tmp_path), "--spec", "nothing/*.md", "--source", "src"])
+
+    exit_code = main(["init", str(tmp_path), "--spec", "a.md", "--source", "src"])
+
+    assert exit_code == 0

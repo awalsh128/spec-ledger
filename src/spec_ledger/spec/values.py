@@ -30,6 +30,26 @@ class ValueType:
     fields: dict[str, "ValueType"] = field(default_factory=dict)  # record
     of: "ValueType | None" = None  # optional
 
+    def described(self) -> str:
+        """The type as a person reads it, such as `int (min 0, max 1000)` or `list of str`."""
+        if self.name == "list" and self.items is not None:
+            return f"list of {self.items.described()}"
+        if self.name == "optional" and self.of is not None:
+            return f"optional {self.of.described()}"
+        if self.name == "record" and self.fields:
+            fields = ", ".join(f"{name}: {part.described()}" for name, part in self.fields.items())
+            return f"record {{{fields}}}"
+        details = []
+        if self.places is not None:
+            details.append(f"{self.places} places")
+        if self.min is not None:
+            details.append(f"min {self.min}")
+        if self.max is not None:
+            details.append(f"max {self.max}")
+        if self.values:
+            details.append(f"one of {', '.join(self.values)}")
+        return f"{self.name} ({', '.join(details)})" if details else self.name
+
     def unsupported_names(self) -> Iterator[str]:
         """Names, at any depth, that cannot be checked."""
         if self.name == "list" and self.items is not None:

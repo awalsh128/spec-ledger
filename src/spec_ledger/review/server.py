@@ -18,7 +18,7 @@ from spec_ledger.events import PAGE, log_event
 from spec_ledger.judging.failures import FailuresError
 from spec_ledger.spec.ledger import LedgerError
 from spec_ledger.review.pages import Page
-from spec_ledger.review.proposals import accept_proposal, discard_proposal
+from spec_ledger.review.proposals import accept_proposal, discard_proposal, discard_proposals
 from spec_ledger.runners.runner import Runner
 
 LOOPBACK = "127.0.0.1"
@@ -159,6 +159,7 @@ def _log_action(root: Path, path: str, spec: str, form: dict, decision: str | No
             "/decision/remove": "decision_removed",
             "/accept": "proposal_accepted",
             "/discard": "proposal_discarded",
+            "/discard-all": "proposal_discarded",
         }[path]
         edited = bool(form.get("text", [""])[0]) if path == "/accept" else None
         removed = form.get("decision", [None])[0]
@@ -174,6 +175,7 @@ ACTIONS = {
         "/clauses",
     ),
     "/discard": (lambda root, spec, f: discard_proposal(root, spec, f["hash"][0]), "/clauses"),
+    "/discard-all": (lambda root, spec, f: discard_proposals(root, spec, f["hash"]), "/clauses"),
     "/confirm/text": (
         lambda root, spec, f: confirm_text(
             root, spec, f["clause"], f.get("keep", ()), {c: f[f"seen.{c}"][0] for c in f["clause"]}

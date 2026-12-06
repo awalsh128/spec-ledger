@@ -170,7 +170,11 @@ class Page:
             if not self._readable(spec):
                 continue  # the error is shown above
             parts.extend(self._existing(spec, ledger) if ledger else [])
-            for block in proposed(self.root, spec):
+            blocks = proposed(self.root, spec)
+            if len(blocks) > 1:
+                every = "".join(f'<input type="hidden" name="hash" value="{block.hash}">' for block in blocks)
+                parts.append(self._form("/discard-all", f"Discard all {len(blocks)} proposed", {"spec": spec}, every))
+            for block in blocks:
                 fields = {"spec": spec, "hash": block.hash}
                 under = escape(" > ".join((*block.headings, *block.context)))
                 text = f'<textarea name="text" rows="3" cols="80">{escape(block.text)}</textarea>'
@@ -278,7 +282,12 @@ class Page:
 
 
 def _described(binding: Binding) -> str:
-    return escape(f"{binding.call} inputs {binding.inputs} outputs {binding.outputs} errors {binding.errors}")
+    """The binding as lines a person can read, as HTML."""
+    inputs = "; ".join(f"{name}: {each.described()}" for name, each in binding.inputs.items())
+    outputs = "; ".join(f"{name}: {each.described()}" for name, each in binding.outputs.items())
+    errors = ", ".join(binding.errors) or "none"
+    lines = (binding.call, f"inputs: {inputs}", f"outputs: {outputs}", f"errors: {errors}")
+    return "<br>".join(escape(line) for line in lines)
 
 
 def _sharing(ledger: Ledger, clause_id: str) -> list[str]:

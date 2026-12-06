@@ -38,10 +38,15 @@ def accept_proposal(root: Path, spec: str, digest: str, text: str = "") -> str:
 
 def discard_proposal(root: Path, spec: str, digest: str) -> None:
     """Remembered in the disposable state, so deleting that proposes the block again."""
+    discard_proposals(root, spec, [digest])
+
+
+def discard_proposals(root: Path, spec: str, digests: list[str]) -> None:
+    """Discard several blocks at once, with the same memory as `discard_proposal`."""
     directory = state_dir(root)
     with locked(directory):
         found = _discarded(root)
-        found[spec] = sorted({*found.get(spec, []), digest})
+        found[spec] = sorted({*found.get(spec, []), *digests})
         replace_file(directory / "discarded.json", json.dumps(found))
 
 

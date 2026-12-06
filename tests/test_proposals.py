@@ -4,7 +4,7 @@ import pytest
 
 from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.ledger import load_ledger
-from spec_ledger.review.proposals import accept_proposal, discard_proposal, proposed
+from spec_ledger.review.proposals import accept_proposal, discard_proposal, discard_proposals, proposed
 from spec_ledger.ambiguity.questions import Question, store_search
 from spec_ledger.spec.reader import read_spec
 
@@ -65,6 +65,16 @@ def test_discard_proposal_is_remembered_until_the_state_is_deleted(project):
 
     discard_proposal(project, "shipping.md", block.hash)
 
+    assert proposed(project, "shipping.md") == []
+
+
+def test_discard_proposals_several_blocks_are_all_remembered(project):
+    (project / "shipping.md").write_text(SPEC + "\nExtra one.\n\nExtra two.\n", encoding="utf-8")
+    blocks = proposed(project, "shipping.md")
+
+    discard_proposals(project, "shipping.md", [block.hash for block in blocks])
+
+    assert len(blocks) == 3
     assert proposed(project, "shipping.md") == []
 
 

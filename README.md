@@ -1,42 +1,100 @@
-# Spec Ledger
+<h1 align="center">Spec Ledger</h1>
 
-[![CI](https://github.com/awalsh128/spec-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/awalsh128/spec-ledger/actions/workflows/ci.yml)
+<p align="center">
+  Find where a <a href="https://daringfireball.net/projects/markdown/">Markdown</a> spec is ambiguous and record
+  how each clause is known to hold.
+</p>
 
-A CLI and local review page that reads Markdown specs, finds where candidate implementations disagree, and records your answers as examples and decisions.
+<p align="center">
+  <a href="https://github.com/awalsh128/spec-ledger/actions/workflows/ci.yml"><img src="https://github.com/awalsh128/spec-ledger/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+</p>
 
-Status: early and pre-release, used by its owner. It is not published to any registry, and Phase 1 has not been passed or approved. The case and roadmap are in the [proposal](docs/proposal.md), the design in [docs/design.md](docs/design.md) and the milestones (M0 to M8, all built) in the [build plan](docs/build-plan.md).
+Spec Ledger is a command-line tool and local review page for Python projects whose behaviour is written down in
+Markdown specs. It reads a spec into clauses, samples candidate implementations, finds the inputs where they
+disagree, and records your answers as examples and decisions. It runs on [Python](https://www.python.org/)
+with [uv](https://docs.astral.sh/uv/), and runs code under test in [Docker](https://docs.docker.com/).
 
-## Quick start
+- 📖 Reads Markdown specs and proposes clauses for you to confirm.
+- 🔀 Samples candidate implementations and shows the inputs where they disagree.
+- ✍️ Records each answer as an example or a decision on a review page served on your machine.
+- 🔒 Marks a clause verified only when the deterministic checks pass, naming the evidence tier and code hash.
+- 🩺 Checks your machine with `doctor` and proposes a configuration from your folder's layout with
+  `init --detect`.
 
-Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/). `check`, `search` and `report` also need Docker running.
+<p align="center">
+  <a href="https://kiro.dev/docs/specs/"><img src="https://kiro.dev/icon.svg" alt="Kiro" height="22"></a>&nbsp;
+  <a href="https://kiro.dev/docs/specs/">Kiro</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://github.com/github/spec-kit"><img src="assets/frameworks/spec-kit.webp" alt="GitHub Spec Kit" height="22"></a>&nbsp;
+  <a href="https://github.com/github/spec-kit">Spec Kit</a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://openspec.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/frameworks/openspec-dark.svg"><img src="assets/frameworks/openspec-light.svg" alt="OpenSpec" height="22"></picture></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://daringfireball.net/projects/markdown/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/frameworks/markdown-dark.svg"><img src="assets/frameworks/markdown-light.svg" alt="Markdown" height="22"></picture></a>&nbsp;
+  <a href="https://daringfireball.net/projects/markdown/">plain Markdown</a>
+</p>
+
+<p align="center">
+  <code>init --detect</code> recognises these spec layouts. Only Kiro specs have been run on real projects;
+  Spec Kit and OpenSpec layouts are detected but not yet checked against real output.
+</p>
+
+<p align="center">
+  <a href="https://github.com/sponsors/awalsh128"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-db61a2?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor awalsh128"></a>
+</p>
+
+<p align="center">
+  Free and open source, and kept up by one person.<br />
+  If it saves you time, <a href="https://github.com/sponsors/awalsh128">sponsor it monthly</a> or
+  <a href="https://github.com/sponsors/awalsh128?frequency=one-time">leave a small one-time tip</a>. Every bit
+  helps.
+</p>
+
+> [!IMPORTANT]
+> Spec Ledger is early and pre-release, used by its owner. It is not published to any registry, and Phase 1
+> has not been passed or approved. The case and roadmap are in the [proposal](docs/proposal.md), the design in
+> [docs/design.md](docs/design.md) and the milestones (M0 to M8, all built) in the
+> [build plan](docs/build-plan.md).
+
+> [!NOTE]
+> `check`, `search` and `report` need Docker running.
+
+## Quick Start
+
+Install from source and check that your machine can run it:
 
 ```sh
+git clone https://github.com/awalsh128/spec-ledger.git
+cd spec-ledger
 uv sync
 uv run spec-ledger --help
-uv run spec-ledger doctor          # checks Python, git, Docker and the image; prints the fix for each failure
-spec-ledger start                  # in your project: doctor, detected config, then a guided Set up page
+uv run spec-ledger doctor   # checks Python, git, Docker and the image; prints the fix for each failure
 ```
 
 To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md).
+[demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a
+binding, check an example, search for disagreement, answer the question.
 
-[demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a binding, check an example, search for disagreement, answer the question.
+## Requirements
 
-## Commands
+Python 3.12 or later and uv. Docker for `check`, `search` and `report`.
 
-| Command | Does |
-| --- | --- |
-| `read` | Propose clauses from Markdown specs |
-| `start` | Guided setup: doctor, detected configuration, then the Set up page; `--yes --json` for agents and CI |
-| `doctor` | Check this machine can run spec-ledger, and print the fix for each failure |
-| `init` | Write the configuration file; `--detect` proposes it from the folder's layout |
-| `bind` | Draft a binding from a function's signature |
-| `binding-hash` | Print the value that confirms each binding |
-| `check` | Run the accepted examples against the code |
-| `search` | Sample candidates and show where they disagree |
-| `report` | Print the trust status of every clause |
-| `review` | Serve the review page on this machine |
+## Usage
 
-## Tests
+Run each command as `uv run spec-ledger <command>`; `--help` on any command lists its options.
+
+### Commands
+
+| Command        | Does                                                                          |
+| -------------- | ----------------------------------------------------------------------------- |
+| `read`         | Propose clauses from Markdown specs                                           |
+| `doctor`       | Check this machine can run spec-ledger, and print the fix for each failure    |
+| `init`         | Write the configuration file; `--detect` proposes it from the folder's layout |
+| `bind`         | Draft a binding from a function's signature                                   |
+| `binding-hash` | Print the value that confirms each binding                                    |
+| `check`        | Run the accepted examples against the code                                    |
+| `search`       | Sample candidates and show where they disagree                                |
+| `report`       | Print the trust status of every clause                                        |
+| `review`       | Serve the review page on this machine                                         |
+
+## Testing
 
 ```sh
 uv run pytest
@@ -44,6 +102,5 @@ uv run pytest
 
 Container tests need Docker and are reported as not run without it.
 
-## Contributing
-
-Read [AGENTS.md](AGENTS.md) first. In short: only the deterministic oracle may mark a clause verified, and agents must not edit the approved tests in `tests/oracle/` while coding. The owner approves those tests and reviews every change to the judge and status rules.
+Before contributing, read [AGENTS.md](AGENTS.md): only the deterministic oracle may mark a clause verified, and
+agents must not edit the approved tests in `tests/oracle/` while coding.

@@ -26,7 +26,8 @@ with [uv](https://docs.astral.sh/uv/), and runs code under test in [Docker](http
   <a href="https://kiro.dev/docs/specs/">Kiro</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://github.com/github/spec-kit"><img src="assets/frameworks/spec-kit.webp" alt="GitHub Spec Kit" height="22"></a>&nbsp;
   <a href="https://github.com/github/spec-kit">Spec Kit</a>&nbsp;&nbsp;·&nbsp;&nbsp;
-  <a href="https://openspec.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/frameworks/openspec-dark.svg"><img src="assets/frameworks/openspec-light.svg" alt="OpenSpec" height="22"></picture></a>&nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="https://openspec.dev/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/frameworks/openspec-dark.svg"><img src="assets/frameworks/openspec-light.svg" alt="OpenSpec" height="22"></picture></a>&nbsp;
+  <a href="https://openspec.dev/">OpenSpec</a>&nbsp;&nbsp;·&nbsp;&nbsp;
   <a href="https://daringfireball.net/projects/markdown/"><picture><source media="(prefers-color-scheme: dark)" srcset="assets/frameworks/markdown-dark.svg"><img src="assets/frameworks/markdown-light.svg" alt="Markdown" height="22"></picture></a>&nbsp;
   <a href="https://daringfireball.net/projects/markdown/">plain Markdown</a>
 </p>
@@ -41,7 +42,7 @@ with [uv](https://docs.astral.sh/uv/), and runs code under test in [Docker](http
 </p>
 
 <p align="center">
-  Free and open source, and kept up by one person.<br />
+  Kept up by one person.<br />
   If it saves you time, <a href="https://github.com/sponsors/awalsh128">sponsor it monthly</a> or
   <a href="https://github.com/sponsors/awalsh128?frequency=one-time">leave a small one-time tip</a>. Every bit
   helps.

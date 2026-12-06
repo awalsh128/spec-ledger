@@ -5,7 +5,7 @@ import re
 
 from test_server import ledger_of, page, project  # noqa: F401  (the demo project and its page)
 
-from spec_ledger.review.examples import add_example, example_form
+from spec_ledger.review.examples import SubmitOnce, add_example, example_form
 
 
 def test_page_clauses_view_offers_boxes_for_each_input_and_output(page):
@@ -60,3 +60,59 @@ def test_add_example_when_the_check_breaks_after_the_write_says_the_example_is_s
 
     assert outcome.result == "not_run" and "saved" in outcome.reason and "disk full" in outcome.reason
     assert [example.id for example in ledger_of(project).examples] == [outcome.example]
+
+
+def test_submit_once_accepts_a_token_one_time_only():
+    once = SubmitOnce()
+    token = once.issue()
+
+    assert (once.use(token), once.use(token)) == (True, False)
+
+
+def test_submit_once_refuses_a_token_it_did_not_issue():
+    assert SubmitOnce().use("made-up") is False
+
+
+def test_submit_once_forgets_the_oldest_unused_tokens_past_its_limit():
+    once = SubmitOnce()
+    first = once.issue()
+    for _ in range(SubmitOnce.LIMIT):
+        once.issue()
+
+    assert once.use(first) is False
+
+
+def test_page_example_form_carries_a_fresh_token_each_time_it_is_drawn(page):
+    tokens = [re.search(r'name="nonce" value="([^"]+)"', page("/clauses")[1]).group(1) for _ in range(2)]
+
+    assert tokens[0] != tokens[1]
+
+
+def test_page_example_submitted_twice_with_one_form_is_written_once(page, project):
+    _, form = page("/clauses")
+    nonce = re.search(r'name="nonce" value="([^"]+)"', form).group(1)
+    fields = {"spec": "shipping.md", "clause": "c1", "given.total": "50", "expect.fee": "0", "nonce": nonce}
+
+    first, _ = page("/example/add", fields)
+    second, body = page("/example/add", fields)
+
+    assert (first, second) == (200, 400) and "already submitted" in body
+    assert len(ledger_of(project).examples) == 1
+
+
+def test_page_example_without_a_token_is_still_accepted_for_a_script(page, project):
+    status, _ = page("/example/add", {"spec": "shipping.md", "clause": "c1", "given.total": "50", "expect.fee": "0"})
+
+    assert status == 200
+
+
+def test_page_refused_example_leaves_its_form_usable_for_the_corrected_values(page, project):
+    _, form = page("/clauses")
+    nonce = re.search(r'name="nonce" value="([^"]+)"', form).group(1)
+    base = {"spec": "shipping.md", "clause": "c1", "given.total": "50", "nonce": nonce}
+
+    refused, _ = page("/example/add", {**base, "expect.fee": "lots"})
+    accepted, _ = page("/example/add", {**base, "expect.fee": "0"})
+
+    assert (refused, accepted) == (400, 200)
+    assert len(ledger_of(project).examples) == 1

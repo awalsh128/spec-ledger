@@ -209,6 +209,10 @@ A binding is not run until it is confirmed as written. Until then `check` says `
 
 [Design](design.md#cli-and-review-page) calls the page a speed bump rather than a guarantee: a `confirmed` hash is just text in a file, and nothing proves who wrote it. Review the ledger in your diff.
 
+### Add an example on the page
+
+A clause with a binding shows **Add an example** in the Clauses view. The boxes come from the binding: one per input, one per output, and a box for an expected error when the binding lists some. Every box starts empty, and the page never fills one from what your code returns. Type what goes in and what you expect to come out, then **Write the example, then run it**. The example is written to the ledger exactly as typed (`source: human`) before your code runs, and the page then says `pass` or `fail` for it. A wrong expectation stays wrong in the ledger: you fix it by editing the file. Values outside the binding's types or ranges, blank or missing outputs, and an error the binding does not list are refused and nothing is written. If the binding is not confirmed yet, or Docker is not running, the example is saved and the page says it was not run. That `pass` is not a status: `report` and the Ledger view still give the clause's status, with its evidence and code hash.
+
 ### 6. Check, and commit
 
 ```sh

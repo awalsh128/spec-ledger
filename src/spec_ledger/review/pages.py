@@ -25,6 +25,7 @@ from spec_ledger.spec.ledger import (
     load_ledger,
 )
 from spec_ledger.review.bindings import draft_fields, suggest_functions
+from spec_ledger.review.examples import example_form
 from spec_ledger.review.proposals import proposed
 from spec_ledger.ambiguity.questions import decisions_at_stake
 from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses, spec_unreadable
@@ -204,6 +205,21 @@ class Page:
             parts.append("</details>")
         return "".join(parts)
 
+    def _example_form(self, spec: str, clause: str) -> str:
+        """Boxes for the inputs and for the output the person expects. They start empty and are filled by the
+        person alone: the code runs only after the example is written."""
+        try:
+            form = example_form(self.root, spec, clause)
+        except ValueError:
+            return ""
+        rows = ["<p>add an example: what goes in, then what you expect to come out</p>"]
+        rows += [f"<p>{_field(f'given.{each.name}', f'{each.name} ({each.described})', each.value)}</p>" for each in form.inputs]
+        rows += [f"<p>{_field(f'expect.{each.name}', f'expect {each.name} ({each.described})', each.value)}</p>" for each in form.outputs]
+        if form.errors:
+            rows.append(f"<p>or an error: {_field('expect.raises', 'raises (' + ', '.join(form.errors) + ')', '')}</p>")
+        fields = {"spec": spec, "clause": clause}
+        return "<details><summary>Add an example</summary>" + self._form("/example/add", "Write the example, then run it", fields, "".join(rows)) + "</details>"
+
     def _existing(self, spec: str, ledger: Ledger) -> list[str]:
         matches = match_clauses(self.root, spec, ledger.clauses)
         parts, changed = [], {}
@@ -222,6 +238,8 @@ class Page:
                 parts.append(self._form("/confirm/binding", "Confirm binding", fields))
             if clause.binding is None:
                 parts.append(self._binding_forms(spec, clause.id, clause.text))
+            else:
+                parts.append(self._example_form(spec, clause.id))
             parts.append("</section>")
         if changed:
             ticks = "".join(

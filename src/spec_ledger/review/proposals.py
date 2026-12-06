@@ -31,7 +31,9 @@ def accept_proposal(root: Path, spec: str, digest: str, text: str = "") -> str:
     read = path.read_text(encoding="utf-8") if path.exists() else None
     clause_id = _new_id(root, spec, load_ledger(path) if path.exists() else None)
     anchor = {"file": Path(spec).name, "headings": list(block.headings), "hash": block.hash}
-    record = {"id": clause_id, "text": text.strip() or block.text, "anchor": anchor}
+    # A browser sends a textarea's line breaks as CRLF; a multi-line clause, such as an OpenSpec scenario, keeps LF.
+    written = text.replace("\r\n", "\n").replace("\r", "\n").strip()
+    record = {"id": clause_id, "text": written or block.text, "anchor": anchor}
     edit_ledger(path, lambda document: append(document, "clauses", record), read)
     return clause_id
 

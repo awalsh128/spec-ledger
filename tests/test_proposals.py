@@ -60,6 +60,14 @@ def test_accept_proposal_adds_the_block_as_the_next_clause(project):
     assert proposed(project, "shipping.md") == []
 
 
+def test_accept_proposal_text_sent_with_crlf_line_breaks_is_stored_with_lf(project):
+    (block,) = proposed(project, "shipping.md")
+
+    accept_proposal(project, "shipping.md", block.hash, "**WHEN** a fee is set\r\n**THEN** it is not negative")
+
+    assert ledger_of(project).clauses[1].text == "**WHEN** a fee is set\n**THEN** it is not negative"
+
+
 def test_discard_proposal_is_remembered_until_the_state_is_deleted(project):
     (block,) = proposed(project, "shipping.md")
 

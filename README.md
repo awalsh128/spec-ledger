@@ -32,8 +32,8 @@ with [uv](https://docs.astral.sh/uv/), and runs code under test in [Docker](http
 </p>
 
 <p align="center">
-  <code>init --detect</code> recognises these spec layouts. Only Kiro specs have been run on real projects;
-  Spec Kit and OpenSpec layouts are detected but not yet checked against real output.
+  Reads specs written for Kiro, Spec Kit and OpenSpec, or in plain Markdown; <code>init --detect</code> finds
+  each layout.
 </p>
 
 <p align="center">

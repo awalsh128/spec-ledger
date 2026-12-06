@@ -56,6 +56,15 @@ def test_main_read_prints_an_anchor_that_loads_in_a_ledger(tmp_path, capsys):
     assert loaded.hash == read_spec(spec.read_text(encoding="utf-8")).clauses[0].hash
 
 
+def test_main_read_shows_a_clarification_the_spec_asks_for(tmp_path, capsys):
+    spec = tmp_path / "retention.md"
+    spec.write_text("- Data is kept for [NEEDS CLARIFICATION: how\n  long?].\n", encoding="utf-8")
+
+    main(["read", str(spec)])
+
+    assert "    needs clarification: how long?\n" in capsys.readouterr().out
+
+
 def test_main_read_shows_the_rule_a_sub_item_belongs_to(tmp_path, capsys):
     spec = tmp_path / "refunds.md"
     spec.write_text("- Refuse when:\n  - it was used.\n", encoding="utf-8")

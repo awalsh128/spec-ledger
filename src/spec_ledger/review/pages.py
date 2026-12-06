@@ -30,7 +30,7 @@ from spec_ledger.review.proposals import proposed
 from spec_ledger.setup import AGENT_LINE
 from spec_ledger.start import CI_SNIPPET, PENDING, SKIPPABLE, files_to_commit, step_states
 from spec_ledger.ambiguity.questions import decisions_at_stake
-from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses, spec_unreadable
+from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, ProposedClause, match_clauses, spec_unreadable
 from spec_ledger.spec.records import binding_of, clause_by_id, sharing
 from spec_ledger.judging.report import ClauseStatus, Report, report_project
 from spec_ledger.runners.runner import Runner
@@ -220,6 +220,7 @@ class Page:
                 under = escape(" > ".join((*block.headings, *block.context)))
                 text = f'<textarea name="text" rows="3" cols="80">{escape(block.text)}</textarea>'
                 parts.append(f"<section><p>proposed, line {block.line} {under}</p>")
+                parts.extend(_clarifications(block))
                 parts.append(self._form("/accept", "Accept", fields, text))
                 parts.append(self._form("/discard", "Discard", fields) + "</section>")
         return "".join(parts)
@@ -266,6 +267,8 @@ class Page:
             parts.append(f"<section><p>{escape(clause.id)}: {escape(clause.text)}</p>")
             if state == ORPHANED:
                 parts.append("<p>orphaned: its text is no longer in the spec</p>")
+            if block is not None:
+                parts.extend(_clarifications(block))
             if state == SOURCE_CHANGED:
                 changed[clause.id] = block.hash
                 was, now = " > ".join(clause.anchor.headings), " > ".join((*block.headings, *block.context))
@@ -398,3 +401,8 @@ def _sharing(ledger: Ledger, clause_id: str) -> list[str]:
     clause = clause_by_id(ledger, clause_id)
     binding = binding_of(ledger, clause) if clause else None
     return [c.id for c in sharing(ledger, binding)] if binding else []
+
+
+def _clarifications(block: ProposedClause) -> list[str]:
+    """A line for each [NEEDS CLARIFICATION] marker the spec leaves in the block (Q-341); it changes no status."""
+    return [f"<p>needs clarification: {escape(marker)}</p>" for marker in block.needs_clarification]

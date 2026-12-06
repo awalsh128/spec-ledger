@@ -11,7 +11,8 @@ from spec_ledger.config import NOT_SPECS, ConfigError, parse_config
 SPEC_LAYOUTS = (
     (".kiro/specs/*/requirements.md", "Kiro"),
     ("specs/*/spec.md", "Spec Kit"),
-    ("openspec/specs/*/spec.md", "OpenSpec"),
+    # OpenSpec nests capabilities by domain, as in openspec/specs/identity/user-auth/spec.md.
+    ("openspec/specs/**/spec.md", "OpenSpec"),
     ("SPEC.md", "a root SPEC.md"),
 )
 DOCS_PATTERN = "docs/**/*.md"  # the fallback: any Markdown under docs/, which may not all be specs

@@ -445,6 +445,8 @@ def _print_reading(spec: Path, reading: Reading) -> None:
             print(f"    under: {' '.join(parent.split())}")
         for line in clause.text.splitlines():
             print(f"    {line}")
+        for marker in clause.needs_clarification:
+            print(f"    needs clarification: {marker}")
         print(f"    {_anchor_yaml(spec, clause)}")
     for block in reading.skipped:
         print(f"skipped line {block.line}: {block.kind}")

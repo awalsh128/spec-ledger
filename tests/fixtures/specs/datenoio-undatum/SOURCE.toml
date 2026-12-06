@@ -1,0 +1,8 @@
+url = "https://github.com/datenoio/undatum/blob/f2b043030405ff3b1d95a2c2900cbdedcf472d15/openspec/specs/sdk/spec.md"
+commit = "f2b043030405ff3b1d95a2c2900cbdedcf472d15"
+path = "openspec/specs/sdk/spec.md"
+license = "MIT"
+fetched = 2026-12-06
+sha256 = "b90f0bd48ef2bd12c4a88641974a378920684b7c6aa4d826f7b528c4d99cccb1"
+license_sha256 = "46234252a975d4661e5ded65b4e0479dba30fc952583ad16ae5310663f9f0c29"
+framework = "OpenSpec"

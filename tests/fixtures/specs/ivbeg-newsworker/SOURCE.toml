@@ -1,0 +1,8 @@
+url = "https://github.com/ivbeg/newsworker/blob/856b5b6783eb59e695880d8b2a08d84d2db8a354/openspec/specs/cli/spec.md"
+commit = "856b5b6783eb59e695880d8b2a08d84d2db8a354"
+path = "openspec/specs/cli/spec.md"
+license = "MIT"
+fetched = 2026-12-06
+sha256 = "d99ca223edff5abead49b8b8c902a7df9cc4f33abbe355ebf88a554cce4c6fda"
+license_sha256 = "ab507e992f3038e4a6dc34c6f0ffd1cdfc96a28880250de92571cf39a563a3fb"
+framework = "OpenSpec"

@@ -56,7 +56,7 @@ class ClauseStatus:
 @dataclass(frozen=True)
 class Report:
     """The status of a project. `exit_code` is non-zero while a clause is failing, a failure is recorded or
-    awaits confirmation, or a file is listed in `errors`. A spec that cannot be read is not listed there."""
+    awaits confirmation, or a file is listed in `errors`. A spec that cannot be read is listed there."""
 
     clauses: tuple[ClauseStatus, ...]
     removed: tuple[Failure, ...]  # failures whose clause is gone, awaiting confirmation
@@ -183,8 +183,10 @@ class _SpecContext:
             errors.append(str(error))
         try:
             states = [state for state, _ in match_clauses(root, spec, ledger.clauses)]
-        except (OSError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError) as error:
+            # Every clause reads orphaned, which is not the same as the spec saying nothing of it (Q-199).
             states = [ORPHANED] * len(ledger.clauses)
+            errors.append(f"the spec cannot be read: {error}")
         records = [root / spec, ledger_path(root, spec), failures_path(root, spec), root / CONFIG_NAME]
         flags = _git_flags(root, records)
         return cls(root, spec, ledger, runner, stored, states, failures, tuple(errors), flags)

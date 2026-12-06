@@ -92,7 +92,7 @@ def report_project(
     needs_runner = False
     with _opened(root, config, runner) as opened:
         for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
-            needs_runner |= any(binding_of(context.ledger, clause) for clause in context.ledger.clauses)
+            needs_runner |= any(_would_run(context.ledger, clause) for clause in context.ledger.clauses)
             # Counted whatever headline the clauses get, and when there are none.
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
             if context.read_error:
@@ -108,7 +108,7 @@ def report_project(
         if problem:
             errors.append(f"cannot run checks: {problem}")
 
-    clauses.extend(_without_ledger(root, config.specs))
+    clauses.extend(_without_records(root, config.specs))
     clauses.sort(key=lambda each: config.specs.index(each.spec))
     removed = _removed_failures(root, live, errors)
     failing = any(each.headline == "failing" for each in clauses)
@@ -116,10 +116,22 @@ def report_project(
     return Report(tuple(clauses), tuple(removed), tuple(errors), exit_code)
 
 
+def _would_run(ledger: Ledger, clause: Clause) -> bool:
+    """Whether `check` would run something for the clause: a confirmed binding and an example or invariant."""
+    binding = binding_of(ledger, clause)
+    if binding is None or binding.confirmed != binding_hash(binding):
+        return False
+    return bool(accepted_examples(ledger, {clause.id})) or any(i.clause == clause.id for i in ledger.invariants)
+
+
 def _cannot_start(runner: Runner | None) -> str | None:
-    """Why no check can run, or None when one can."""
+    """Why no check can run, or None when one can. Asks cheaply: a runner that offers `unavailable` is asked
+    that, so a report never builds an image; any other is asked for its environment."""
     if runner is None:
         return "no run copy of the source can be made"
+    ask = getattr(runner, "unavailable", None)
+    if ask is not None:
+        return ask()
     try:
         runner.environment_hash()
     except CannotStart as error:
@@ -127,13 +139,26 @@ def _cannot_start(runner: Runner | None) -> str | None:
     return None
 
 
-def _without_ledger(root: Path, specs: tuple[str, ...]) -> list[ClauseStatus]:
-    """One unchecked line for each readable spec that has no ledger yet, as `check` says (`-` for no clause)."""
-    return [
-        ClauseStatus(spec, "-", UNCHECKED, f"{UNCHECKED}: not checked: no ledger beside it yet")
-        for spec in specs
-        if not ledger_path(root, spec).exists() and not spec_unreadable(root, spec)
-    ]
+def _without_records(root: Path, specs: tuple[str, ...]) -> list[ClauseStatus]:
+    """One unchecked line for each readable spec that has no ledger, or a ledger with no accepted clause,
+    as `check` says (`-` for no clause). A ledger that cannot be loaded is already in `errors`."""
+    lines = []
+    for spec in specs:
+        if spec_unreadable(root, spec):
+            continue
+        path = ledger_path(root, spec)
+        if not path.exists():
+            reason = "no ledger beside it yet"
+        else:
+            try:
+                accepted = load_ledger(path).clauses
+            except LedgerError:
+                continue
+            if accepted:
+                continue
+            reason = "no accepted clauses"
+        lines.append(ClauseStatus(spec, "-", UNCHECKED, f"{UNCHECKED}: not checked: {reason}"))
+    return lines
 
 
 def _label(name: str) -> str:

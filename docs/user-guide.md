@@ -317,9 +317,9 @@ The two verified rows say where the records came from and that authorship is not
 
 | Command | Exits 1 when |
 | --- | --- |
-| `check` | A check failed, was flaky or errored; a failure is recorded and not cleared; a record or config error; a clause has a binding and Docker or the image cannot start (`cannot run checks: ...`) |
+| `check` | A check failed, was flaky or errored; a failure is recorded and not cleared; a record or config error; a clause has a confirmed binding and an example or invariant to run, and the Docker daemon cannot be reached (`cannot run checks: ...`) |
 | `check --strict` | Any of the above, or there is no clause to check, or any bound clause or output field was not checked and passed. A clause with no binding counts |
-| `report` | A clause is `failing`; a removed or orphaned clause's failure awaits confirmation; a spec cannot be read; a record error; a config error; a clause has a binding and Docker or the image cannot start (`cannot run checks: ...`) |
+| `report` | A clause is `failing`; a removed or orphaned clause's failure awaits confirmation; a spec cannot be read; a record error; a config error; a clause has a confirmed binding and an example or invariant to run, and the Docker daemon cannot be reached (`cannot run checks: ...`) |
 | `search` | Nothing is searchable; you answered no; it could not start; or any search did not complete |
 | `read`, `init`, `bind`, `binding-hash`, `review` | The input cannot be read or the command failed |
 
@@ -329,7 +329,8 @@ The two verified rows say where the records came from and that authorship is not
 
 Nothing in the repository runs spec-ledger on your project in CI yet; [.github/workflows/ci.yml](../.github/workflows/ci.yml) tests spec-ledger itself. What follows is built from commands that were run locally, not from a tested workflow.
 
-- **Docker down fails the run.** With Docker unreachable (tested with `DOCKER_HOST` set to a missing socket), `check` and `report` print `cannot run checks: ...`, show each clause as `unchecked`, and exit 1, so a gate on either command's exit code does not pass without having checked anything. A project with no bound clause needs no Docker and is unaffected.
+- **Docker down fails the run.** With the Docker daemon unreachable (tested with `DOCKER_HOST` set to a missing socket), `check` and `report` print `cannot run checks: ...`, show each clause as `unchecked`, and exit 1, so a gate on either command's exit code does not pass without having checked anything. `report` only asks the daemon; it does not build the image, so an image that cannot be built (for example offline, with changed dependencies) still leaves clauses `unchecked` with exit 0 from `report`. A project where no clause has a confirmed binding and something to run needs no Docker and is unaffected.
+- **A project with no ledgers exits 0.** `report` prints an unchecked line for each spec with no ledger, or a ledger with no accepted clause, and exits 0, so a gate on `report` passes with nothing checked. Use `check --strict`, which exits 1 when there is no clause to check.
 - **`check --strict`** also fails for a clause with no binding or an unchecked output field, which you may have on purpose while adopting the tool. Use it as the gate once every clause you keep is bound; until then gate on `check` alone.
 - The runner needs Docker, `uv`, Python 3.12 and a clone of spec-ledger. The first run builds an image and needs the network; your code then runs with none. The repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as a failure; copy that idea.
 - Commit the failures files. A fresh clone with no failures file reads as no failures ([design, open points](design.md#open-until-the-build-needs-them)), and a failure you never committed can be removed unnoticed.
@@ -346,7 +347,7 @@ A sketch, not tested as a workflow:
 ## Limits
 
 - **Prototype.** It is used by its owner, is not on a registry, has had no external users and has not passed Phase 1. Command names and file formats are provisional ([design](design.md#cli-and-review-page)).
-- **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. `check` and `report` exit 1 while any clause has a binding. Other container engines are not supported.
+- **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. `check` and `report` exit 1 when Docker cannot be reached and a clause has something to run. Other container engines are not supported.
 - **Python only, importable functions only**, and a closed set of value types ([above](#what-can-be-bound)).
 - **Existing spec layouts.** Generic Markdown is read. Spec Kit files are not yet checked against the reader; fitting them is Phase 2 work. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.
 - **No editor for examples and invariants.** You write them in the ledger file. The page can only accept clauses, confirm bindings and text, answer questions and confirm removals.

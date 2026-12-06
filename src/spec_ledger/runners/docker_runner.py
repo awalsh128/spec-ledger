@@ -39,6 +39,17 @@ class DockerRunner:
         self._image: str | None = None
         self._image_failure: CannotStart | None = None
 
+    def unavailable(self) -> str | None:
+        """Why Docker cannot be reached, or None. Only asks the daemon: it never builds the image, so a
+        status report costs one quick call."""
+        try:
+            found = subprocess.run(
+                ["docker", "version", "--format", "{{.Server.Version}}"], capture_output=True, timeout=30
+            )
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return f"Docker cannot be run: {error}"
+        return None if found.returncode == 0 else f"Docker cannot be run: {_last_line(found.stderr)}"
+
     def __enter__(self) -> "DockerRunner":
         self._workspace = tempfile.TemporaryDirectory(prefix="spec-ledger-")
         try:

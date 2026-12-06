@@ -38,11 +38,17 @@ def accept_proposal(root: Path, spec: str, digest: str, text: str = "") -> str:
 
 def discard_proposal(root: Path, spec: str, digest: str) -> None:
     """Remembered in the disposable state, so deleting that proposes the block again."""
-    discard_proposals(root, spec, [digest])
+    _remember(root, spec, [digest])
 
 
 def discard_proposals(root: Path, spec: str, digests: list[str]) -> None:
-    """Discard several blocks at once, with the same memory as `discard_proposal`."""
+    """Discard several blocks at once, as `discard_proposal` does. A digest that no longer names a proposed
+    block, such as one accepted from another tab since the page was drawn, is left out."""
+    listed = {block.hash for block in proposed(root, spec)}
+    _remember(root, spec, [digest for digest in digests if digest in listed])
+
+
+def _remember(root: Path, spec: str, digests: list[str]) -> None:
     directory = state_dir(root)
     with locked(directory):
         found = _discarded(root)

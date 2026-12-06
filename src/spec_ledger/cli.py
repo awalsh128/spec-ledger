@@ -95,6 +95,8 @@ def _check(project: Path, strict: bool, runner: Runner | None) -> int:
         if check.properties:
             found = check.properties
             print(f"    invariants: {found.result or 'not checked'}  {found.reason}".rstrip())
+    for error in recorded.errors:
+        print(f"error: {error}")
     if recorded.exit_code:
         print("A failure or error is outstanding: see report.")
     results = [check.result for check in checks]

@@ -91,3 +91,13 @@ def test_proposed_unreadable_spec_raises_value_error_naming_the_spec(tmp_path):
 
     with pytest.raises(ValueError, match=r"spec\.md: cannot be read"):
         proposed(tmp_path, "spec.md")
+
+
+def test_discard_proposals_digest_no_longer_proposed_is_not_remembered(project):
+    (block,) = proposed(project, "shipping.md")
+    accept_proposal(project, "shipping.md", block.hash)
+
+    discard_proposals(project, "shipping.md", [block.hash])
+
+    path = project / ".spec-ledger" / "discarded.json"
+    assert block.hash not in (path.read_text() if path.exists() else "")

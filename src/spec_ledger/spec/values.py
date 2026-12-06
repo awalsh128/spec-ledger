@@ -31,14 +31,16 @@ class ValueType:
     of: "ValueType | None" = None  # optional
 
     def described(self) -> str:
-        """The type as a person reads it, such as `int (min 0, max 1000)` or `list of str`."""
+        """The type as a person reads it, such as `int (min 0, max 1000)` or `list of str`. Every part that
+        the binding hash covers is shown, so what the person confirms is what runs."""
+        core = self.name
         if self.name == "list" and self.items is not None:
-            return f"list of {self.items.described()}"
-        if self.name == "optional" and self.of is not None:
-            return f"optional {self.of.described()}"
-        if self.name == "record" and self.fields:
+            core = f"list of {self.items.described()}"
+        elif self.name == "optional" and self.of is not None:
+            core = f"optional {self.of.described()}"
+        elif self.name == "record" and self.fields:
             fields = ", ".join(f"{name}: {part.described()}" for name, part in self.fields.items())
-            return f"record {{{fields}}}"
+            core = f"record {{{fields}}}"
         details = []
         if self.places is not None:
             details.append(f"{self.places} places")
@@ -48,7 +50,7 @@ class ValueType:
             details.append(f"max {self.max}")
         if self.values:
             details.append(f"one of {', '.join(self.values)}")
-        return f"{self.name} ({', '.join(details)})" if details else self.name
+        return f"{core} ({', '.join(details)})" if details else core
 
     def unsupported_names(self) -> Iterator[str]:
         """Names, at any depth, that cannot be checked."""

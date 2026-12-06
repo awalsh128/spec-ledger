@@ -74,6 +74,11 @@ def test_parse_value_unsupported_type_is_told_apart_from_a_bad_value():
         pytest.param(ValueType("list", items=ValueType("int")), "list of int", id="list"),
         pytest.param(ValueType("optional", of=ValueType("date")), "optional date", id="optional"),
         pytest.param(
+            ValueType("optional", of=ValueType("int"), min="0", max="5"),
+            "optional int (min 0, max 5)",
+            id="bounds-on-a-wrapper-are-shown",
+        ),
+        pytest.param(
             ValueType("record", fields={"x": ValueType("int"), "y": ValueType("str")}),
             "record {x: int, y: str}",
             id="record",

@@ -84,7 +84,7 @@ Rules that the loader enforces, each with the error you would see:
 
 A Spec Kit-style layout is covered by the same config (`specs: [specs/*/spec.md]` expanded and read correctly on a small project with that shape). It has not been run on real Spec Kit output, and [docs/design.md](design.md#reading-a-spec-into-clauses) says the reader has not been checked against that layout. A pattern like `specs/*/*.md` would also pick up files such as `plan.md` and `tasks.md`, so name the file.
 
-`init` checks the patterns before it writes anything, so a pattern that matches nothing prints the error, exits 1 and leaves no file; run it again with the corrected pattern.
+`init` checks the `--spec` patterns before it writes anything (it does not check that the `--source` folders exist), so a pattern that matches nothing prints the error, exits 1 and leaves no file; run it again with the corrected pattern.
 
 ### 2. Read the spec
 

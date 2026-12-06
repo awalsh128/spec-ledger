@@ -84,7 +84,7 @@ Rules that the loader enforces, each with the error you would see:
 
 A Spec Kit-style layout is covered by the same config (`specs: [specs/*/spec.md]` expanded and read correctly on a small project with that shape). It has not been run on real Spec Kit output, and [docs/design.md](design.md#reading-a-spec-into-clauses) says the reader has not been checked against that layout. A pattern like `specs/*/*.md` would also pick up files such as `plan.md` and `tasks.md`, so name the file.
 
-`init` writes the file before it checks the patterns. A pattern that matches nothing prints the error, exits 1, and leaves the bad `spec-ledger.yaml` behind; fix it by hand, because a second `init` refuses to overwrite it.
+`init` checks the patterns before it writes anything, so a pattern that matches nothing prints the error, exits 1 and leaves no file; run it again with the corrected pattern.
 
 ### 2. Read the spec
 
@@ -108,7 +108,7 @@ Each spec has a ledger beside it: `requirements.md` has `requirements.ledger.yam
 
 There are two ways to get clauses in. Use the page, or write the file.
 
-**On the page.** `spec-ledger review` prints a URL with a one-time token; open it, go to **Clauses**, edit the proposal if needed and press **Accept**. The page creates the ledger and appends the clause with the next id. **Discard** drops a block you do not want (it is remembered in the state folder). Stop the page with Ctrl-C. The page rewrites the ledger file, so commit or stash your own edits first.
+**On the page.** `spec-ledger review` prints a URL with a one-time token; open it, go to **Clauses**, edit the proposal if needed and press **Accept**. The page creates the ledger and appends the clause with the next id. **Discard** drops a block you do not want (it is remembered in the state folder), and **Discard all N proposed** drops every block listed under a spec at once; accept the clauses you want first. Stop the page with Ctrl-C. The page rewrites the ledger file, so commit or stash your own edits first.
 
 **By hand.** Copy the anchor line from `read`. A ledger with two bound clauses, an example for each, and an invariant:
 
@@ -286,7 +286,7 @@ On every read, the tool recomputes each clause's anchor against the spec ([desig
 
 A `source changed` clause's evidence and decisions stop counting. Open **Clauses**: the page shows the old and new text and a **Confirm new text** button. Decisions made against the old text each have a checkbox ("still holds"); an unticked one stops counting and is marked `stale: true`. Confirming rewrites the clause's `text` and anchor, and earlier passes become out of date, so run `check`.
 
-Observed: when a sentence was edited in place, the clause read `orphaned`, not `source changed`, because other blocks under the same heading were not yet accepted or discarded. Accept or discard the sibling blocks of every clause you rely on first, so an edit reads as a change. Whether discarding is enough has not been tested; [design, open points](design.md#other-points) lists "whether discarded blocks count as unmatched" as undecided. An `orphaned` clause has no way back to its new text in Phase 1: confirm its removal, and the new block is proposed again.
+When a sentence is edited in place, the clause reads `orphaned`, not `source changed`, if other unmatched blocks share its headings. A block you discarded still counts as unmatched here (the matching reads the whole spec, not the proposals list), so discarding does not help; accepting the sibling blocks does, so an edit then reads as a change. The design lists "whether discarded blocks count as unmatched" as undecided ([open points](design.md#open-until-the-build-needs-them)). An `orphaned` clause has no way back to its new text in Phase 1: confirm its removal, and the new block is proposed again.
 
 A code change makes passes out of date (`changed: code`). The code hash covers the source roots and the dependency files. It does not cover files outside them.
 
@@ -365,13 +365,10 @@ Run it, sign in, then run `search` again. The command above is taken from the co
 
 ### Gaps you may hit
 
-These are in the code on `main`. None is fixed by this guide.
+These are in the code on `main`.
 
-- `report` prints nothing, and exits 0, for a spec with no ledger yet. [Design](design.md#reading-a-spec-into-clauses) says such a spec is "reported as not checked"; only `check` says so.
-- `init` leaves a bad `spec-ledger.yaml` behind when a pattern matches nothing, and a second `init` then refuses to run.
-- With Docker unreachable, `check` and `report` exit 0 with every clause unchecked.
-- Editing a sentence while its sibling blocks are unaccepted reads `orphaned`, not `source changed`.
-- The review page shows a binding to confirm as a Python object dump (`ValueType(name='str', ...)`), which is hard to read.
-- The page's Clauses view lists every unaccepted block of the spec, 64 on the invoice spec, with no bulk discard.
+- `report` prints nothing, and exits 0, for a spec with no ledger yet. [Design](design.md#reading-a-spec-into-clauses) says such a spec is "reported as not checked"; only `check` says so. A fix is proposed (Q-311).
+- With Docker unreachable, `check` and `report` exit 0 with every clause unchecked, so gate CI on `check --strict`. A fix is proposed (Q-311).
+- Editing a sentence while other blocks under its headings are unaccepted reads `orphaned`, not `source changed`, and discarding those blocks does not change that ([above](#when-the-spec-or-the-code-changes)). This follows the design's rule, which leaves the discarded case open.
 
 The design's own list of open points, which includes gaps that can let a clause read verified, is in [Open until the build needs them](design.md#open-until-the-build-needs-them).

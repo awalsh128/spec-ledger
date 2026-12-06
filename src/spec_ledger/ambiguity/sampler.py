@@ -78,7 +78,7 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
             for e in accepted_examples(ledger, ids)
         ),
         *(f"- always: {i.text}" for i in ledger.invariants if i.clause in ids),
-        # One made against text since changed would steer candidates to agree with it (Q-172).
+        # A decision made against text since changed would steer candidates to agree with it (Q-172).
         *(f"- decided {d.outcome}: {_written(d.fields)}"
             for d in ledger.decisions
             if d.clause in ids and not d.stale

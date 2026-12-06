@@ -104,8 +104,8 @@ class Function:
 
 
 def searchable(root: Path) -> list[Function]:
-    """The functions of every configured spec that have a confirmed binding, and an entry with `problem`
-    for each ledger with record errors."""
+    """The functions of every configured spec that have a confirmed binding of supported types, and an entry
+    with `problem` for each ledger with record errors."""
     return [function for spec in load_config(root).specs for function in _functions_of(root, spec)]
 
 

@@ -8,7 +8,8 @@ SEED_LIMIT = 2**32  # the largest hash seed Python accepts, plus one
 
 
 class CannotStart(Exception):
-    """No code was run, so there is nothing to judge."""
+    """No check ran, so there is nothing to judge. The module may still have been imported, as when the
+    function is not found in it."""
 
 
 @dataclass(frozen=True)

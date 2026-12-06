@@ -36,7 +36,7 @@ class Anchor:
 @dataclass(frozen=True)
 class Binding:
     """The function a clause is about: its signature as declared types, and the errors it may raise.
-    `confirmed` is the binding hash the person accepted."""
+    `confirmed` must equal the binding hash for it to run; who wrote it is not established."""
 
     call: str
     inputs: dict[str, ValueType]
@@ -47,7 +47,7 @@ class Binding:
 
 @dataclass(frozen=True)
 class Clause:
-    """One statement of the spec, accepted by the person."""
+    """One statement of the spec, as recorded in the ledger."""
 
     id: str
     text: str
@@ -92,7 +92,7 @@ class ShownReading:
 
 @dataclass(frozen=True)
 class Decision:
-    """The person's answer to a question."""
+    """A recorded answer to a question."""
 
     id: str
     clause: str

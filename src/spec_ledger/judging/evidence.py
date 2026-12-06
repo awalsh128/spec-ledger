@@ -37,7 +37,8 @@ class Keys:
 
 @dataclass(frozen=True)
 class Evidence:
-    """The latest result of one kind of check on one clause."""
+    """The latest recorded result of one kind of check on one clause. A check that records nothing leaves the
+    older result in place."""
 
     spec: str
     clause: str

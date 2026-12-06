@@ -42,7 +42,8 @@ NOT_COMPARABLE = "record changes cannot be checked"
 
 @dataclass(frozen=True)
 class ClauseStatus:
-    """One clause's trust status. `line` is the headline with the evidence behind it."""
+    """One clause's trust status. `line` is the headline, what the checks found or that none ran, and the
+    state of the search."""
 
     spec: str
     clause: str
@@ -54,7 +55,8 @@ class ClauseStatus:
 
 @dataclass(frozen=True)
 class Report:
-    """The status of a project. `exit_code` is non-zero while anything fails or cannot be read."""
+    """The status of a project. `exit_code` is non-zero while a clause is failing, a failure is recorded or
+    awaits confirmation, or a file is listed in `errors`. A spec that cannot be read is not listed there."""
 
     clauses: tuple[ClauseStatus, ...]
     removed: tuple[Failure, ...]  # failures whose clause is gone, awaiting confirmation

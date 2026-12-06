@@ -49,7 +49,8 @@ class ParsedInvariant:
     names: dict[str, tuple[str, str]]  # name in the text to ("input" | "output", field)
 
     def evaluate(self, inputs: dict[str, object], outputs: dict[str, object]) -> bool:
-        """Whether it holds for one case. Raises InvariantError when that cannot be decided."""
+        """Whether it holds for one case, which must hold every field the text names.
+        Raises InvariantError when that cannot be decided."""
         values = {"input": inputs, "output": outputs}
         scope = {name: _exact(values[side][field]) for name, (side, field) in self.names.items()}
         try:

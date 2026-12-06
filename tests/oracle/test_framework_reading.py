@@ -263,11 +263,11 @@ def test_read_spec_step_list_outside_a_scenario_heading_stays_one_clause_per_bul
 # --- Counts on real output ---
 
 # By hand from the rules above: md-fetch 50 - 4 header - 4 story notes - 2 labels; mdify 47 - 1 header -
-# 6 story notes - 3 labels; LoopStructural 144 - 14 story notes - 7 labels; newsworker 21 requirements and
+# 6 story notes - 3 labels - 1 template line; LoopStructural 144 - 14 story notes - 7 labels; newsworker 21 requirements and
 # scenarios + Purpose; undatum 35 requirements and scenarios + Purpose.
 FRAMEWORK_CLAUSES = {
     "stn1slv-md-fetch": 40,
-    "tiroq-mdify": 37,
+    "tiroq-mdify": 36,
     "loop3d-loopstructural": 123,
     "ivbeg-newsworker": 22,
     "datenoio-undatum": 36,

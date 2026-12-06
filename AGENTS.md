@@ -13,7 +13,7 @@ Four record types are human-written: clauses, examples, invariants, and decision
 ## Rules
 
 - Only the deterministic oracle may mark a clause verified. Agents and critics propose, they never decide.
-- Agents must not edit the spec files or the oracle while generating code from a spec. Treat both as read-only. When building spec-ledger itself, agents may write the oracle's code but must not edit its tests while coding. The owner approves those tests first and reviews every change to the judge and status rules. Those rules live in `judging/` and in `spec/invariants.py`, `spec/records.py`, `spec/reader.py` and `ambiguity/questions.py`.
+- Agents must not edit the spec files or the oracle while generating code from a spec. Treat both as read-only. When building spec-ledger itself, agents may write the oracle's code but must not edit its tests while coding. The owner approves those tests first and reviews every change to the judge and status rules. Those rules live in `judging/` and in `spec/invariants.py`, `spec/records.py`, `spec/reader.py`, `spec/ledger.py`, `spec/ledger_writer.py`, `ambiguity/questions.py`, `review/confirm.py`, `review/answers.py` and `store.py`.
 - Every trust status names its evidence tier and the code hash it was checked against. Never show a bare checkmark.
 - Claims in docs must cite a source or be labeled as our judgment.
 

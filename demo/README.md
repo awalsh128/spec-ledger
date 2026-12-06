@@ -37,7 +37,7 @@ cp -r demo/project/. "$D"
    ```sh
    uv run spec-ledger review "$D"
    ```
-4. Check the example against the code (Docker). `c1` passes, with the one example:
+4. Check the example against the code (Docker). (You can also add an example from the Clauses view: type the expected output first, then it runs.) `c1` passes, with the one example:
    ```sh
    uv run spec-ledger check "$D"
    ```

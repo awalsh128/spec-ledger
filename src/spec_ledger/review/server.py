@@ -10,6 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from spec_ledger.review.answers import Answer, answer_question, remove_decision
 from spec_ledger.config import ConfigError, load_config
 from spec_ledger.review.bindings import binding_from_form, save_binding
+from spec_ledger.review.examples import ExampleOutcome, add_example
 from spec_ledger.review.confirm import (
     confirm_binding,
     confirm_removed_check,
@@ -25,6 +26,7 @@ from spec_ledger.runners.runner import Runner
 
 LOOPBACK = "127.0.0.1"
 FORM_LIMIT = 1_000_000
+REASON_SHOWN = 300  # characters of a runner's reason put on the page
 HEADERS = {
     "Content-Type": "text/html; charset=utf-8",
     "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; "
@@ -43,6 +45,7 @@ class ReviewServer(ThreadingHTTPServer):
         super().__init__((LOOPBACK, port), _Request)
         self.root = root
         self.token = secrets.token_urlsafe(32)
+        self.runner = runner
         self.page = Page(root, self.token, runner)
 
     @property
@@ -90,12 +93,16 @@ class _Request(BaseHTTPRequestHandler):
             # Only a configured spec, so a form cannot name another file.
             if spec not in load_config(self.server.root).specs:
                 raise ValueError(f"not a configured spec: {spec}")
-            written = handler(self.server.root, spec, form)
+            written = (
+                handler(self.server.root, spec, form, self.server.runner)
+                if handler in NEEDS_RUNNER
+                else handler(self.server.root, spec, form)
+            )
         except (ValueError, KeyError, LedgerError, FailuresError, ConfigError, OSError) as error:
             self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {error}")
             return
         _log_action(self.server.root, urlsplit(self.path).path, spec, form, written)
-        self._show(view, HTTPStatus.OK, "Written. Review the change and commit it.")
+        self._show(view, HTTPStatus.OK, _said_after(written))
 
     def _from_this_page(self, fields: dict) -> bool:
         """The token, and a Host and Origin that are this server, so no other site can ask."""
@@ -161,12 +168,33 @@ def _log_action(root: Path, path: str, spec: str, form: dict, decision: str | No
             "/decision/remove": "decision_removed",
             "/accept": "proposal_accepted",
             "/binding/save": "binding_saved",
+            "/example/add": "example_added",
             "/discard": "proposal_discarded",
             "/discard-all": "proposal_discarded",
         }[path]
         edited = bool(form.get("text", [""])[0]) if path == "/accept" else None
         removed = form.get("decision", [None])[0]
         log_event(root, event, PAGE, spec=spec, clause=clause, decision=removed, edited=edited)
+
+
+def _add_example(root: Path, spec: str, form: dict, runner: Runner | None) -> ExampleOutcome:
+    """The page's `given.<input>` and `expect.<output>` fields; a whitespace-only `expect.raises` box means not expecting an error."""
+    given = {name.removeprefix("given."): values[0] for name, values in form.items() if name.startswith("given.")}
+    expect = {name.removeprefix("expect."): values[0] for name, values in form.items() if name.startswith("expect.")}
+    if not expect.get("raises", "x").strip():
+        del expect["raises"]
+    return add_example(root, spec, form["clause"][0], given, expect, runner)
+
+
+def _said_after(written: object) -> str:
+    if isinstance(written, ExampleOutcome):
+        reason = f" ({written.reason[:REASON_SHOWN]})" if written.reason else ""
+        return (
+            f"Example {written.example} written as typed; running it once: {written.result}{reason}. "
+            "That is one example, not a status: the Ledger view and `report` give the status, with its evidence. "
+            "Review the change and commit it."
+        )
+    return "Written. Review the change and commit it."
 
 
 def _save_binding(root: Path, spec: str, form: dict) -> None:
@@ -178,7 +206,7 @@ def _save_binding(root: Path, spec: str, form: dict) -> None:
     save_binding(root, spec, form["clause"][0], binding)
 
 
-# path: (what it writes, the view to show afterwards)
+# path: (what it writes, the view to show afterwards). A handler in NEEDS_RUNNER also gets the server's runner.
 ACTIONS = {
     "/answer": (_answer, "/questions"),
     "/decision/remove": (lambda root, spec, f: remove_decision(root, spec, f["decision"][0]), "/questions"),
@@ -187,6 +215,7 @@ ACTIONS = {
         "/clauses",
     ),
     "/binding/save": (_save_binding, "/clauses"),
+    "/example/add": (_add_example, "/clauses"),
     "/discard": (lambda root, spec, f: discard_proposal(root, spec, f["hash"][0]), "/clauses"),
     "/discard-all": (lambda root, spec, f: discard_proposals(root, spec, f["hash"]), "/clauses"),
     "/confirm/text": (
@@ -205,3 +234,5 @@ ACTIONS = {
         "/",
     ),
 }
+
+NEEDS_RUNNER = (_add_example,)

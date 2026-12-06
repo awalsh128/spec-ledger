@@ -1,15 +1,41 @@
-# spec-ledger
+# Spec Ledger
 
-spec-ledger is an open-source tool idea that finds ambiguity in agent specs, shows it as concrete examples, and keeps a per-clause trust ledger. See the [proposal](docs/proposal.md) for the case and roadmap, and the [Phase 1 design](docs/design.md), a draft, for how it would work.
+A prototype CLI and local review page that reads Markdown specs, finds where candidate implementations disagree, and records your answers as examples and decisions.
 
-Status: proposal. A prototype build started on 2026-12-03; Phase 1 has not been passed or approved.
+Status: prototype, used by its owner. It is not published to any registry, and Phase 1 has not been passed or approved. The case and roadmap are in the [proposal](docs/proposal.md), the design in [docs/design.md](docs/design.md) and the milestones (M0 to M8, all built) in the [build plan](docs/build-plan.md).
 
-## Prototype
+## Quick start
 
-A prototype is being built ([build plan](docs/build-plan.md)). It is not usable yet.
+Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/). `check`, `search` and `report` also need Docker running.
+
+```sh
+uv sync
+uv run spec-ledger --help
+```
+
+[demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a binding, check an example, search for disagreement, answer the question.
+
+## Commands
+
+| Command | Does |
+| --- | --- |
+| `read` | Propose clauses from Markdown specs |
+| `init` | Write the configuration file |
+| `bind` | Draft a binding from a function's signature |
+| `binding-hash` | Print the value that confirms each binding |
+| `check` | Run the accepted examples against the code |
+| `search` | Sample candidates and show where they disagree |
+| `report` | Print the trust status of every clause |
+| `review` | Serve the review page on this machine |
+
+## Tests
 
 ```sh
 uv run pytest
 ```
 
-`tests/oracle/` holds the tests the owner approves. Agents must not edit approved ones while coding.
+Container tests need Docker and are reported as not run without it.
+
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) first. In short: only the deterministic oracle may mark a clause verified, and agents must not edit the approved tests in `tests/oracle/` while coding. The owner approves those tests and reviews every change to the judge and status rules.

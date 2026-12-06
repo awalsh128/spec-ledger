@@ -178,6 +178,8 @@ binding:
 
 `bind` reads the signature and type hints without running your code, and writes nothing: paste the draft under the clause and complete it. It looks for `module.path` under each source root, as `module/path.py` or `module/path/__init__.py`. `no module ... under the source roots` and `no function ...` exit 1. A parameter with no hint, or a type outside the table below, is drafted as `{ type: TODO }`; replace it.
 
+On the review page you can skip the pasting. A clause with no binding shows, in the Clauses view, up to five functions whose names or docstrings share words with the clause (found by reading the source as text, nothing is run). Each opens as a form drafted from the signature, with the type, range, values and places of every input, the name and type of every output, and the errors raised, all editable. **Save binding (unconfirmed)** writes it into the ledger; it is replaceable until you press **Confirm binding**, and a confirmed binding is never replaced from the page. Saving never confirms anything, and a type left as `TODO` is refused.
+
 You complete three things the hints do not give: the **input domain** (`min`, `max`, `values`), which stops probes using inputs the spec never meant; a **name for each output field** (the draft says `result`); and the **errors** your function may raise on purpose, matched by exception class name.
 
 How a call works: the function is called with the inputs as keyword arguments. It returns a mapping or dataclass holding the output fields, or a single value when the binding declares one output (a binding naming one output `flagged`, for a function returning a plain `bool`, ran correctly).

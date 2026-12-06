@@ -8,7 +8,7 @@ from urllib.parse import urlencode
 
 from spec_ledger.review.answers import question_digest
 from spec_ledger.judging.judge import binding_hash
-from spec_ledger.config import load_config
+from spec_ledger.config import ConfigError, load_config
 from spec_ledger.events import PAGE, log_event
 from spec_ledger.judging.failures import FailuresError, failures_path, load_failures
 from spec_ledger.spec.ledger import (
@@ -24,6 +24,7 @@ from spec_ledger.spec.ledger import (
     ledger_path,
     load_ledger,
 )
+from spec_ledger.review.bindings import draft_fields, suggest_functions
 from spec_ledger.review.proposals import proposed
 from spec_ledger.ambiguity.questions import decisions_at_stake
 from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses, spec_unreadable
@@ -183,6 +184,26 @@ class Page:
                 parts.append(self._form("/discard", "Discard", fields) + "</section>")
         return "".join(parts)
 
+    def _binding_forms(self, spec: str, clause: str, text: str) -> str:
+        """For a clause with no binding: one editable form per suggested function. Saving writes the binding
+        unconfirmed; the Confirm binding button that follows is a separate step."""
+        try:
+            candidates = suggest_functions(self.root, text)
+        except (OSError, ConfigError) as error:
+            return f"<p>no suggestions: {escape(str(error))}</p>"
+        if not candidates:
+            return "<p>no function matches this clause; run <code>spec-ledger bind module:function</code></p>"
+        parts = ["<p>bind this clause to a function:</p>"]
+        for candidate in candidates:
+            try:
+                draft = draft_fields(self.root, candidate.call)
+            except (ValueError, SyntaxError, OSError, KeyError):
+                continue
+            parts.append(f"<details><summary>{escape(candidate.call)} {escape(candidate.summary)}</summary>")
+            parts.append(self._form("/binding/save", "Save binding (unconfirmed)", {"spec": spec, "clause": clause, "call": candidate.call}, _binding_inputs(draft)))
+            parts.append("</details>")
+        return "".join(parts)
+
     def _existing(self, spec: str, ledger: Ledger) -> list[str]:
         matches = match_clauses(self.root, spec, ledger.clauses)
         parts, changed = [], {}
@@ -199,6 +220,8 @@ class Page:
                 parts.append(f"<p>binding to confirm: {_described(clause.binding)}</p>")
                 fields = {"spec": spec, "clause": clause.id, "seen": binding_hash(clause.binding)}
                 parts.append(self._form("/confirm/binding", "Confirm binding", fields))
+            if clause.binding is None:
+                parts.append(self._binding_forms(spec, clause.id, clause.text))
             parts.append("</section>")
         if changed:
             ticks = "".join(
@@ -279,6 +302,30 @@ class Page:
         skip = urlencode({"token": self.token, "skip": digest, "spec": spec, "clause": clause})
         parts.append(f'<p><a href="/questions?{escape(skip)}">Skip</a></p></section>')
         return "".join(parts)
+
+
+def _binding_inputs(draft: dict) -> str:
+    """Editable fields for a drafted binding: each input's type and range, each output's name and type."""
+    rows = []
+    for name, each in draft.get("inputs", {}).items():
+        rows.append(f"<p>input {escape(name)}: ")
+        for attribute in ("type", "min", "max", "places", "values"):
+            value = each.get(attribute, "")
+            value = ", ".join(value) if isinstance(value, list) else value
+            rows.append(_field(f"in.{name}.{attribute}", attribute, value))
+        rows.append("</p>")
+    for number, (name, each) in enumerate(draft.get("outputs", {}).items()):
+        rows.append("<p>output ")
+        rows.append(_field(f"out.{number}.name", "name", name))
+        for attribute in ("type", "places"):
+            rows.append(_field(f"out.{number}.{attribute}", attribute, each.get(attribute, "")))
+        rows.append("</p>")
+    rows.append(f"<p>{_field('errors', 'errors raised, comma separated', ', '.join(draft.get('errors', [])))}</p>")
+    return "".join(rows)
+
+
+def _field(name: str, label: str, value: object) -> str:
+    return f'<label>{escape(label)} <input name="{escape(name)}" value="{escape(str(value))}" size="10"></label> '
 
 
 def _described(binding: Binding) -> str:

@@ -1,8 +1,5 @@
 """Q-311, proposed for the oracle: what `report` and `check` say and exit with when nothing could run.
 
-Not yet in tests/oracle: the owner approves these first, then moves them there and adds them to
-APPROVED.sha256. Until then they are skipped, so the suite stays green.
-
 Two gaps, each found by running the tool on a project that already had specs and code:
 
 1. A spec with no ledger gives `report` no line at all. `check` says "no ledger beside it yet", and the
@@ -11,20 +8,11 @@ Two gaps, each found by running the tool on a project that already had specs and
    on the exit code passes without having checked anything.
 """
 
-import sys
-from pathlib import Path
-
 import pytest
+from projects import Project, right
 
-sys.path.insert(0, str(Path(__file__).parent.parent / "oracle"))
-
-from projects import Project, right  # noqa: E402
-
-from spec_ledger.cli import main  # noqa: E402
-from spec_ledger.judging.report import report_project  # noqa: E402
-
-SKIPPED = pytest.mark.skip(reason="proposed oracle test, awaiting the owner's approval (Q-311)")
-pytestmark = SKIPPED
+from spec_ledger.cli import main
+from spec_ledger.judging.report import report_project
 
 
 @pytest.fixture

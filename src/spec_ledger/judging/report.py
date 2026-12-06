@@ -89,8 +89,10 @@ def report_project(
     errors: list[str] = []
     live: set[tuple[Path, str]] = set()
     still_failing = False
+    needs_runner = False
     with _opened(root, config, runner) as opened:
         for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
+            needs_runner |= any(binding_of(context.ledger, clause) for clause in context.ledger.clauses)
             # Counted whatever headline the clauses get, and when there are none.
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
             if context.read_error:
@@ -101,10 +103,37 @@ def report_project(
             live |= {(failures_path(root, spec).resolve(), clause_id) for clause_id in ids}
             still_failing |= any(key[0] in ids for key in context.failures)
 
+        # Nothing was checked or confirmed current, which a gate on the exit code must not read as a pass.
+        problem = _cannot_start(opened) if needs_runner else None
+        if problem:
+            errors.append(f"cannot run checks: {problem}")
+
+    clauses.extend(_without_ledger(root, config.specs))
+    clauses.sort(key=lambda each: config.specs.index(each.spec))
     removed = _removed_failures(root, live, errors)
     failing = any(each.headline == "failing" for each in clauses)
     exit_code = int(bool(failing or still_failing or removed or errors))
     return Report(tuple(clauses), tuple(removed), tuple(errors), exit_code)
+
+
+def _cannot_start(runner: Runner | None) -> str | None:
+    """Why no check can run, or None when one can."""
+    if runner is None:
+        return "no run copy of the source can be made"
+    try:
+        runner.environment_hash()
+    except CannotStart as error:
+        return str(error)
+    return None
+
+
+def _without_ledger(root: Path, specs: tuple[str, ...]) -> list[ClauseStatus]:
+    """One unchecked line for each readable spec that has no ledger yet, as `check` says (`-` for no clause)."""
+    return [
+        ClauseStatus(spec, "-", UNCHECKED, f"{UNCHECKED}: not checked: no ledger beside it yet")
+        for spec in specs
+        if not ledger_path(root, spec).exists() and not spec_unreadable(root, spec)
+    ]
 
 
 def _label(name: str) -> str:

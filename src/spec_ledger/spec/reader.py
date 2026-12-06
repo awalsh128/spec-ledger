@@ -54,6 +54,27 @@ class Reading:
 MATCHED, SOURCE_CHANGED, ORPHANED = "matched", "source_changed", "orphaned"
 
 
+def spec_unreadable(root: Path, spec: str) -> str | None:
+    """Why the spec cannot be read, as a message that starts with its path; None when it can.
+
+    A spec gone from disk is not unreadable: its clauses may be confirmed as meant to go (Q-208).
+    """
+    try:
+        (root / spec).read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    except (OSError, UnicodeDecodeError) as error:
+        return f"{root / spec}: cannot be read: {error}"
+    return None
+
+
+def ensure_readable(root: Path, spec: str) -> None:
+    """Raises ValueError, with the reason, when the spec cannot be read. For code that writes records."""
+    problem = spec_unreadable(root, spec)
+    if problem:
+        raise ValueError(problem)
+
+
 def match_reading(clauses: Sequence[Clause], reading: Reading) -> list:
     """`anchor_matches` for these clauses' anchors."""
     return anchor_matches([(c.anchor.headings, c.anchor.hash) for c in clauses], reading)

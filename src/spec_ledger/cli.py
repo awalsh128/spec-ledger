@@ -96,7 +96,7 @@ def _check(project: Path, strict: bool, runner: Runner | None) -> int:
             found = check.properties
             print(f"    invariants: {found.result or 'not checked'}  {found.reason}".rstrip())
     if recorded.exit_code:
-        print("A failure or record error is outstanding: see report.")
+        print("A failure or error is outstanding: see report.")
     results = [check.result for check in checks]
     results += [check.properties.result for check in checks if check.properties]
     failed = recorded.exit_code or any(result not in (PASS, None) for result in results)
@@ -130,7 +130,7 @@ def _report(project: Path, fresh: bool, runner: Runner | None) -> int:
         names = ", ".join(failure.failed)
         print(f"removed clause {failure.clause}: recorded {failure.result} ({names}), awaiting your confirmation")
     for error in report.errors:
-        print(f"record error: {error}")
+        print(f"error: {error}")
     return report.exit_code
 
 

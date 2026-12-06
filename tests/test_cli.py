@@ -311,3 +311,15 @@ def test_main_search_without_yes_shows_the_session_count_and_stops(shop, capsys,
 
     assert (exit_code, sampler.prompts) == (1, [])
     assert "8 sessions" in capsys.readouterr().out
+
+
+def test_main_report_unreadable_spec_prints_an_error_line_not_a_record_error(tmp_path, capsys):
+    project = Project(tmp_path / "project")
+    project.spec.write_bytes(b"\xff\xfe")
+
+    code = main(["report", str(project.root)], runner=right())
+
+    assert code != 0
+    lines = capsys.readouterr().out.splitlines()
+    assert [line for line in lines if line.startswith(f"error: {project.spec}: cannot be read")] != []
+    assert not any(line.startswith("record error") for line in lines)

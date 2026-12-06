@@ -1,0 +1,56 @@
+# Runs the full suite and the strict oracle on every pull request and push to main. Trusts only this repository's code.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions: {}
+
+# Supersede running PR checks; any other run gets its own group.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read # Checkout only
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # The container tests use this image and skip when Docker is missing, so a missing Docker must fail.
+      - name: Pull the container test image
+        run: docker pull python:3.12-slim
+
+      - name: Run the full suite
+        run: uv run pytest -rs 2>&1 | tee "$RUNNER_TEMP/suite.log"
+        shell: bash
+
+      - name: Run the strict oracle
+        run: uv run pytest -c tests/oracle/pytest.ini tests/oracle -rs 2>&1 | tee "$RUNNER_TEMP/oracle.log"
+        shell: bash
+
+      - name: Fail if container tests were skipped
+        run: |
+          if grep -h "SKIPPED.*Docker" "$RUNNER_TEMP/suite.log" "$RUNNER_TEMP/oracle.log"; then
+            echo "::error::Container tests were skipped for lack of Docker."
+            exit 1
+          fi

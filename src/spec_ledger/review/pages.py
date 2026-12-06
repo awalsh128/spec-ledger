@@ -26,7 +26,7 @@ from spec_ledger.spec.ledger import (
 )
 from spec_ledger.review.proposals import proposed
 from spec_ledger.ambiguity.questions import decisions_at_stake
-from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses
+from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses, spec_unreadable
 from spec_ledger.spec.records import binding_of, clause_by_id, sharing
 from spec_ledger.judging.report import ClauseStatus, Report, report_project
 from spec_ledger.runners.runner import Runner
@@ -74,16 +74,11 @@ class Page:
 
     def _unreadable(self) -> list[str]:
         """Each configured spec that cannot be read, so every view says so instead of failing."""
-        found = []
-        for spec in load_config(self.root).specs:
-            try:
-                (self.root / spec).read_text(encoding="utf-8")
-            except (OSError, UnicodeDecodeError) as error:
-                found.append(f"{self.root / spec}: cannot be read: {error}")
-        return found
+        problems = (spec_unreadable(self.root, spec) for spec in load_config(self.root).specs)
+        return [problem for problem in problems if problem]
 
     def _readable(self, spec: str) -> bool:
-        return not any(error.startswith(str(self.root / spec)) for error in self._unreadable())
+        return spec_unreadable(self.root, spec) is None
 
     def _report(self) -> Report:
         return report_project(self.root, runner=self.runner)
@@ -113,9 +108,9 @@ class Page:
         listed = {each.clause for each in gone}
         for failure in report.removed:
             if failure.clause not in listed:
-                parts.append(f"<p>removed clause {escape(failure.clause)} in a spec no longer configured; ")
-                parts.append("add the spec back to confirm it</p>")
-        parts.extend(f"<p>record error: {escape(error)}</p>" for error in report.errors)
+                parts.append(f"<p>removed clause {escape(failure.clause)}: its spec is not configured, ")
+                parts.append("or cannot be read (see above); fix that to confirm it</p>")
+        parts.extend(f"<p>error: {escape(error)}</p>" for error in report.errors)
         return "".join(parts)
 
     def _clause_status(self, status: ClauseStatus, ledger: Ledger | None) -> str:
@@ -147,6 +142,8 @@ class Page:
         return found
 
     def _confirmations(self, spec: str, clause: str, ledger: Ledger | None) -> str:
+        if not self._readable(spec):
+            return ""  # nothing can be confirmed against a spec that cannot be read (Q-208)
         try:
             entries = [e for e in load_failures(failures_path(self.root, spec)) if e.clause == clause]
         except FailuresError:

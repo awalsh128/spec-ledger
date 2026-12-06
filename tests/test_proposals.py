@@ -74,3 +74,10 @@ def test_accept_proposal_never_reuses_an_id_a_record_still_names(project):
     (block,) = proposed(project, "shipping.md")
 
     assert accept_proposal(project, "shipping.md", block.hash) == "c3"
+
+
+def test_proposed_unreadable_spec_raises_value_error_naming_the_spec(tmp_path):
+    (tmp_path / "spec.md").write_bytes(b"\xff\xfe")
+
+    with pytest.raises(ValueError, match=r"spec\.md: cannot be read"):
+        proposed(tmp_path, "spec.md")

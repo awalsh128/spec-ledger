@@ -6,12 +6,13 @@ from pathlib import Path
 from spec_ledger.judging.failures import failures_path, load_failures
 from spec_ledger.spec.ledger import Ledger, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import append, edit_ledger
-from spec_ledger.spec.reader import ProposedClause, match_reading, read_spec
+from spec_ledger.spec.reader import ProposedClause, ensure_readable, match_reading, read_spec
 from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 
 
 def proposed(root: Path, spec: str) -> list[ProposedClause]:
     """Blocks that no clause stands for and the person has not discarded."""
+    ensure_readable(root, spec)
     reading = read_spec((root / spec).read_text(encoding="utf-8"))
     path = ledger_path(root, spec)
     clauses = load_ledger(path).clauses if path.exists() else ()

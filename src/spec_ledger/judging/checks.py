@@ -34,7 +34,7 @@ from spec_ledger.judging.judge import (
 )
 from spec_ledger.spec.ledger import Ledger, LedgerError, ledger_path, load_ledger
 from spec_ledger.judging.properties import check_properties, replays_clean
-from spec_ledger.spec.reader import MATCHED, match_clauses
+from spec_ledger.spec.reader import MATCHED, match_clauses, spec_unreadable
 from spec_ledger.spec.records import accepted_examples, binding_of, record_errors, stale_examples
 from spec_ledger.runners.runner import CannotStart, Runner
 
@@ -81,15 +81,14 @@ def _check_spec(
     rng: random.Random,
 ) -> list[ClauseCheck]:
     """Every clause in one spec's ledger, or one line saying why there is none."""
+    problem = spec_unreadable(root, spec)
+    if problem:
+        # Without the spec no clause can be matched to it, so nothing is run or recorded (Q-199).
+        return [ClauseCheck("-", RECORD_ERROR, problem)]
     path = ledger_path(root, spec)
     if not path.exists():
         return [ClauseCheck("-", None, "no ledger beside it yet")]
     ledger = load_ledger(path)
-    try:
-        (root / spec).read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as error:
-        # Without the spec no clause can be matched to it, so nothing is run or recorded (Q-199).
-        return [ClauseCheck("-", RECORD_ERROR, f"{root / spec}: cannot be read: {error}")]
     errors = record_errors(ledger)
     if not ledger.clauses:
         if errors:
@@ -113,7 +112,7 @@ def _check_spec(
     if not errors:
         try:
             _record(root, spec, ledger, checks, runner, started, replayed, clock)
-        except (OSError, FailuresError) as error:
+        except (OSError, UnicodeDecodeError, FailuresError) as error:
             checks.append(ClauseCheck("-", RECORD_ERROR, f"results could not be recorded: {error}"))
     return checks
 
@@ -174,10 +173,8 @@ def _record(
 
 def _recorded(root, spec, ledger, checks, runner, started, replayed) -> list[tuple[ClauseRun, object]]:
     """For each clause and kind of check: what the failures file needs, with the check it came from."""
-    try:
-        states = [state for state, _ in match_clauses(root, spec, ledger.clauses)]
-    except (OSError, UnicodeDecodeError):
-        states = [None] * len(ledger.clauses)
+    # Not caught: a spec that became unreadable since the check began records nothing (the caller notes it).
+    states = [state for state, _ in match_clauses(root, spec, ledger.clauses)]
 
     recorded = []
     for clause, check, state in zip(ledger.clauses, checks, states):

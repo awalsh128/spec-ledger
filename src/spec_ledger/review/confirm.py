@@ -9,13 +9,14 @@ from spec_ledger.judging.failures import Failure, failures_path, update_failures
 from spec_ledger.spec.ledger import Binding, Ledger, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import edit_ledger
 from spec_ledger.ambiguity.questions import decisions_at_stake
-from spec_ledger.spec.reader import SOURCE_CHANGED, match_clauses
+from spec_ledger.spec.reader import SOURCE_CHANGED, ensure_readable, match_clauses
 from spec_ledger.spec.records import binding_of, clause_by_id, record_errors, stale_examples
 from spec_ledger.spec.values import ValueType, bounds, parse_value
 
 def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None:
     """The person meant this deleted check to go (Q-31, Q-32). Raises ValueError for any other name, and for
     an example a stale pick still has in the ledger (Q-184)."""
+    ensure_readable(root, spec)
     path = ledger_path(root, spec)
     if path.exists() and name in {e.id for e in stale_examples(load_ledger(path), {clause})}:
         raise ValueError(f"{name} is a stale pick's example, still in the ledger")
@@ -31,6 +32,7 @@ def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None
 
 def confirm_removed_clause(root: Path, spec: str, clause: str) -> None:
     """The person meant a removed or orphaned clause to go, with its failure (Q-33, Q-42)."""
+    ensure_readable(root, spec, allow_missing=True)
     path = ledger_path(root, spec)
     if path.exists():
         ledger = load_ledger(path)
@@ -45,6 +47,7 @@ def confirm_removed_clause(root: Path, spec: str, clause: str) -> None:
 
 def confirm_binding(root: Path, spec: str, clause: str, seen: str | None = None) -> None:
     """Accept the binding as written. A recorded failure still needs a pass to clear (Q-41)."""
+    ensure_readable(root, spec)
     path = ledger_path(root, spec)
     ledger = load_ledger(path)
     found = clause_by_id(ledger, clause)
@@ -79,7 +82,8 @@ def confirm_text(
 ) -> None:
     """Accept the spec's new text for these clauses. Earlier passes become out of date, and a decision at stake
     but not named in `keep` stops counting or silencing (Q-77, Q-166, Q-172, Q-174). Raises ValueError
-    for a clause whose text did not change."""
+    for a clause whose text did not change, or a spec that cannot be read."""
+    ensure_readable(root, spec)
     path = ledger_path(root, spec)
     ledger = load_ledger(path)
     matches = match_clauses(root, spec, ledger.clauses)
@@ -127,10 +131,8 @@ def _refuse_conflicting_ticks(ledger: Ledger, ticked: set[str]) -> None:
 def _is_orphaned(root: Path, spec: str, ledger: Ledger, position: int) -> bool:
     try:
         state, _ = match_clauses(root, spec, ledger.clauses)[position]
-    except (OSError, UnicodeDecodeError) as error:
-        # Not knowing is not the same as the text being gone, and this decides whether a failure is dropped.
-        clause = ledger.clauses[position].id
-        raise ValueError(f"the spec cannot be read, so {clause} is not known to be gone: {error}") from error
+    except FileNotFoundError:
+        return True  # the spec is gone, and with it the clause; an unreadable one was refused above
     return state == "orphaned"
 
 

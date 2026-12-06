@@ -146,3 +146,11 @@ def test_confirm_text_tick_that_would_contradict_a_later_answer_is_refused(proje
         confirm_text(project, "shipping.md", ["c1"], keep=["d1"])
 
     assert path.read_text(encoding="utf-8") == before
+
+
+def test_confirm_text_unreadable_spec_raises_value_error_naming_the_spec(tmp_path):
+    root, spec = tmp_path, tmp_path / "spec.md"
+    spec.write_bytes(b"\xff\xfe")
+
+    with pytest.raises(ValueError, match=r"spec\.md: cannot be read"):
+        confirm_text(root, "spec.md", ["c1"])

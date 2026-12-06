@@ -21,6 +21,7 @@ from spec_ledger.spec.ledger import (
 )
 from spec_ledger.spec.ledger_writer import append, edit_ledger
 from spec_ledger.ambiguity.questions import RAISES, Question, records_hash, search_for
+from spec_ledger.spec.reader import ensure_readable
 from spec_ledger.spec.records import binding_of, clause_by_id, record_errors
 from spec_ledger.spec.values import parse_value
 
@@ -50,6 +51,7 @@ def answer_question(
     today: date | None = None,
 ) -> str:
     """The id of the decision written. Raises ValueError, writing nothing, when the question is stale or the answer conflicts."""
+    ensure_readable(root, spec)
     path = ledger_path(root, spec)
     read = path.read_text(encoding="utf-8")
     ledger = load_ledger(path)

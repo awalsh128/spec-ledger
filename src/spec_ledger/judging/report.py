@@ -31,7 +31,7 @@ from spec_ledger.spec.ledger import (
     load_ledger,
 )
 from spec_ledger.ambiguity.questions import SEARCHED, Question, records_hash, search_for
-from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses
+from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses, spec_unreadable
 from spec_ledger.spec.records import accepted_examples, binding_of, record_errors, stale_examples
 from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.judging.status import UNCHECKED, Facts, headline
@@ -60,7 +60,7 @@ class Report:
 
     clauses: tuple[ClauseStatus, ...]
     removed: tuple[Failure, ...]  # failures whose clause is gone, awaiting confirmation
-    errors: tuple[str, ...]  # files that cannot be read as records
+    errors: tuple[str, ...]  # files that cannot be read, and records that are invalid
     exit_code: int
 
 
@@ -136,6 +136,10 @@ def _read_spec_context(
 ) -> "_SpecContext | None":
     """None for a spec with no ledger, or one that cannot be read, which is noted in `errors`."""
     if not ledger_path(root, spec).exists():
+        # Nothing to judge, but a spec that cannot be read is still said so (Q-208).
+        problem = spec_unreadable(root, spec)
+        if problem:
+            errors.append(problem)
         return None
     try:
         ledger = load_ledger(ledger_path(root, spec))

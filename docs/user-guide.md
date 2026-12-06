@@ -48,6 +48,21 @@ The rest of this guide writes `spec-ledger`. From a clone without installing, wr
 
 The first `check` builds a container image from `python:3.12-slim` and your dependency files, so it needs the network once and takes a few seconds longer.
 
+## The quick way: `spec-ledger start`
+
+```sh
+cd path/to/your/project
+spec-ledger start
+```
+
+`start` runs `doctor` (a blocking failure stops it and prints the fix), proposes the configuration as `init --detect` does and asks before writing it, then serves the review page at **Set up**. That view lists the steps (configuration, accept clauses, bind, add examples, first check, search, finish), reads where you are from your files, and sends you to the Clauses view for each click. Every step can be skipped. **Run the first check** runs `check` as the command does. Close the page with Ctrl-C and `start` offers the optional live search (the sign-in command, run interactively, then the usual `search` question) and prints the CI line and the files to commit. The page's finish section shows the same, plus the agent-instructions line; `.spec-ledger/` ignores itself, so there is no `.gitignore` entry to add.
+
+`start` accepts nothing for you: clauses, bindings, examples and answers are each your click on the page. Progress is in `.spec-ledger/start.json`, which holds only skips and the doctor result; delete it and the page reads your files again.
+
+For agents and CI: `spec-ledger start --yes --json` runs `doctor`, writes the detected configuration, runs `check` and prints `{"ok": ..., "steps": [{"name", "status"}], "results": {...}}`, plus `doctor_checks` with each fix when `doctor` blocks. Like `check`, it exits 1 when a clause failed; `ok` means the steps ran and nothing failed, not that every clause is verified (read `results`, or run `report`). It never accepts a clause, binds, confirms, adds an example or answers, and no flag makes it. Without `--yes`, `--json` refuses to write a configuration.
+
+The sections below are the same steps done by hand.
+
 ## Add it to an existing project
 
 The example here is a project with a Kiro-style spec at `.kiro/specs/invoice-extractor/requirements.md` and code under `src/invoices/`. The spec is one of the public fixtures in [tests/fixtures/specs](../tests/fixtures/specs/README.md), under its MIT licence. The commands are the ones that were run.

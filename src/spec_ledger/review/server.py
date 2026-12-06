@@ -21,8 +21,10 @@ from spec_ledger.events import PAGE, log_event
 from spec_ledger.judging.failures import FailuresError
 from spec_ledger.spec.ledger import LedgerError
 from spec_ledger.review.pages import Page
+from spec_ledger.start import SKIPPED, Said, mark
 from spec_ledger.review.proposals import accept_proposal, discard_proposal, discard_proposals
-from spec_ledger.runners.runner import Runner
+from spec_ledger.runners.runner import CannotStart, Runner
+from spec_ledger.judging.checks import check_project
 
 LOOPBACK = "127.0.0.1"
 FORM_LIMIT = 1_000_000
@@ -89,16 +91,16 @@ class _Request(BaseHTTPRequestHandler):
             return
         handler, view = action
         try:
-            spec = form["spec"][0]
+            spec = None if urlsplit(self.path).path in SPECLESS else form["spec"][0]
             # Only a configured spec, so a form cannot name another file.
-            if spec not in load_config(self.server.root).specs:
+            if spec is not None and spec not in load_config(self.server.root).specs:
                 raise ValueError(f"not a configured spec: {spec}")
             written = (
                 handler(self.server.root, spec, form, self.server.runner)
                 if handler in NEEDS_RUNNER
                 else handler(self.server.root, spec, form)
             )
-        except (ValueError, KeyError, LedgerError, FailuresError, ConfigError, OSError) as error:
+        except (ValueError, KeyError, LedgerError, FailuresError, ConfigError, OSError, CannotStart) as error:
             self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {error}")
             return
         _log_action(self.server.root, urlsplit(self.path).path, spec, form, written)
@@ -169,12 +171,14 @@ def _log_action(root: Path, path: str, spec: str, form: dict, decision: str | No
             "/accept": "proposal_accepted",
             "/binding/save": "binding_saved",
             "/example/add": "example_added",
+            "/setup/skip": "setup_skipped",
+            "/setup/check": "setup_check",
             "/discard": "proposal_discarded",
             "/discard-all": "proposal_discarded",
         }[path]
         edited = bool(form.get("text", [""])[0]) if path == "/accept" else None
         removed = form.get("decision", [None])[0]
-        log_event(root, event, PAGE, spec=spec, clause=clause, decision=removed, edited=edited)
+        log_event(root, event, PAGE, spec=spec, clause=clause, decision=removed, edited=edited, step=form.get("step", [None])[0])
 
 
 def _add_example(root: Path, spec: str, form: dict, runner: Runner | None) -> ExampleOutcome:
@@ -186,7 +190,24 @@ def _add_example(root: Path, spec: str, form: dict, runner: Runner | None) -> Ex
     return add_example(root, spec, form["clause"][0], given, expect, runner)
 
 
+def _skip_step(root: Path, spec: None, form: dict) -> Said:
+    """Remember that the person skipped a step. Writes only the progress file."""
+    step = form["step"][0]
+    mark(root, step, SKIPPED)
+    return Said(f"Skipped {step}.")
+
+
+def _first_check(root: Path, spec: None, form: dict, runner: Runner | None) -> Said:
+    """Run the checks as `check` does, writing the evidence and failures files it always writes."""
+    checks = check_project(root, runner=runner)
+    for each in checks:
+        log_event(root, "check", PAGE, spec=each.spec, clause=each.clause, result=each.result)
+    return Said(f"Checked {len(checks)} clause(s). The Ledger view gives each one's status.")
+
+
 def _said_after(written: object) -> str:
+    if isinstance(written, Said):
+        return written.text
     if isinstance(written, ExampleOutcome):
         reason = f" ({written.reason[:REASON_SHOWN]})" if written.reason else ""
         return (
@@ -216,6 +237,8 @@ ACTIONS = {
     ),
     "/binding/save": (_save_binding, "/clauses"),
     "/example/add": (_add_example, "/clauses"),
+    "/setup/skip": (_skip_step, "/setup"),
+    "/setup/check": (_first_check, "/setup"),
     "/discard": (lambda root, spec, f: discard_proposal(root, spec, f["hash"][0]), "/clauses"),
     "/discard-all": (lambda root, spec, f: discard_proposals(root, spec, f["hash"]), "/clauses"),
     "/confirm/text": (
@@ -235,4 +258,5 @@ ACTIONS = {
     ),
 }
 
-NEEDS_RUNNER = (_add_example,)
+NEEDS_RUNNER = (_add_example, _first_check)
+SPECLESS = ("/setup/skip", "/setup/check")  # actions on the whole project, not one spec

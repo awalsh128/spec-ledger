@@ -14,6 +14,7 @@ Needs Python 3.12+ and [uv](https://docs.astral.sh/uv/). `check`, `search` and `
 uv sync
 uv run spec-ledger --help
 uv run spec-ledger doctor          # checks Python, git, Docker and the image; prints the fix for each failure
+spec-ledger start                  # in your project: doctor, detected config, then a guided Set up page
 ```
 
 To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md).
@@ -25,6 +26,7 @@ To add it to a project that already has code and specs, see the [user guide](doc
 | Command | Does |
 | --- | --- |
 | `read` | Propose clauses from Markdown specs |
+| `start` | Guided setup: doctor, detected configuration, then the Set up page; `--yes --json` for agents and CI |
 | `doctor` | Check this machine can run spec-ledger, and print the fix for each failure |
 | `init` | Write the configuration file; `--detect` proposes it from the folder's layout |
 | `bind` | Draft a binding from a function's signature |

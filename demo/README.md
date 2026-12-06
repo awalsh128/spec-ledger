@@ -33,7 +33,7 @@ cp -r demo/project/. "$D"
    ```sh
    uv run spec-ledger bind shipping:fee "$D"
    ```
-3. Confirm the binding. A binding runs only after you confirm it as written. Start the page, open the printed URL, go to Clauses, press **Confirm binding**, then stop it with Ctrl-C:
+3. Confirm the binding (a clause with no binding can also be bound from a form on the Clauses view, then confirmed there). A binding runs only after you confirm it as written. Start the page, open the printed URL, go to Clauses, press **Confirm binding**, then stop it with Ctrl-C:
    ```sh
    uv run spec-ledger review "$D"
    ```

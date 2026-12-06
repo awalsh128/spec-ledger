@@ -1,5 +1,6 @@
 """Serve the review page on the loopback address, to whoever holds this run's token."""
 
+import json
 import secrets
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -8,6 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 
 from spec_ledger.review.answers import Answer, answer_question, remove_decision
 from spec_ledger.config import ConfigError, load_config
+from spec_ledger.review.bindings import binding_from_form, save_binding
 from spec_ledger.review.confirm import (
     confirm_binding,
     confirm_removed_check,
@@ -158,12 +160,22 @@ def _log_action(root: Path, path: str, spec: str, form: dict, decision: str | No
         event = {
             "/decision/remove": "decision_removed",
             "/accept": "proposal_accepted",
+            "/binding/save": "binding_saved",
             "/discard": "proposal_discarded",
             "/discard-all": "proposal_discarded",
         }[path]
         edited = bool(form.get("text", [""])[0]) if path == "/accept" else None
         removed = form.get("decision", [None])[0]
-        log_event(root, event, PAGE, spec=spec, decision=removed, edited=edited)
+        log_event(root, event, PAGE, spec=spec, clause=clause, decision=removed, edited=edited)
+
+
+def _save_binding(root: Path, spec: str, form: dict) -> None:
+    """The binding as JSON in one field, or as the page's separate form fields."""
+    try:
+        binding = json.loads(form["binding"][0]) if "binding" in form else binding_from_form(form)
+    except RecursionError as error:
+        raise ValueError("the binding is nested too deeply") from error
+    save_binding(root, spec, form["clause"][0], binding)
 
 
 # path: (what it writes, the view to show afterwards)
@@ -174,6 +186,7 @@ ACTIONS = {
         lambda root, spec, f: accept_proposal(root, spec, f["hash"][0], f.get("text", [""])[0]),
         "/clauses",
     ),
+    "/binding/save": (_save_binding, "/clauses"),
     "/discard": (lambda root, spec, f: discard_proposal(root, spec, f["hash"][0]), "/clauses"),
     "/discard-all": (lambda root, spec, f: discard_proposals(root, spec, f["hash"]), "/clauses"),
     "/confirm/text": (

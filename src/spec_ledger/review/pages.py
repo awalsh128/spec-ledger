@@ -57,11 +57,12 @@ class Page:
     def render(self, path: str, message: str = "") -> str:
         """The HTML of the view at `path`, the ledger view for any other path, with `message` above it."""
         body = {"/clauses": self._clauses, "/questions": self._questions}.get(path, self._ledger)
+        unreadable = "".join(f"<p><strong>{escape(error)}</strong></p>" for error in self._unreadable())
         links = " | ".join(f'<a href="{at}?token={self.token}">{name}</a>' for at, name in VIEWS.items())
         note = f"<p><strong>{escape(message)}</strong></p>" if message else ""
         return (
             f'<!doctype html><meta charset="utf-8"><title>spec-ledger</title><style>{STYLE}</style>'
-            f"<nav>{links}</nav>{note}{body()}"
+            f"<nav>{links}</nav>{note}{unreadable}{body()}"
         )
 
     def _form(self, action: str, label: str, fields: dict, inner: str = "") -> str:
@@ -70,6 +71,19 @@ class Page:
             for name, value in {**fields, "token": self.token}.items()
         )
         return f'<form method="post" action="{action}">{hidden}{inner}<button>{escape(label)}</button></form>'
+
+    def _unreadable(self) -> list[str]:
+        """Each configured spec that cannot be read, so every view says so instead of failing."""
+        found = []
+        for spec in load_config(self.root).specs:
+            try:
+                (self.root / spec).read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError) as error:
+                found.append(f"{self.root / spec}: cannot be read: {error}")
+        return found
+
+    def _readable(self, spec: str) -> bool:
+        return not any(error.startswith(str(self.root / spec)) for error in self._unreadable())
 
     def _report(self) -> Report:
         return report_project(self.root, runner=self.runner)
@@ -123,6 +137,8 @@ class Page:
                 entries = load_failures(failures_path(self.root, spec))
             except FailuresError:
                 continue
+            if not self._readable(spec):
+                continue  # nothing can be called gone while the spec cannot be read
             live = set()
             if ledger:
                 states = [state for state, _ in match_clauses(self.root, spec, ledger.clauses)]
@@ -154,6 +170,8 @@ class Page:
         parts = ["<h1>Clauses</h1>"]
         for spec, ledger in self._specs().items():
             parts.append(f"<h2>{escape(spec)}</h2>")
+            if not self._readable(spec):
+                continue  # the error is shown above
             parts.extend(self._existing(spec, ledger) if ledger else [])
             for block in proposed(self.root, spec):
                 fields = {"spec": spec, "hash": block.hash}

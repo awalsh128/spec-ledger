@@ -85,6 +85,11 @@ def _check_spec(
     if not path.exists():
         return [ClauseCheck("-", None, "no ledger beside it yet")]
     ledger = load_ledger(path)
+    try:
+        (root / spec).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as error:
+        # Without the spec no clause can be matched to it, so nothing is run or recorded (Q-199).
+        return [ClauseCheck("-", RECORD_ERROR, f"{root / spec}: cannot be read: {error}")]
     errors = record_errors(ledger)
     if not ledger.clauses:
         if errors:

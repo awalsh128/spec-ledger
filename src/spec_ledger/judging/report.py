@@ -93,6 +93,8 @@ def report_project(
         for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
             # Counted whatever headline the clauses get, and when there are none.
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
+            if context.read_error:
+                errors.append(context.read_error)
             statuses = map(context.status, context.ledger.clauses, context.anchor_states)
             clauses.extend(statuses)
             ids = {clause.id for clause in context.ledger.clauses}
@@ -172,6 +174,7 @@ class _SpecContext:
     failures: dict[tuple[str, str], Failure]  # by clause and kind
     record_errors: tuple[str, ...]
     flags: tuple[str, ...]
+    read_error: str = ""  # why the spec could not be read, which leaves every clause orphaned (Q-199)
 
     @classmethod
     def read(cls, root, spec, ledger, runner, stored) -> "_SpecContext":
@@ -181,15 +184,16 @@ class _SpecContext:
         except FailuresError as error:
             failures = {}
             errors.append(str(error))
+        read_error = ""
         try:
             states = [state for state, _ in match_clauses(root, spec, ledger.clauses)]
         except (OSError, UnicodeDecodeError) as error:
             # Every clause reads orphaned, which is not the same as the spec saying nothing of it (Q-199).
             states = [ORPHANED] * len(ledger.clauses)
-            errors.append(f"the spec cannot be read: {error}")
+            read_error = f"{root / spec}: cannot be read: {error}"
         records = [root / spec, ledger_path(root, spec), failures_path(root, spec), root / CONFIG_NAME]
         flags = _git_flags(root, records)
-        return cls(root, spec, ledger, runner, stored, states, failures, tuple(errors), flags)
+        return cls(root, spec, ledger, runner, stored, states, failures, tuple(errors), flags, read_error)
 
     def status(self, clause: Clause, anchor_state: str) -> ClauseStatus:
         examples = accepted_examples(self.ledger, {clause.id})
@@ -241,6 +245,8 @@ class _SpecContext:
             parts = ["not checked"]
         for failure in failures:
             parts.extend(self._failure_parts(clause, failure))
+        if self.read_error:
+            parts.insert(0, "the spec cannot be read")
         line = f"{_label(name)}: {'; '.join(parts)}"
         if ambiguous:
             line = f"ambiguous: {open_questions} open question(s); beneath it, {line}"

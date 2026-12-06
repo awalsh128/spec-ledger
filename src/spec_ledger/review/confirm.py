@@ -127,8 +127,10 @@ def _refuse_conflicting_ticks(ledger: Ledger, ticked: set[str]) -> None:
 def _is_orphaned(root: Path, spec: str, ledger: Ledger, position: int) -> bool:
     try:
         state, _ = match_clauses(root, spec, ledger.clauses)[position]
-    except (OSError, UnicodeDecodeError):
-        return True
+    except (OSError, UnicodeDecodeError) as error:
+        # Not knowing is not the same as the text being gone, and this decides whether a failure is dropped.
+        clause = ledger.clauses[position].id
+        raise ValueError(f"the spec cannot be read, so {clause} is not known to be gone: {error}") from error
     return state == "orphaned"
 
 

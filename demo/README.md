@@ -10,6 +10,8 @@ A small project where the spec leaves a boundary open, and the steps to see spec
 
 This folder is outside the package and outside the test run. Run everything from the repository root.
 
+To use spec-ledger on your own project instead, see the [user guide](../docs/user-guide.md).
+
 ## Needs
 
 Python 3.12+ and uv (`uv sync` once). **Docker running** for `check`, `search`, `report` (to call a pass current) and the review page's Ledger and Questions views. `read` and `bind` do not need it.

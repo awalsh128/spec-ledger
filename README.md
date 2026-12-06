@@ -15,6 +15,8 @@ uv sync
 uv run spec-ledger --help
 ```
 
+To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md).
+
 [demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a binding, check an example, search for disagreement, answer the question.
 
 ## Commands

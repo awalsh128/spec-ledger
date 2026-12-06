@@ -1,5 +1,7 @@
 # Spec Ledger
 
+[![CI](https://github.com/awalsh128/spec-ledger/actions/workflows/ci.yml/badge.svg)](https://github.com/awalsh128/spec-ledger/actions/workflows/ci.yml)
+
 A prototype CLI and local review page that reads Markdown specs, finds where candidate implementations disagree, and records your answers as examples and decisions.
 
 Status: prototype, used by its owner. It is not published to any registry, and Phase 1 has not been passed or approved. The case and roadmap are in the [proposal](docs/proposal.md), the design in [docs/design.md](docs/design.md) and the milestones (M0 to M8, all built) in the [build plan](docs/build-plan.md).

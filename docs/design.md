@@ -185,6 +185,11 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-194 | Are the M8 oracle tests approved? | Yes, as at commit 636a87b (decided under D-86) |
 | Q-195 | What is the event log's format? | JSON lines in the state directory, no spec text (decided under D-86, 2026-12-05) |
 | D-86 | Who decides the approvals that follow? | The owner, 2026-12-05: "Continue with recommended for all future approvals and automate until finished" |
+| Q-340 | How does the reader recognise Spec Kit and OpenSpec files? | Content rules, always on, firing only on each tool's own markers; no config key (decided under D-86, 2026-12-06) |
+| Q-341 | What does a `[NEEDS CLARIFICATION]` marker do? | Flags the clause in `read` and on the review page; no status change (decided under D-86) |
+| Q-342 | How does an OpenSpec scenario become clauses? | One clause per scenario, with its requirement statement as context (decided under D-86) |
+| Q-343 | Do fixtures name their framework? | Yes, a `framework` key in each `SOURCE.toml` (decided under D-86) |
+| Q-344 | Are the framework-reading oracle tests approved? | Yes, with the label rule narrowed to `**Acceptance Scenarios**:`, and Q-350's count fix (decided under D-86) |
 | Q-163 | Are the M6 ambiguity status oracle tests approved? | Yes, as at commit 02afaf2 |
 
 ## Scope
@@ -212,7 +217,7 @@ Model output is meant to reach a record only when a person picks or confirms it,
 
 ## Reading a spec into clauses
 
-The reader is deterministic: the same file gives the same proposed clauses. Phase 1 reads generic Markdown and is to be tried on Spec Kit-style files first; their layout has not been checked against the reader's rules. Fitting Spec Kit layouts is Phase 2 work. This follows the [proposal's open questions](proposal.md#risks-and-open-questions) and roadmap.
+The reader is deterministic: the same file gives the same proposed clauses. It reads generic Markdown, and adds content rules for Spec Kit and OpenSpec files (Q-340). It is tested on real public specs from Kiro, Spec Kit, OpenSpec and plain-Markdown projects, pinned in `tests/fixtures/specs`, and the whole loop has been run on one Spec Kit and one OpenSpec spec ([user guide](user-guide.md#spec-kit-and-openspec)).
 
 1. Parse the Markdown into blocks.
 2. Propose one clause for each list item and each paragraph. Keep the heading path as context. Skip headings, code blocks, tables, block quotes and front matter, and list what was skipped so the person can add it.
@@ -220,6 +225,12 @@ The reader is deterministic: the same file gives the same proposed clauses. Phas
 4. Give each accepted clause an id that is never reused.
 
 A proposed sub-item shows its parent items, and a lead-in paragraph ending in a colon, as context (D-53). The anchor hash covers that context too (Q-143).
+
+The framework rules fire only on markers those tools write, so a Kiro or plain-Markdown file reads as it did before them; an oracle test pins every clause anchor of the existing fixtures (Q-344).
+
+- **Spec Kit.** The header block (`**Feature Branch**`, `**Created**`, `**Status**`, `**Input**`) is skipped as `metadata`; `**Why this priority**` and `**Independent Test**` paragraphs as `story note`; the `**Acceptance Scenarios**:` label as `label`, while staying the context of the scenarios under it. A general rule for any bold label ending in a colon was rejected, because plain-Markdown specs use such labels for rules. A block whose normalized text equals a block of Spec Kit's spec template (github/spec-kit `templates/spec-template.md` at 756d632) is skipped as `template line`; the reader stores hashes of those blocks, not their text. Requirements, success criteria, edge cases, key entities, assumptions and the `## Clarifications` log stay one clause per item.
+- **Needs clarification.** A clause containing `[NEEDS CLARIFICATION: …]` carries the marker text, shown by `read` and the review page. It changes no status (Q-341).
+- **OpenSpec.** A list under a `Scenario:` heading whose every item starts with GIVEN, WHEN, THEN, AND or BUT is one clause, its steps joined, with the statement under the nearest `Requirement:` heading as context, so the anchor follows the statement (Q-342). Change proposals under `openspec/changes/` are not proposed by `init --detect`: they are not accepted behaviour, and archiving merges them into `openspec/specs/`.
 
 The `specs` entries in the configuration are files or relative glob patterns, expanded in sorted order; a pattern that matches nothing is an error. A spec with no ledger yet is reported as not checked.
 
@@ -946,7 +957,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Demand for kept examples and per-clause status has no evidence, and the interview guide does not record whether a prompt or a shipped clarification step would have caught a participant's case.
 - A first run that shows few or no questions is not among the proposal's risks.
 - Not estimated: every build step, and gathering testers and answers inside six weeks.
-- Not checked: container sign-in, the CLI's install terms, the session log, generator determinism and the Spec Kit layout.
+- Not checked: container sign-in, the CLI's install terms, the session log and generator determinism.
 - Testers are drawn from interviewees (Q-116). Their names and the first-access date were deferred on 2026-12-01 ([issue 6](https://github.com/awalsh128/spec-ledger/issues/6)); the owner will be the first tester.
 - A kept open question may become impossible to answer once its candidates are set aside, and regrouping may duplicate it.
 - The stability measure repeats a search, but a repeated search reuses the cache; how a fresh sample is requested.

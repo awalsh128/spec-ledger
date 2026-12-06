@@ -9,10 +9,11 @@ Status: early and pre-release, used by its owner. It is not published to any reg
 1. [What you need](#what-you-need)
 2. [Install](#install)
 3. [Add it to an existing project](#add-it-to-an-existing-project)
-4. [The daily loop](#the-daily-loop)
-5. [Statuses and exit codes](#statuses-and-exit-codes)
-6. [Using it in CI](#using-it-in-ci)
-7. [Limits](#limits)
+4. [Spec Kit and OpenSpec](#spec-kit-and-openspec)
+5. [The daily loop](#the-daily-loop)
+6. [Statuses and exit codes](#statuses-and-exit-codes)
+7. [Using it in CI](#using-it-in-ci)
+8. [Limits](#limits)
 
 ## What you need
 
@@ -76,7 +77,7 @@ cd path/to/your/project
 spec-ledger init --detect
 ```
 
-`--detect` looks for spec layouts (Kiro `.kiro/specs/*/requirements.md`, Spec Kit `specs/*/spec.md`, OpenSpec `openspec/specs/*/spec.md`, a root `SPEC.md`, and as a last resort `docs/**/*.md`) and for Python source roots (`pyproject.toml` for setuptools, hatch and poetry, then a `src` folder; packages at the top of the project are not guessed, because `.` would copy your specs and tests, so pass `--source .` if you mean it). It prints what it found, validates the result, shows the file and the spec files it matches, and asks before writing. `--yes` skips the question for scripts. `--spec` and `--source` given with `--detect` replace the detected part. Nothing is written when you answer no, when a file already exists, or when the proposal does not load. The OpenSpec and root `SPEC.md` layouts have not been run on real projects.
+`--detect` looks for spec layouts (Kiro `.kiro/specs/*/requirements.md`, Spec Kit `specs/*/spec.md`, OpenSpec `openspec/specs/**/spec.md`, a root `SPEC.md`, and as a last resort `docs/**/*.md`) and for Python source roots (`pyproject.toml` for setuptools, hatch and poetry, then a `src` folder; packages at the top of the project are not guessed, because `.` would copy your specs and tests, so pass `--source .` if you mean it). It prints what it found, validates the result, shows the file and the spec files it matches, and asks before writing. `--yes` skips the question for scripts. `--spec` and `--source` given with `--detect` replace the detected part. Nothing is written when you answer no, when a file already exists, or when the proposal does not load. The root `SPEC.md` layout has not been run on a real project. OpenSpec change proposals under `openspec/changes/` are not included ([Spec Kit and OpenSpec](#spec-kit-and-openspec)).
 
 Or write it yourself:
 
@@ -109,7 +110,7 @@ Rules that the loader enforces, each with the error you would see:
 - Two specs that differ only in their extension, such as `a.md` and `a.txt`, would share one ledger and are an error.
 - Any key other than `specs`, `source_roots` and `limits` is an error, and a limit must be a whole number of at least 1.
 
-A Spec Kit-style layout is covered by the same config (`specs: [specs/*/spec.md]` expanded and read correctly on a small project with that shape). It has not been run on real Spec Kit output, and [docs/design.md](design.md#reading-a-spec-into-clauses) says the reader has not been checked against that layout. A pattern like `specs/*/*.md` would also pick up files such as `plan.md` and `tasks.md`, so name the file.
+Spec Kit and OpenSpec layouts use the same config; [Spec Kit and OpenSpec](#spec-kit-and-openspec) shows a run of each. A pattern like `specs/*/*.md` would also pick up Spec Kit's `plan.md` and `tasks.md`, so name the file.
 
 `init` checks the `--spec` patterns before it writes anything (it does not check that the `--source` folders exist), so a pattern that matches nothing prints the error, exits 1 and leaves no file; run it again with the corrected pattern.
 
@@ -267,6 +268,150 @@ Deleting `.spec-ledger/` loses open questions and the event log, and a new searc
 - **Dependencies** come from `uv.lock` if there is one (PyPI packages only; a git, URL or private-index package is refused), otherwise from `requirements*.txt` and `pyproject.toml` `dependencies`. `poetry.lock` and `Pipfile.lock` are not read, and `check` says so. This was confirmed with a function that imports `python-dateutil` declared in `pyproject.toml`: the image installed it and the example passed. The image is built with network access once; your code then runs without it.
 - Methods, async functions and Python versions other than 3.12 are not covered ([design, open points](design.md#other-points)).
 
+## Spec Kit and OpenSpec
+
+Spec Kit and OpenSpec projects go through the same six steps. This section shows what differs. Each loop was run once, on one real spec per framework, copied from the public fixtures in [tests/fixtures/specs](../tests/fixtures/specs/README.md) (MIT) to the path its project keeps it at, with a small function written for the run. The commands are the ones that were run.
+
+### How their files are read
+
+The reader keeps its generic rules and adds a few that fire only on markers these tools write, so a Kiro or plain-Markdown file reads as before ([design: reading a spec](design.md#reading-a-spec-into-clauses)).
+
+**Spec Kit** (`specs/<feature>/spec.md`):
+
+- Each functional requirement (`**FR-001**: System MUST …`), success criterion (`**SC-001**`), edge case, key entity, assumption and Given/When/Then acceptance scenario is one clause. Edge cases written as questions are proposed too; discard or edit them when you accept.
+- The header block (`**Feature Branch**`, `**Created**`, `**Status**`, `**Input**`) is skipped as `metadata`, `**Why this priority**` and `**Independent Test**` as `story note`, and the `**Acceptance Scenarios**:` label as `label`. The label still shows as `under:` context of each scenario.
+- A line left unfilled from Spec Kit's template, such as `[Add more user stories as needed, each with an assigned priority]`, is skipped as `template line`. Template HTML comments were already skipped as HTML blocks.
+- A clause holding `[NEEDS CLARIFICATION: …]` is shown with `needs clarification: …` by `read` and on the review page. It changes no status: accept the clause once the spec says what it means.
+- Each `Q: … → A: …` line of the `## Clarifications` log is one clause, carrying its question. Spec Kit's `clarify` also writes the answer into the requirements, so expect some overlap; discard what you do not want.
+
+**OpenSpec** (`openspec/specs/<capability>/spec.md`, nested capabilities included):
+
+- Each `### Requirement:` statement is one clause, and so is the `## Purpose` paragraph.
+- Each `#### Scenario:` is one clause: its GIVEN/WHEN/THEN/AND bullets together, with the requirement statement as `under:` context. Editing the statement changes the scenario's anchor; rewrapping it does not. A scenario list with a bullet that is not a step is read one clause per bullet.
+- Change proposals under `openspec/changes/*/specs/` are not read. They describe behaviour not yet accepted, and archiving merges them into `openspec/specs/`; reading both would propose every modified requirement twice and every removed one as a rule. To read one anyway, add its path to `specs` yourself.
+
+Clause counts on every fixture:
+
+| Framework | Fixture | Proposed clauses | Skipped blocks |
+| --- | --- | --- | --- |
+| Spec Kit | md-fetch `specs/006-thenewstack-provider/spec.md` (run end to end) | 40 | 24 |
+| Spec Kit | mdify `specs/002-cleanup-containers/spec.md` | 36 | 28 |
+| Spec Kit | LoopStructural `specs/006-loop-link/spec.md` (one clause needs clarification) | 123 | 39 |
+| OpenSpec | newsworker `openspec/specs/cli/spec.md` (run end to end) | 22 | 24 |
+| OpenSpec | undatum `openspec/specs/sdk/spec.md` | 36 | 38 |
+| Kiro | smart-downloads-organizer, invoice extractor (the walk-through above) | 64 | 24 |
+| Kiro | kiroween-skeleton-crew, parking permits | 45 | 13 |
+| Markdown | Sanctioned `docs/SPEC.md` | 78 | 42 |
+| Markdown | board-games, Splendor actions | 60 | 11 |
+
+### A Spec Kit project
+
+The spec is md-fetch's `specs/006-thenewstack-provider/spec.md`, and the code a function for its FR-008, *The system MUST collapse runs of three or more consecutive blank lines to a single blank line*, in `src/mdfetch/markdown.py`:
+
+```python
+def collapse_blank_lines(text: str) -> str:
+    return re.sub(r"\n(?:[ \t]*\n){3,}", "\n\n", text)
+```
+
+```sh
+spec-ledger init --detect --yes
+```
+
+```
+specs: specs/*/spec.md (Spec Kit)
+source roots: src (the folder exists)
+...
+These match 1 spec file(s): specs/006-thenewstack-provider/spec.md
+```
+
+```sh
+spec-ledger read specs/006-thenewstack-provider/spec.md
+```
+
+```
+specs/006-thenewstack-provider/spec.md: 40 proposed clauses, 24 skipped blocks
+...
+skipped line 3: metadata
+skipped line 17: story note
+skipped line 21: label
+```
+
+On the review page, FR-008 was accepted as `c1` and SC-004 (*no consecutive blank-line runs of three or more lines*) as `c2`. `c1` got a binding from `spec-ledger bind mdfetch.markdown:collapse_blank_lines`, with the output named `markdown`, two examples and an invariant, and was confirmed on the page:
+
+```yaml
+examples:
+  - { id: e1, clause: c1, given: { text: "# Title\n\n\n\n\nBody" }, expect: { markdown: "# Title\n\nBody" }, source: human }
+  - { id: e2, clause: c1, given: { text: "a\n\nb" }, expect: { markdown: "a\n\nb" }, source: human }
+invariants:
+  - { id: i1, clause: c1, text: "len(markdown) <= len(text)" }
+```
+
+```sh
+spec-ledger check
+spec-ledger report
+```
+
+```
+specs/006-thenewstack-provider/spec.md c1: pass  2 of 2 examples
+    invariants: pass  i1: 200 cases, 0 refused
+specs/006-thenewstack-provider/spec.md c2: not checked  no binding
+```
+
+After the records were committed, `report` read `c1: property-checked` and `c2: unchecked: not checked: no binding`. In our reading of the three Spec Kit fixtures, most success criteria are like SC-004, or are timings and percentages: no single function call checks them, so expect them to stay unchecked.
+
+### An OpenSpec project
+
+The spec is newsworker's `openspec/specs/cli/spec.md`, and the code a function for its *Item Count Limiting* requirement in `src/newsworker/limits.py`:
+
+```python
+def limit_items(items: list[str], limit: int) -> list[str]:
+    return items[:limit]
+```
+
+```sh
+spec-ledger init --detect --yes
+spec-ledger read openspec/specs/cli/spec.md
+```
+
+```
+specs: openspec/specs/**/spec.md (OpenSpec)
+...
+openspec/specs/cli/spec.md: 22 proposed clauses, 24 skipped blocks
+...
+line 11  cli Specification > Requirements > Requirement: Item Count Limiting > Scenario: Limiting emitted items
+    under: The `extract` command SHALL support a `--limit`/`-n` option that caps the number of emitted items after extraction and filtering.
+    **WHEN** a user runs `extract <url> --limit 5` on a page yielding more than five items
+    **THEN** exactly the first five items are rendered in the chosen output format
+```
+
+The requirement was accepted on the page as `c1` and its scenario as `c2`, which shares `c1`'s binding (`binding: c1`). `bind` drafts a `list[str]` parameter as `{ type: TODO }`, so the types were written by hand:
+
+```yaml
+    binding:
+      call: newsworker.limits:limit_items
+      inputs:
+        items: { type: list, items: { type: str } }
+        limit: { type: int, min: 1, max: 50 }
+      outputs:
+        emitted: { type: list, items: { type: str } }
+...
+examples:
+  - { id: e1, clause: c2, given: { items: [a, b, c, d, e, f, g], limit: 5 }, expect: { emitted: [a, b, c, d, e] }, source: human }
+  - { id: e2, clause: c1, given: { items: [a, b], limit: 5 }, expect: { emitted: [a, b] }, source: human }
+invariants:
+  - { id: i1, clause: c1, text: "len(emitted) == min(len(items), limit)" }
+```
+
+After confirming the binding on the page:
+
+```
+openspec/specs/cli/spec.md c1: pass  1 of 1 examples
+    invariants: pass  i1: 200 cases, 0 refused
+openspec/specs/cli/spec.md c2: pass  1 of 1 examples
+```
+
+and, once committed, `report` read `c1: property-checked` and `c2: example-verified`. A scenario maps to an example naturally: its WHEN is the `given` and its THEN the `expect`.
+
 ## The daily loop
 
 ```sh
@@ -382,7 +527,7 @@ A sketch, not tested as a workflow:
 - **Early, pre-release.** It is used by its owner, is not on a registry, has had no external users and has not passed Phase 1. Command names and file formats are provisional ([design](design.md#cli-and-review-page)).
 - **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. `check` and `report` exit 1 when Docker cannot be reached and a clause has something to run. Other container engines are not supported.
 - **Python only, importable functions only**, and a closed set of value types ([above](#what-can-be-bound)).
-- **Existing spec layouts.** Generic Markdown is read. Spec Kit files are not yet checked against the reader; fitting them is Phase 2 work. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.
+- **Spec layouts.** Kiro, Spec Kit and OpenSpec files and generic Markdown are read, and the reader is tested on real public specs of each ([fixtures](../tests/fixtures/specs/README.md)). The whole loop was run on one spec per framework ([Spec Kit and OpenSpec](#spec-kit-and-openspec)). OpenSpec change proposals are not read, and the root `SPEC.md` layout has not been run on a real project. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.
 - **No editor for examples and invariants.** You write them in the ledger file. The page can only accept clauses, confirm bindings and text, answer questions and confirm removals.
 - **A search finds only what the sampled candidates disagree on.** When they all agree, no question is raised, and the clause can still read verified. The [trial results](side-by-side-results.md) show such agreement.
 - **Authorship is not established.** A decision, a `confirmed` hash and a ledger edit can be written by a person or an agent with a shell, and the tool cannot tell. Read the diff of every ledger change; the `[records not committed]` flag is the only mark.

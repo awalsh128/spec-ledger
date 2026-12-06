@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo.svg" alt="Spec Ledger logo" width="128" height="128">
+</p>
+
 <h1 align="center">Spec Ledger</h1>
 
 <p align="center">

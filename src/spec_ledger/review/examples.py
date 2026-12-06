@@ -2,7 +2,9 @@
 exactly as typed, and only then does the code run. Nothing here reads an expected value from the code, and the
 result it reports is not a status: the judge's report alone says what the clause is."""
 
+import secrets
 import tempfile
+import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -199,3 +201,32 @@ def _run(root: Path, spec: str, clause: str, example_id: str, runner: Runner | N
     if verdict in (PASS, FAIL):
         return ExampleOutcome(example_id, verdict)
     return ExampleOutcome(example_id, ERROR, mine.reason)
+
+
+class SubmitOnce:
+    """One-use form tokens, so a reload or a double click of the example form writes one example. In memory and
+    bounded: the oldest unused tokens are forgotten, and a restarted page issues fresh ones."""
+
+    LIMIT = 10_000  # a few hundred page views of a project with dozens of bound clauses
+
+    def __init__(self) -> None:
+        self._unused: dict[str, None] = {}
+        self._lock = threading.Lock()
+
+    def issue(self) -> str:
+        token = secrets.token_urlsafe(16)
+        with self._lock:
+            self._unused[token] = None
+            while len(self._unused) > self.LIMIT:
+                del self._unused[next(iter(self._unused))]
+        return token
+
+    def give_back(self, token: str) -> None:
+        """Make a token usable again, for a submit that was refused and wrote nothing."""
+        with self._lock:
+            self._unused[token] = None
+
+    def use(self, token: str) -> bool:
+        """True the first time a token issued here is presented, false for any other."""
+        with self._lock:
+            return self._unused.pop(token, 0) is None

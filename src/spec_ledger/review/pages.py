@@ -25,7 +25,7 @@ from spec_ledger.spec.ledger import (
     load_ledger,
 )
 from spec_ledger.review.bindings import draft_fields, suggest_functions
-from spec_ledger.review.examples import example_form
+from spec_ledger.review.examples import SubmitOnce, example_form
 from spec_ledger.review.proposals import proposed
 from spec_ledger.setup import AGENT_LINE
 from spec_ledger.start import CI_SNIPPET, PENDING, SKIPPABLE, files_to_commit, step_states
@@ -62,8 +62,9 @@ class Gone(NamedTuple):
 class Page:
     """Render the views from the files as they are now; nothing is cached."""
 
-    def __init__(self, root: Path, token: str, runner: Runner | None = None):
+    def __init__(self, root: Path, token: str, runner: Runner | None = None, once: SubmitOnce | None = None):
         self.root, self.token, self.runner = root, token, runner
+        self.once = once or SubmitOnce()
 
     def render(self, path: str, message: str = "") -> str:
         """The HTML of the view at `path`, the ledger view for any other path, with `message` above it."""
@@ -255,7 +256,7 @@ class Page:
         rows += [f"<p>{_field(f'expect.{each.name}', f'expect {each.name} ({each.described})', each.value)}</p>" for each in form.outputs]
         if form.errors:
             rows.append(f"<p>or an error: {_field('expect.raises', 'raises (' + ', '.join(form.errors) + ')', '')}</p>")
-        fields = {"spec": spec, "clause": clause}
+        fields = {"spec": spec, "clause": clause, "nonce": self.once.issue()}
         return "<details><summary>Add an example</summary>" + self._form("/example/add", "Write the example, then run it", fields, "".join(rows)) + "</details>"
 
     def _existing(self, spec: str, ledger: Ledger) -> list[str]:

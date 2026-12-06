@@ -915,6 +915,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 ### Other points
 
 - The probe that tells `report` whether Docker can run checks is one uncached `docker version` call with a 10 second limit (Q-313). A stalled daemon can delay each review page view by up to that long, and a reachable daemon does not prove that `docker run` works (a missing base image, no permission), so a plain `report` can still exit 0 with clauses unchecked; `check` and `report --fresh` catch it.
+- The page's **Add an example** and **Run the first check** run the project's checks inside the request, with no time limit of their own beyond the container's, and two at once are not serialised. This is the owner's decision to leave synchronous (the orchestrator, under D-86). The example form carries a one-use nonce so a reload or double click does not write the example twice; a refused submit gives its form back, so it can be corrected and sent again. The guard is for the browser: a request without a token, such as a script's, is not stopped, and two tabs hold two tokens, so an identical example from each is written twice.
 - The speed claim (Q-47): whether a failed comparison also leaves the completeness claim unsupported.
 - Time on testers' own specs (Q-60) has no baseline arm to set it against.
 - Which bars the first review may revise: the proposal calls week ranges and gate thresholds starting values.

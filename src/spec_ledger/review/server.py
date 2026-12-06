@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from spec_ledger.review.answers import Answer, answer_question, remove_decision
 from spec_ledger.config import ConfigError, load_config
 from spec_ledger.review.bindings import binding_from_form, save_binding
-from spec_ledger.review.examples import ExampleOutcome, add_example
+from spec_ledger.review.examples import ExampleOutcome, SubmitOnce, add_example
 from spec_ledger.review.confirm import (
     confirm_binding,
     confirm_removed_check,
@@ -48,7 +48,8 @@ class ReviewServer(ThreadingHTTPServer):
         self.root = root
         self.token = secrets.token_urlsafe(32)
         self.runner = runner
-        self.page = Page(root, self.token, runner)
+        self.once = SubmitOnce()
+        self.page = Page(root, self.token, runner, self.once)
 
     @property
     def url(self) -> str:
@@ -90,17 +91,24 @@ class _Request(BaseHTTPRequestHandler):
             self._send(HTTPStatus.NOT_FOUND, "no such action")
             return
         handler, view = action
+        claimed = None  # the form's one-use token, once this request has spent it
         try:
             spec = None if urlsplit(self.path).path in SPECLESS else form["spec"][0]
             # Only a configured spec, so a form cannot name another file.
             if spec is not None and spec not in load_config(self.server.root).specs:
                 raise ValueError(f"not a configured spec: {spec}")
+            nonce = form.get("nonce", [None])[0]
+            if nonce is not None and not self.server.once.use(nonce):
+                raise ValueError("this form was already submitted, or has expired; look at the page again")
+            claimed = nonce
             written = (
                 handler(self.server.root, spec, form, self.server.runner)
                 if handler in NEEDS_RUNNER
                 else handler(self.server.root, spec, form)
             )
         except (ValueError, KeyError, LedgerError, FailuresError, ConfigError, OSError, CannotStart) as error:
+            if claimed is not None:
+                self.server.once.give_back(claimed)  # nothing was written: the person may fix the form and send it again
             self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {error}")
             return
         _log_action(self.server.root, urlsplit(self.path).path, spec, form, written)

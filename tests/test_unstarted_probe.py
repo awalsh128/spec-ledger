@@ -5,6 +5,7 @@ import stat
 import pytest
 from support import Project, right
 
+from spec_ledger.cli import main
 from spec_ledger.judging.report import report_project
 from spec_ledger.runners.runner import CannotStart
 
@@ -123,3 +124,50 @@ def test_report_real_docker_runner_with_no_docker_exits_non_zero_and_says_so(pro
 
     assert report.exit_code != 0
     assert any("Docker cannot be run" in error for error in report.errors)
+
+
+def test_report_runner_whose_unavailable_is_not_a_method_is_asked_for_its_environment(project):
+    runner = DockerDown()
+    runner.unavailable = "not a method"
+
+    report = report_project(project.root, runner=runner)
+
+    assert report.exit_code != 0
+
+
+def test_report_docker_down_and_an_unsupported_type_exits_zero(project):
+    text = project.ledger.read_text(encoding="utf-8").replace("type: decimal", "type: complex", 1)
+    project.ledger.write_text(text, encoding="utf-8")
+
+    report = report_project(project.root, runner=DockerDown())
+
+    assert report.exit_code == 0
+
+
+def failing_build_docker(directory):
+    """A `docker` whose daemon answers but whose build fails, as when offline with new dependencies."""
+    directory.mkdir()
+    script = directory / "docker"
+    script.write_text('#!/bin/sh\ncase "$1" in build) echo "no network" >&2; exit 1;; esac\nexit 0\n', encoding="utf-8")
+    script.chmod(script.stat().st_mode | stat.S_IEXEC)
+
+
+@pytest.mark.parametrize(("arguments", "expected"), [(["check"], 1), (["report", "--fresh"], 1), (["report"], 0)])
+def test_main_daemon_answers_but_the_image_cannot_be_built_fails_only_where_checks_were_tried(
+    project, tmp_path, monkeypatch, arguments, expected
+):
+    (project.root / "requirements.txt").write_text("idna\n", encoding="utf-8")
+    failing_build_docker(tmp_path / "bin")
+    monkeypatch.setenv("PATH", str(tmp_path / "bin"))
+
+    exit_code = main([*arguments, str(project.root)])
+
+    assert exit_code == expected
+
+
+def test_main_check_strict_project_with_no_ledger_exits_one(project):
+    project.ledger.unlink()
+
+    exit_code = main(["check", "--strict", str(project.root)], runner=right())
+
+    assert exit_code == 1

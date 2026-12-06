@@ -44,7 +44,7 @@ class DockerRunner:
         status report costs one quick call."""
         try:
             found = subprocess.run(
-                ["docker", "version", "--format", "{{.Server.Version}}"], capture_output=True, timeout=30
+                ["docker", "version", "--format", "{{.Server.Version}}"], capture_output=True, timeout=10
             )
         except (OSError, subprocess.TimeoutExpired) as error:
             return f"Docker cannot be run: {error}"

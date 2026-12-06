@@ -11,7 +11,7 @@ from spec_ledger.judging import evidence, status
 from spec_ledger.judging.checks import check_project
 from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
 from spec_ledger.runners.docker_runner import DockerRunner
-from spec_ledger.judging.judge import PASS, binding_hash
+from spec_ledger.judging.judge import PASS, binding_hash, checkable_binding
 from spec_ledger.judging.evidence import Evidence, Keys, check_hash, load_evidence
 from spec_ledger.judging.failures import (
     EXAMPLES,
@@ -69,8 +69,11 @@ def report_project(
     runner: Runner | None = None,
     fresh: bool = False,
     clock: Callable[[], datetime] | None = None,
+    ran_checks: bool = False,
 ) -> Report:
-    """With `fresh`, run the oracle first and count only what that run recorded."""
+    """With `fresh`, run the oracle first and count only what that run recorded. `ran_checks` says the caller
+    just tried to run them, so "cannot run checks" is decided by what a check needs, the image included, and
+    not by a cheap question to the daemon."""
     config = load_config(root)
     since = None
     if fresh:
@@ -104,7 +107,7 @@ def report_project(
             still_failing |= any(key[0] in ids for key in context.failures)
 
         # Nothing was checked or confirmed current, which a gate on the exit code must not read as a pass.
-        problem = _cannot_start(opened) if needs_runner else None
+        problem = _cannot_start(opened, cheap=not (fresh or ran_checks)) if needs_runner else None
         if problem:
             errors.append(f"cannot run checks: {problem}")
 
@@ -117,20 +120,24 @@ def report_project(
 
 
 def _would_run(ledger: Ledger, clause: Clause) -> bool:
-    """Whether `check` would run something for the clause: a confirmed binding and an example or invariant."""
-    binding = binding_of(ledger, clause)
-    if binding is None or binding.confirmed != binding_hash(binding):
+    """Whether `check` would run something for the clause: no record error, a binding it may run, and an
+    example or invariant."""
+    if record_errors(ledger):
+        return False
+    binding, _ = checkable_binding(ledger, clause.id)
+    if binding is None:
         return False
     return bool(accepted_examples(ledger, {clause.id})) or any(i.clause == clause.id for i in ledger.invariants)
 
 
-def _cannot_start(runner: Runner | None) -> str | None:
-    """Why no check can run, or None when one can. Asks cheaply: a runner that offers `unavailable` is asked
-    that, so a report never builds an image; any other is asked for its environment."""
+def _cannot_start(runner: Runner | None, cheap: bool) -> str | None:
+    """Why no check can run, or None when one can. When `cheap`, a runner that offers an `unavailable()`
+    method (the Docker runner does; it is not part of the `Runner` protocol) is asked only that, so a status
+    report never builds an image. Otherwise the runner is asked for its environment, as a check needs."""
     if runner is None:
         return "no run copy of the source can be made"
     ask = getattr(runner, "unavailable", None)
-    if ask is not None:
+    if cheap and callable(ask):
         return ask()
     try:
         runner.environment_hash()

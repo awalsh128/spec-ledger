@@ -27,6 +27,8 @@ from spec_ledger.spec.ledger import (
 from spec_ledger.review.bindings import draft_fields, suggest_functions
 from spec_ledger.review.examples import example_form
 from spec_ledger.review.proposals import proposed
+from spec_ledger.setup import AGENT_LINE
+from spec_ledger.start import CI_SNIPPET, PENDING, SKIPPABLE, files_to_commit, step_states
 from spec_ledger.ambiguity.questions import decisions_at_stake
 from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses, spec_unreadable
 from spec_ledger.spec.records import binding_of, clause_by_id, sharing
@@ -34,9 +36,16 @@ from spec_ledger.judging.report import ClauseStatus, Report, report_project
 from spec_ledger.runners.runner import Runner
 from spec_ledger.spec.values import written_text
 
-VIEWS = {"/": "Ledger", "/clauses": "Clauses", "/questions": "Questions"}
+VIEWS = {"/setup": "Set up", "/": "Ledger", "/clauses": "Clauses", "/questions": "Questions"}
 STYLE = "body{font:15px system-ui;max-width:60em;margin:1em auto}section{border-top:1px solid #999;padding:.5em 0}"
 
+
+# Where each setup step is done: the view and what to press there.
+SETUP_WHERE = {
+    "clauses": ("/clauses", "Accept each proposed clause"),
+    "bindings": ("/clauses", "Save a binding, then Confirm it"),
+    "examples": ("/clauses", "Add an example"),
+}
 
 # Each configured spec with its ledger, None when it has none yet.
 Specs = dict[str, Ledger | None]
@@ -58,7 +67,7 @@ class Page:
 
     def render(self, path: str, message: str = "") -> str:
         """The HTML of the view at `path`, the ledger view for any other path, with `message` above it."""
-        body = {"/clauses": self._clauses, "/questions": self._questions}.get(path, self._ledger)
+        body = {"/clauses": self._clauses, "/questions": self._questions, "/setup": self._setup}.get(path, self._ledger)
         unreadable = "".join(f"<p><strong>{escape(error)}</strong></p>" for error in self._unreadable())
         links = " | ".join(f'<a href="{at}?token={self.token}">{name}</a>' for at, name in VIEWS.items())
         note = f"<p><strong>{escape(message)}</strong></p>" if message else ""
@@ -164,6 +173,35 @@ class Page:
                 seen = {**fields, "seen": binding_hash(binding)}
                 parts.append(self._form("/confirm/binding", "Confirm the changed binding", seen))
         return "".join(parts)
+
+    def _setup(self) -> str:
+        """The steps from a bare project to a first check, each with where to do it. Status is read from the files."""
+        report = self._report()
+        checked = any(clause.headline != "unchecked" for clause in report.clauses)
+        parts = ["<h1>Set up</h1><ol>"]
+        for step in step_states(self.root, checked):
+            view, press = SETUP_WHERE.get(step.name, ("", ""))
+            where = f'in <a href="{view}?token={self.token}">{escape(press)}</a>' if view else ""
+            where = "in the terminal, after you close this page: spec-ledger start" if step.name == "search" else where
+            detail = f" ({escape(step.detail)})" if step.detail else ""
+            parts.append(f"<li><strong>{escape(step.name)}</strong>: {escape(step.status)}{detail} {where}")
+            if step.status == PENDING and step.name in SKIPPABLE:
+                parts.append(self._form("/setup/skip", f"Skip {step.name}", {"step": step.name}))
+            parts.append("</li>")
+        parts.append("</ol>")
+        parts.append(self._form("/setup/check", "Run the first check", {}))
+        parts.append(self._finish())
+        return "".join(parts)
+
+    def _finish(self) -> str:
+        files = "".join(f"<li>{escape(name)}</li>" for name in files_to_commit(self.root))
+        return (
+            "<h2>When you are done</h2>"
+            f"<p>Add to your agent instructions: <code>{escape(AGENT_LINE)}</code></p>"
+            "<p>No <code>.gitignore</code> entry is needed: <code>.spec-ledger/</code> ignores itself.</p>"
+            f"<p>In CI: <code>{escape(CI_SNIPPET)}</code></p>"
+            f"<p>Review and commit:</p><ul>{files}</ul>"
+        )
 
     def _clauses(self) -> str:
         parts = ["<h1>Clauses</h1>"]

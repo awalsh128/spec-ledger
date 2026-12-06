@@ -1,8 +1,11 @@
 """The `spec-ledger` command line."""
 
 import argparse
+import contextlib
 import io
 import json
+import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -10,7 +13,7 @@ from ruamel.yaml import YAML
 
 from spec_ledger.judging.checks import check_project
 from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
-from spec_ledger.ambiguity.claude_sampler import ClaudeSampler
+from spec_ledger.ambiguity.claude_sampler import ClaudeSampler, sign_in_command
 from spec_ledger.config import CONFIG_NAME, ConfigError, load_config, parse_config
 from spec_ledger.detect import detect, is_folder_inside
 from spec_ledger.doctor import MachineProbe, checks_as_json, format_checks, has_blocking_failure, run_doctor
@@ -23,6 +26,7 @@ from spec_ledger.ambiguity.sampler import Sampler
 from spec_ledger.ambiguity.search import CANDIDATES, SearchResult, search_project, searchable
 from spec_ledger.review.server import make_server
 from spec_ledger.setup import AGENT_LINE, config_text, draft_binding, init_project
+from spec_ledger.start import CI_SNIPPET, files_to_commit, mark as mark_step
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 
@@ -60,8 +64,15 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     doctor = commands.add_parser("doctor", help="check this machine can run spec-ledger, and print each fix")
     doctor.add_argument("project", nargs="?", type=Path, default=Path("."))
     doctor.add_argument("--json", action="store_true", help="print the results as JSON")
+    start = commands.add_parser("start", help="guided setup: check the machine, write the configuration, open the Set up page")
+    start.add_argument("project", nargs="?", type=Path, default=Path("."))
+    start.add_argument("--yes", action="store_true", help="no questions and no page: write the configuration and run the first check")
+    start.add_argument("--json", action="store_true", help="print the steps as JSON (no page; needs --yes to write the configuration)")
+    start.add_argument("--port", type=int, default=0)
     arguments = parser.parse_args(argv)
 
+    if arguments.command == "start":
+        return _start(arguments, runner, sampler)
     if arguments.command == "doctor":
         return _doctor(arguments.project, arguments.json)
     if arguments.command == "check":
@@ -77,6 +88,114 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     if arguments.command == "binding-hash":
         return _print_binding_hashes(arguments.ledger)
     return _read(arguments.specs)
+
+
+def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sampler | None) -> int:
+    """Doctor, the configuration, then either the Set up page (a person) or the first check (`--yes`, `--json`).
+    Accepting clauses, bindings, examples and answers happen only on the page."""
+    project, quiet = arguments.project, arguments.yes or arguments.json
+    steps: dict[str, str] = {}
+
+    extra: dict = {}  # more for the JSON: why doctor failed, what the check found
+
+    def finish(code: int) -> int:
+        if arguments.json:
+            steps_list = [{"name": n, "status": s} for n, s in steps.items()]
+            print(json.dumps({"ok": code == 0, "steps": steps_list, **extra}))
+        return code
+
+    def record(step: str, status: str) -> None:
+        steps[step] = status
+        mark_step(project, step, status)
+        log_event(project, "start_step", command_origin(), step=step, result=status)
+
+    checks = run_doctor(project, MachineProbe())
+    if not arguments.json:
+        print(format_checks(checks))
+    if has_blocking_failure(checks):
+        steps["doctor"] = "failed"
+        extra["doctor_checks"] = checks_as_json(checks)["checks"]
+        return finish(1)
+    record("doctor", "done")
+
+    if not (project / CONFIG_NAME).exists():
+        if arguments.json and not arguments.yes:
+            print("No configuration yet: pass --yes to write the detected one.", file=sys.stderr)
+            return finish(1)
+        detected = argparse.Namespace(command="init", project=project, spec=None, source=None, yes=quiet, detect=True)
+        if _init_for_start(detected, silent=arguments.json):
+            record("config", "failed")
+            return finish(1)
+    record("config", "done")
+
+    if quiet:
+        return finish(_first_check_quietly(project, runner, record, arguments.json, extra))
+    return _guided(project, arguments.port, runner, sampler)
+
+
+def _init_for_start(detected: argparse.Namespace, silent: bool) -> int:
+    """`init --detect` as `start` runs it: errors go to stderr, and `silent` keeps its text off a JSON stdout."""
+    try:
+        with contextlib.redirect_stdout(io.StringIO()) if silent else contextlib.nullcontext():
+            return _init_detected(detected)
+    except (ConfigError, ValueError, OSError) as error:
+        print(error, file=sys.stderr)
+        return 1
+
+
+def _first_check_quietly(project: Path, runner: Runner | None, record, as_json: bool, extra: dict) -> int:
+    """The first check, for `--yes`. Exits 1 as `check` does when any clause failed, and says what it found:
+    `ok` means the steps ran and nothing failed, not that every clause is verified."""
+    try:
+        checks = check_project(project, runner)
+    except (ConfigError, LedgerError, CannotStart) as error:
+        print(error, file=sys.stderr)
+        log_event(project, "check", command_origin(), result="not_started")
+        record("check", "failed")
+        return 1
+    for each in checks:
+        log_event(project, "check", command_origin(), spec=each.spec, clause=each.clause, result=each.result)
+    record("check", "done")
+    results = [each.result for each in checks]
+    extra["results"] = {name or "not_checked": results.count(name) for name in set(results)}
+    if not as_json:
+        print(f"Checked {len(checks)} clause(s). Run `spec-ledger review` to accept clauses, bind and add examples.")
+    return int(any(result not in (PASS, None) for result in results))
+
+
+def _guided(project: Path, port: int, runner: Runner | None, sampler: Sampler | None) -> int:
+    """Serve the Set up page until Ctrl-C, then offer the optional search and print what to commit."""
+    try:
+        server = make_server(project, runner=runner, port=port)
+    except (ConfigError, OSError, OverflowError) as error:
+        print(error, file=sys.stderr)
+        return 1
+    with server:
+        print(f"Set up page: {server.url.replace('/?', '/setup?')}\nOpen it in your browser. Ctrl-C when you are done.", flush=True)
+        try:
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+    _offer_search(project, sampler)
+    print(f"\nIn CI: {CI_SNIPPET}\nReview and commit: {', '.join(files_to_commit(project)) or 'nothing yet'}")
+    return 0
+
+
+def _offer_search(project: Path, sampler: Sampler | None) -> None:
+    """The optional last step: sign in once, then the usual search question. Either may be declined."""
+    if not sys.stdin.isatty():
+        return  # nobody to ask: leave the step pending rather than record a choice
+    try:
+        answer = input("Sign in for the live search now (runs a container, interactive)? [y/N] ")
+    except (EOFError, KeyboardInterrupt):
+        answer = ""
+    if answer.strip().lower() != "y":
+        mark_step(project, "search", "skipped")
+        print("Skipped the search. Run `spec-ledger search` later; demo/README.md shows a scripted one.")
+        return
+    signed_in = subprocess.run(shlex.split(sign_in_command()), check=False).returncode == 0
+    searched = signed_in and _search(project, CANDIDATES, False, sampler) == 0
+    mark_step(project, "search", "done" if searched else "failed")
 
 
 def _doctor(project: Path, as_json: bool) -> int:

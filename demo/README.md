@@ -18,6 +18,8 @@ Python 3.12+ and uv (`uv sync` once). `uv run spec-ledger doctor` checks the res
 
 ## Walkthrough
 
+`uv run spec-ledger start "$D"` (after the copy below) opens a Set up page that walks steps 1 to 4 and 7 with the same clicks. The scripted search in step 5 stays here: `start` offers the real sign-in and search, and does not use `fake_search.py`, which only fits this project.
+
 Work in a copy, because the steps write into the project folder.
 
 ```sh

@@ -956,6 +956,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - A repeated search reuses the cache, so a search that did not complete may never complete without a fresh sample.
 - The oracle rule in AGENTS.md does not say what the judge is or which tests are the oracle's; only [Build order](#build-order) does.
 - AGENTS.md calls everything but the records and two kept files derived and disposable, but the event log and the discarded blocks cannot be rebuilt.
+- Specs that cannot be read (technical-critic, Q-199 to Q-210; our judgment, not the owner's): `remove_decision` and `discard_proposal` do not refuse an unreadable spec. The page's Ledger view, `_existing` and `proposed` do not handle a spec that is gone from disk but still has a ledger. `check` on such a spec runs every clause and prints passes before it fails to record them (nothing is stored; the exit code is non-zero). No test covers a spec that becomes unreadable between the check and the write, a spec that is a directory, or a failure to store evidence after the failures file was written. Each page render reads every configured spec several times. `report.py` still labels a record error "record error:" while the CLI and page say "error:".
 
 ## Gaps and contradictions in the proposal
 

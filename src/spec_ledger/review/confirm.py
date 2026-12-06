@@ -32,7 +32,7 @@ def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None
 
 def confirm_removed_clause(root: Path, spec: str, clause: str) -> None:
     """The person meant a removed or orphaned clause to go, with its failure (Q-33, Q-42)."""
-    ensure_readable(root, spec)
+    ensure_readable(root, spec, allow_missing=True)
     path = ledger_path(root, spec)
     if path.exists():
         ledger = load_ledger(path)

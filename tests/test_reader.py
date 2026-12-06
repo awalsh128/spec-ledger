@@ -294,3 +294,21 @@ def test_ensure_readable_raises_value_error_with_the_same_message(tmp_path):
 
     with pytest.raises(ValueError, match="cannot be read"):
         ensure_readable(tmp_path, "a.md")
+
+
+def test_spec_unreadable_a_broken_link_is_not_gone(tmp_path):
+    (tmp_path / "a.md").symlink_to(tmp_path / "elsewhere.md")
+
+    assert "cannot be read" in spec_unreadable(tmp_path, "a.md")
+
+
+def test_spec_unreadable_a_missing_folder_is_not_gone(tmp_path):
+    assert "cannot be read" in spec_unreadable(tmp_path, "docs/a.md")
+
+
+def test_ensure_readable_a_gone_spec_is_refused_unless_missing_is_allowed(tmp_path):
+    with pytest.raises(ValueError, match="cannot be read"):
+        ensure_readable(tmp_path, "gone.md")
+
+    ensure_readable(tmp_path, "gone.md", allow_missing=True)
+

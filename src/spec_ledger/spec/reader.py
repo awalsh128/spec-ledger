@@ -54,23 +54,31 @@ class Reading:
 MATCHED, SOURCE_CHANGED, ORPHANED = "matched", "source_changed", "orphaned"
 
 
-def spec_unreadable(root: Path, spec: str) -> str | None:
+def spec_unreadable(root: Path, spec: str, allow_missing: bool = True) -> str | None:
     """Why the spec cannot be read, as a message that starts with its path; None when it can.
 
-    A spec gone from disk is not unreadable: its clauses may be confirmed as meant to go (Q-208).
+    A spec gone from disk is not unreadable: its clauses may be confirmed as meant to go (Q-208). Gone
+    means the file is absent from a folder that exists, not a broken link or a missing folder, which
+    could be a mount or a rename in progress. With `allow_missing` false a gone spec is a problem too.
     """
+    path = root / spec
     try:
-        (root / spec).read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return None
+        path.read_text(encoding="utf-8")
+    except FileNotFoundError as error:
+        if allow_missing and path.parent.is_dir() and not path.is_symlink():
+            return None
+        return f"{path}: cannot be read: {error}"
     except (OSError, UnicodeDecodeError) as error:
-        return f"{root / spec}: cannot be read: {error}"
+        return f"{path}: cannot be read: {error}"
     return None
 
 
-def ensure_readable(root: Path, spec: str) -> None:
-    """Raises ValueError, with the reason, when the spec cannot be read. For code that writes records."""
-    problem = spec_unreadable(root, spec)
+def ensure_readable(root: Path, spec: str, allow_missing: bool = False) -> None:
+    """Raises ValueError, with the reason, when the spec cannot be read. For code that writes records.
+
+    Only confirming that a clause was meant to go may proceed without the file (Q-208).
+    """
+    problem = spec_unreadable(root, spec, allow_missing)
     if problem:
         raise ValueError(problem)
 

@@ -1,0 +1,151 @@
+"""`doctor`: check that this machine can run spec-ledger, and print the exact command that fixes each failure.
+
+It reads the machine and runs no project code. Everything that leaves the process (commands, the network) goes
+through a `Probe`, so tests replace it.
+"""
+
+import socket
+import subprocess
+import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Literal, Protocol
+
+from spec_ledger.runners.docker_runner import BASE_IMAGE
+
+MINIMUM_PYTHON = (3, 12)
+REGISTRY_HOST = "registry-1.docker.io"
+COMMAND_TIMEOUT = 10  # seconds
+CONNECT_TIMEOUT = 5  # seconds
+
+Status = Literal["ok", "failed", "skipped"]
+
+
+@dataclass(frozen=True)
+class CommandResult:
+    """What a finished command said."""
+
+    returncode: int
+    stderr: str
+
+
+class Probe(Protocol):
+    """The machine, as `doctor` sees it."""
+
+    def run(self, command: list[str]) -> CommandResult | None:
+        """Run the command, or return None when it cannot be started or times out."""
+
+    def can_reach(self, host: str, port: int) -> bool:
+        """Whether a TCP connection to the host opens."""
+
+
+class MachineProbe:
+    """The real machine."""
+
+    def run(self, command: list[str]) -> CommandResult | None:
+        try:
+            found = subprocess.run(command, capture_output=True, text=True, timeout=COMMAND_TIMEOUT)
+        except (OSError, subprocess.TimeoutExpired):
+            return None
+        return CommandResult(found.returncode, found.stderr)
+
+    def can_reach(self, host: str, port: int) -> bool:
+        try:
+            with socket.create_connection((host, port), timeout=CONNECT_TIMEOUT):
+                return True
+        except OSError:
+            return False
+
+
+@dataclass(frozen=True)
+class Check:
+    """One result. `fix` is the command or step that resolves a failure, empty otherwise. A blocking failure
+    means the tool cannot do its work until it is fixed."""
+
+    name: str
+    status: Status
+    blocking: bool
+    detail: str
+    fix: str = ""
+
+
+def run_doctor(project: Path, probe: Probe, python_version: tuple[int, int] = sys.version_info[:2]) -> list[Check]:
+    """Every check, in the order a person should fix them. A check that depends on an earlier failure is skipped."""
+    docker = _docker(probe)
+    image = _image(probe) if docker.status == "ok" else _skipped("image", "Docker is not reachable")
+    network = _network(probe) if image.status == "failed" else _network_not_needed(image)
+    return [_python(python_version), _git(project, probe), docker, image, network]
+
+
+def has_blocking_failure(checks: list[Check]) -> bool:
+    return any(check.blocking and check.status == "failed" for check in checks)
+
+
+def checks_as_json(checks: list[Check]) -> dict:
+    return {"ok": not has_blocking_failure(checks), "checks": [asdict(check) for check in checks]}
+
+
+def _python(version: tuple[int, int]) -> Check:
+    found = f"{version[0]}.{version[1]}"
+    if version >= MINIMUM_PYTHON:
+        return Check("python", "ok", True, f"Python {found}")
+    wanted = ".".join(map(str, MINIMUM_PYTHON))
+    return Check("python", "failed", True, f"Python {found} is older than {wanted}", f"uv run --python {wanted} spec-ledger doctor")
+
+
+def _git(project: Path, probe: Probe) -> Check:
+    found = probe.run(["git", "-C", str(project), "rev-parse", "--is-inside-work-tree"])
+    if found is None:
+        return Check("git", "failed", False, "git did not run", "install git (https://git-scm.com/downloads)")
+    if found.returncode == 0:
+        return Check("git", "ok", False, "inside a git repository")
+    return Check("git", "failed", False, "not a git repository, so there is nothing to commit the ledger to", f"git -C {project} init")
+
+
+def _docker(probe: Probe) -> Check:
+    found = probe.run(["docker", "version", "--format", "{{.Server.Version}}"])
+    if found is not None and found.returncode == 0:
+        return Check("docker", "ok", True, "Docker is reachable")
+    if found is None:
+        return Check("docker", "failed", True, "docker did not run (not installed, or too slow to answer)",
+                     "install Docker (https://docs.docker.com/get-docker/) or wait for it to start, then run: docker version")
+    reason = found.stderr.strip().splitlines()[-1] if found.stderr.strip() else "the Docker daemon did not answer"
+    return Check("docker", "failed", True, reason, "start Docker (Docker Desktop, or on Linux: sudo systemctl start docker), then run: docker version")
+
+
+def _image(probe: Probe) -> Check:
+    found = probe.run(["docker", "image", "inspect", "--format", "{{.Id}}", BASE_IMAGE])
+    if found is not None and found.returncode == 0:
+        return Check("image", "ok", False, f"{BASE_IMAGE} is present")
+    # Blocking: a project with no dependency files runs on this image with `--pull never`, so nothing else fetches it.
+    return Check("image", "failed", True, f"{BASE_IMAGE} is not present", f"docker pull {BASE_IMAGE}")
+
+
+def _network(probe: Probe) -> Check:
+    """Only asked when the image is missing. Advisory: a proxy or registry mirror can make a direct connection
+    fail where `docker pull` works, so the image check, not this one, blocks."""
+    if probe.can_reach(REGISTRY_HOST, 443):
+        return Check("network", "ok", False, f"{REGISTRY_HOST} is reachable")
+    return Check(
+        "network", "failed", False, f"{REGISTRY_HOST} is not directly reachable (a proxy or mirror may still work)",
+        f"if `docker pull {BASE_IMAGE}` fails, check your connection or proxy",
+    )
+
+
+def _network_not_needed(image: Check) -> Check:
+    return _skipped("network", "not needed: the image is present" if image.status == "ok" else "Docker is not reachable")
+
+
+def _skipped(name: str, reason: str) -> Check:
+    return Check(name, "skipped", False, reason)
+
+
+def format_checks(checks: list[Check]) -> str:
+    """The text a person reads: one line per check, a fix line under each failure."""
+    marks = {"ok": "ok     ", "failed": "FAILED ", "skipped": "skipped"}
+    lines = []
+    for check in checks:
+        lines.append(f"{marks[check.status]} {check.name}: {check.detail}")
+        if check.fix:
+            lines.append(f"        fix: {check.fix}")
+    return "\n".join(lines)

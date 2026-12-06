@@ -23,6 +23,8 @@ Status: prototype, used by its owner. It is not published to any registry, and P
 | A Claude Code sign-in inside a container | `search` only. See [the live sampler](#the-live-sampler) |
 | Your code is Python, and the functions you bind are importable | See [What can be bound](#what-can-be-bound) |
 
+Run `spec-ledger doctor` to check all of this at once. It checks Python, git, Docker and the image, prints the exact command that fixes each failure, and exits non-zero when something blocks the tool (`--json` for scripts). A missing Docker or image blocks; a missing git repository only warns. The network is probed only when the image is missing, and only as advice.
+
 Your own code runs in a container on a read-only copy of the source roots, with no network. spec-ledger never runs it on your host.
 
 ## Install

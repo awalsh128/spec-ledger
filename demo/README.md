@@ -14,7 +14,7 @@ To use spec-ledger on your own project instead, see the [user guide](../docs/use
 
 ## Needs
 
-Python 3.12+ and uv (`uv sync` once). **Docker running** for `check`, `search`, `report` (to call a pass current) and the review page's Ledger and Questions views. `read` and `bind` do not need it.
+Python 3.12+ and uv (`uv sync` once). `uv run spec-ledger doctor` checks the rest. **Docker running** for `check`, `search`, `report` (to call a pass current) and the review page's Ledger and Questions views. `read` and `bind` do not need it.
 
 ## Walkthrough
 

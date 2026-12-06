@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import json
 import sys
 from pathlib import Path
 
@@ -11,6 +12,7 @@ from spec_ledger.judging.checks import check_project
 from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
 from spec_ledger.ambiguity.claude_sampler import ClaudeSampler
 from spec_ledger.config import ConfigError, load_config
+from spec_ledger.doctor import MachineProbe, checks_as_json, format_checks, has_blocking_failure, run_doctor
 from spec_ledger.events import command_origin, log_event
 from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.spec.reader import ProposedClause, Reading, read_spec
@@ -52,8 +54,13 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     bind.add_argument("project", nargs="?", type=Path, default=Path("."))
     confirm = commands.add_parser("binding-hash", help="print the value that confirms each binding")
     confirm.add_argument("ledger", type=Path)
+    doctor = commands.add_parser("doctor", help="check this machine can run spec-ledger, and print each fix")
+    doctor.add_argument("project", nargs="?", type=Path, default=Path("."))
+    doctor.add_argument("--json", action="store_true", help="print the results as JSON")
     arguments = parser.parse_args(argv)
 
+    if arguments.command == "doctor":
+        return _doctor(arguments.project, arguments.json)
     if arguments.command == "check":
         return _check(arguments.project, arguments.strict, runner)
     if arguments.command == "report":
@@ -67,6 +74,12 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     if arguments.command == "binding-hash":
         return _print_binding_hashes(arguments.ledger)
     return _read(arguments.specs)
+
+
+def _doctor(project: Path, as_json: bool) -> int:
+    checks = run_doctor(project, MachineProbe())
+    print(json.dumps(checks_as_json(checks), indent=2) if as_json else format_checks(checks))
+    return 1 if has_blocking_failure(checks) else 0
 
 
 def _check(project: Path, strict: bool, runner: Runner | None) -> int:

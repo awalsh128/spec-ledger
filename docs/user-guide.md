@@ -82,7 +82,7 @@ Rules that the loader enforces, each with the error you would see:
 - Two specs that differ only in their extension, such as `a.md` and `a.txt`, would share one ledger and are an error.
 - Any key other than `specs`, `source_roots` and `limits` is an error, and a limit must be a whole number of at least 1.
 
-A Spec Kit-style layout is covered by the same config (`specs: [specs/*/spec.md]` expanded and read correctly in a throwaway project I made with that shape). I did not run it on real Spec Kit output, and [docs/design.md](design.md#reading-a-spec-into-clauses) says the reader has not been checked against that layout. A pattern like `specs/*/*.md` would also pick up files such as `plan.md` and `tasks.md`, so name the file.
+A Spec Kit-style layout is covered by the same config (`specs: [specs/*/spec.md]` expanded and read correctly on a small project with that shape). It has not been run on real Spec Kit output, and [docs/design.md](design.md#reading-a-spec-into-clauses) says the reader has not been checked against that layout. A pattern like `specs/*/*.md` would also pick up files such as `plan.md` and `tasks.md`, so name the file.
 
 `init` writes the file before it checks the patterns. A pattern that matches nothing prints the error, exits 1, and leaves the bad `spec-ledger.yaml` behind; fix it by hand, because a second `init` refuses to overwrite it.
 
@@ -168,7 +168,7 @@ binding:
 
 You complete three things the hints do not give: the **input domain** (`min`, `max`, `values`), which stops probes using inputs the spec never meant; a **name for each output field** (the draft says `result`); and the **errors** your function may raise on purpose, matched by exception class name.
 
-How a call works: the function is called with the inputs as keyword arguments. It returns a mapping or dataclass holding the output fields, or a single value when the binding declares one output (my binding named the output `flagged` and the function returned a plain `bool`; that ran).
+How a call works: the function is called with the inputs as keyword arguments. It returns a mapping or dataclass holding the output fields, or a single value when the binding declares one output (a binding naming one output `flagged`, for a function returning a plain `bool`, ran correctly).
 
 | Type | Written as | Python value |
 | --- | --- | --- |
@@ -211,7 +211,7 @@ On the invoice project, `c1` and `c2` were bound and confirmed, and `c3` was acc
 .kiro/specs/invoice-extractor/requirements.md c3: not checked  no binding
 ```
 
-My first invariant, `len(vendor) <= len(name)`, was wrong, not the code: `'ß'.title()` is `'Ss'`, which is longer. That is the kind of thing to expect from a first run on existing code: either the code or your reading of the spec is off. The failure was recorded (see [failures](#the-failures-file)); after I changed the invariant to `len(vendor) <= 2 * len(name)`, the next `check` passed and the clause read `property-checked`.
+In this run the first invariant, `len(vendor) <= len(name)`, was wrong, not the code: `'ß'.title()` is `'Ss'`, which is longer. That is the kind of thing to expect from a first run on existing code: either the code or your reading of the spec is off. The failure was recorded (see [failures](#the-failures-file)); after the invariant was changed to `len(vendor) <= 2 * len(name)`, the next `check` passed and the clause read `property-checked`.
 
 **What to commit.**
 
@@ -231,7 +231,7 @@ Deleting `.spec-ledger/` loses open questions and the event log, and a new searc
 - **Python only** (Q-5). The tool and the code it checks are Python. There is no C or other-language back end in Phase 1.
 - **Importable functions only** (Q-10), called with the value types above. Code that needs an object, stored state, the clock, a file or a service needs a wrapper function in your repository that takes all of that as plain inputs, or its clauses stay `unchecked`. A rule about "now" needs the time as an input. The container has no network and no host files.
 - **Only the source roots are copied** into the container. Code outside them is not there.
-- **Dependencies** come from `uv.lock` if there is one (PyPI packages only; a git, URL or private-index package is refused), otherwise from `requirements*.txt` and `pyproject.toml` `dependencies`. `poetry.lock` and `Pipfile.lock` are not read, and `check` says so. I confirmed this with a function that imports `python-dateutil` declared in `pyproject.toml`: the image installed it and the example passed. The image is built with network access once; your code then runs without it.
+- **Dependencies** come from `uv.lock` if there is one (PyPI packages only; a git, URL or private-index package is refused), otherwise from `requirements*.txt` and `pyproject.toml` `dependencies`. `poetry.lock` and `Pipfile.lock` are not read, and `check` says so. This was confirmed with a function that imports `python-dateutil` declared in `pyproject.toml`: the image installed it and the example passed. The image is built with network access once; your code then runs without it.
 - Methods, async functions and Python versions other than 3.12 are not covered ([design, open points](design.md#other-points)).
 
 ## The daily loop
@@ -255,7 +255,7 @@ spec-ledger search       # find where candidate implementations disagree
 
 ### Search, questions and answers
 
-`search` is the part that needs Claude Code. It tells you how many sessions it will start (3 clauses with confirmed bindings × 8 candidates = up to 24 in my project), which "may count against your usage", and asks `Start them? [y/N]`. Only clauses whose binding is confirmed are searched; with none, it prints `Nothing to search: no clause has a confirmed binding.` and exits 1. It compares the candidates on probe inputs and reports where they differ, and the clause reads `ambiguous` until you answer.
+`search` is the part that needs Claude Code. It tells you how many sessions it will start (3 clauses with confirmed bindings × 8 candidates = up to 24 in the invoice project), which "may count against your usage", and asks `Start them? [y/N]`. Only clauses whose binding is confirmed are searched; with none, it prints `Nothing to search: no clause has a confirmed binding.` and exits 1. It compares the candidates on probe inputs and reports where they differ, and the clause reads `ambiguous` until you answer.
 
 Open the page's **Questions** view. Each question shows the input, each reading with how many candidates gave it, and these buttons:
 
@@ -286,7 +286,7 @@ On every read, the tool recomputes each clause's anchor against the spec ([desig
 
 A `source changed` clause's evidence and decisions stop counting. Open **Clauses**: the page shows the old and new text and a **Confirm new text** button. Decisions made against the old text each have a checkbox ("still holds"); an unticked one stops counting and is marked `stale: true`. Confirming rewrites the clause's `text` and anchor, and earlier passes become out of date, so run `check`.
 
-One thing I hit: when I edited a sentence in place, it read `orphaned`, not `source changed`, because other blocks under the same heading were not yet accepted or discarded. Accept or discard the sibling blocks of every clause you rely on first, so an edit reads as a change. I have not tested whether discarding is enough; [design, open points](design.md#other-points) lists "whether discarded blocks count as unmatched" as undecided. An `orphaned` clause has no way back to its new text in Phase 1: confirm its removal, and the new block is proposed again.
+Observed: when a sentence was edited in place, the clause read `orphaned`, not `source changed`, because other blocks under the same heading were not yet accepted or discarded. Accept or discard the sibling blocks of every clause you rely on first, so an edit reads as a change. Whether discarding is enough has not been tested; [design, open points](design.md#other-points) lists "whether discarded blocks count as unmatched" as undecided. An `orphaned` clause has no way back to its new text in Phase 1: confirm its removal, and the new block is proposed again.
 
 A code change makes passes out of date (`changed: code`). The code hash covers the source roots and the dependency files. It does not cover files outside them.
 
@@ -329,7 +329,7 @@ The two verified rows say where the records came from and that authorship is not
 
 Nothing in the repository runs spec-ledger on your project in CI yet; [.github/workflows/ci.yml](../.github/workflows/ci.yml) tests spec-ledger itself. What follows is built from commands that were run locally, not from a tested workflow.
 
-- **Use `check --strict` as the gate, not `report`.** With Docker unreachable (I set `DOCKER_HOST` to a missing socket), `check` and `report` both printed `unchecked` for every clause and exited 0. `check --strict` exited 1. A gate on plain `report` would pass without having checked anything.
+- **Use `check --strict` as the gate, not `report`.** With Docker unreachable (tested with `DOCKER_HOST` set to a missing socket), `check` and `report` both printed `unchecked` for every clause and exited 0. `check --strict` exited 1. A gate on plain `report` would pass without having checked anything.
 - `--strict` also fails for a clause with no binding, which you may have on purpose while adopting the tool. Gate on it once every clause you keep is bound; until then, a gate on `check` alone cannot tell "Docker was down" from "all passed".
 - The runner needs Docker, `uv`, Python 3.12 and a clone of spec-ledger. The first run builds an image and needs the network; your code then runs with none. The repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as a failure; copy that idea.
 - Commit the failures files. A fresh clone with no failures file reads as no failures ([design, open points](design.md#open-until-the-build-needs-them)), and a failure you never committed can be removed unnoticed.
@@ -361,7 +361,7 @@ A sketch, not tested as a workflow:
 docker run --rm -it --volume spec-ledger-claude-login:/home/node/.claude spec-ledger-sampling:<tag> claude
 ```
 
-Run it, sign in, then run `search` again. I printed the command, with its image tag, from the code. I did not run the sampler, the sign-in or a real search: the module's own header says "no real session has been run", and the [design](design.md#other-points) lists the container sign-in as not checked. The image is built on the first `search` (it needs the network), so the sign-in command's image does not exist before that. If `search` stops at the sign-in message, run the command it prints. Until someone runs it end to end, treat this part as unconfirmed. To see the rest of the loop without it, use the [demo's](../demo/README.md) scripted sampler.
+Run it, sign in, then run `search` again. The command above is taken from the code. The sampler, the sign-in and a real search have not been run: the module's own header says "no real session has been run", and the [design](design.md#other-points) lists the container sign-in as not checked. The image is built on the first `search` (it needs the network), so the sign-in command's image does not exist before that. If `search` stops at the sign-in message, run the command it prints. Until someone runs it end to end, treat this part as unconfirmed. To see the rest of the loop without it, use the [demo's](../demo/README.md) scripted sampler.
 
 ### Gaps you may hit
 

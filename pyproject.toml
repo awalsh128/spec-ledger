@@ -1,7 +1,7 @@
 [project]
 name = "spec-ledger"
 version = "0.0.0"
-description = "Prototype: find where a Markdown spec is ambiguous and record how each clause is known to hold"
+description = "Find where a Markdown spec is ambiguous and record how each clause is known to hold"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [

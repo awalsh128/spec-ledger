@@ -2,9 +2,9 @@
 
 import pytest
 
-from spec_ledger.checks import binding_hash
-from spec_ledger.ledger import load_ledger
-from spec_ledger.records import record_errors
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.records import record_errors
 
 
 def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):

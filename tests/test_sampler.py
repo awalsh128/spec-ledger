@@ -2,10 +2,10 @@
 
 import pytest
 
-from spec_ledger.checks import binding_hash
-from spec_ledger.ledger import load_ledger
-from spec_ledger.reader import read_spec
-from spec_ledger.sampler import build_prompt, extract_code
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.reader import read_spec
+from spec_ledger.ambiguity.sampler import build_prompt, extract_code
 
 
 LEDGER = """\

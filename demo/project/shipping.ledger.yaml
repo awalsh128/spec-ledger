@@ -1,0 +1,11 @@
+version: 1
+clauses:
+  - id: c1
+    text: Orders of 100 or more ship free.
+    anchor: { file: shipping.md, headings: [], hash: 2feac2d83f6d7e6cf7add7f4319a8fd9c4184116551027143775a987b73eaf90 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 1000 } }
+      outputs: { fee: { type: int } }
+examples:
+  - { id: e1, clause: c1, given: { total: 50 }, expect: { fee: 5 }, source: human }

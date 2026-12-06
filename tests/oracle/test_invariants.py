@@ -6,9 +6,9 @@ from decimal import Decimal
 import pytest
 from conftest import DEMO_BINDING
 
-from spec_ledger.invariants import InvariantError, parse_invariant
-from spec_ledger.ledger import Invariant
-from spec_ledger.records import record_errors
+from spec_ledger.spec.invariants import InvariantError, parse_invariant
+from spec_ledger.spec.ledger import Invariant
+from spec_ledger.spec.records import record_errors
 
 SUBTOTAL, DISCOUNT = Decimal("200.00"), Decimal("56.00")
 

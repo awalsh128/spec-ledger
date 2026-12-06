@@ -16,8 +16,8 @@ from functions import (
     wrong_above,
 )
 
-from spec_ledger.generator import generate_cases
-from spec_ledger.properties import check_properties
+from spec_ledger.judging.generator import generate_cases
+from spec_ledger.judging.properties import check_properties
 
 
 @pytest.fixture
@@ -128,8 +128,8 @@ def test_check_properties_unlistable_or_empty_domain_short_of_cases_is_not_a_pas
 
 SEEDED = """
 import json, sys
-from spec_ledger.generator import generate_cases
-from spec_ledger.ledger import load_ledger
+from spec_ledger.judging.generator import generate_cases
+from spec_ledger.spec.ledger import load_ledger
 binding = load_ledger(__import__("pathlib").Path(sys.argv[1])).clauses[0].binding
 print(json.dumps(generate_cases(binding, seed=7, count=150), default=str))
 """

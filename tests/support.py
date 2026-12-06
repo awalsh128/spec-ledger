@@ -5,12 +5,12 @@ import subprocess
 
 import pytest
 
-from spec_ledger.checks import binding_hash, check_project
-from spec_ledger.container_runner import decode, encode
-from spec_ledger.ledger import load_ledger
-from spec_ledger.reader import read_spec
-from spec_ledger.report import report_project
-from spec_ledger.runner import CannotStart, RunnerOutput
+from spec_ledger.judging.checks import binding_hash, check_project
+from spec_ledger.runners.container_runner import decode, encode
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.reader import read_spec
+from spec_ledger.judging.report import report_project
+from spec_ledger.runners.runner import CannotStart, RunnerOutput
 
 
 def _docker_answers() -> bool:

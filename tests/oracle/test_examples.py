@@ -5,8 +5,8 @@ import json
 import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE, RIGHT_REPLY, RUN_ROOT, FakeRunner, decimal, record, value_reply
 
-from spec_ledger.checks import binding_hash, check_clause
-from spec_ledger.runner import CannotStart, RunnerOutput
+from spec_ledger.judging.checks import binding_hash, check_clause
+from spec_ledger.runners.runner import CannotStart, RunnerOutput
 
 WRONG_REPLY = value_reply(record(total=decimal("140.00"), discount=decimal("60.00")))
 

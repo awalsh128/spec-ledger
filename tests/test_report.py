@@ -4,7 +4,7 @@ import datetime
 
 import pytest
 from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, Project, right
-from spec_ledger.runner import CannotStart
+from spec_ledger.runners.runner import CannotStart
 
 
 @pytest.fixture

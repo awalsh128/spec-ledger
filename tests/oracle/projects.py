@@ -9,11 +9,11 @@ import subprocess
 from conftest import DEMO_BINDING, DEMO_EXAMPLE, RIGHT_REPLY, FakeRunner, decimal, record, value_reply
 from ruamel.yaml import YAML
 
-from spec_ledger.checks import binding_hash, check_project
-from spec_ledger.ledger import load_ledger
-from spec_ledger.reader import read_spec
-from spec_ledger.report import report_project
-from spec_ledger.runner import CannotStart
+from spec_ledger.judging.checks import binding_hash, check_project
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.reader import read_spec
+from spec_ledger.judging.report import report_project
+from spec_ledger.runners.runner import CannotStart
 
 SPEC_TEXT = "# Pricing\n\nGold members get 10% off.\n"
 SECOND_EXAMPLE = DEMO_EXAMPLE.replace("id: e1", "id: e2").replace("coupon_pct: 20", "coupon_pct: 21")

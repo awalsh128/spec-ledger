@@ -18,6 +18,7 @@ PAGE, TERMINAL, OTHER = "page", "terminal", "other"
 
 
 def command_origin() -> str:
+    """TERMINAL when a person could be typing, else OTHER."""
     return TERMINAL if sys.stdin is not None and sys.stdin.isatty() else OTHER
 
 

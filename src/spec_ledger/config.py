@@ -16,6 +16,8 @@ class ConfigError(Exception):
 
 @dataclass(frozen=True)
 class Limits:
+    """What one run of project code may use."""
+
     case_seconds: int = 5
     process_seconds: int = 60
     memory_mb: int = 512
@@ -23,12 +25,15 @@ class Limits:
 
 @dataclass(frozen=True)
 class Config:
+    """The configuration file, with spec patterns expanded."""
+
     specs: tuple[str, ...]
     source_roots: tuple[str, ...]
     limits: Limits
 
 
 def load_config(root: Path) -> Config:
+    """Raises ConfigError for a missing or invalid file."""
     path = root / CONFIG_NAME
     try:
         document = YAML(typ="safe", pure=True).load(path.read_text(encoding="utf-8"))

@@ -5,14 +5,14 @@ from decimal import Decimal
 import pytest
 from support import needs_docker
 
-from spec_ledger.checks import binding_hash
+from spec_ledger.judging.checks import binding_hash
 from spec_ledger.cli import main
-from spec_ledger.ledger import load_ledger
-from spec_ledger.reader import read_spec
-from spec_ledger.report import report_project
-from spec_ledger.runner import CannotStart
-from spec_ledger.sampler import Sample
-from spec_ledger.search import search_project, shown_value, source_problem
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.reader import read_spec
+from spec_ledger.judging.report import report_project
+from spec_ledger.runners.runner import CannotStart
+from spec_ledger.ambiguity.sampler import Sample
+from spec_ledger.ambiguity.search import search_project, shown_value, source_problem
 
 
 LEDGER = """\

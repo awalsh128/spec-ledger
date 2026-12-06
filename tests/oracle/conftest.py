@@ -8,9 +8,9 @@ import json
 
 import pytest
 
-from spec_ledger.checks import binding_hash
-from spec_ledger.ledger import load_ledger
-from spec_ledger.runner import RunnerOutput
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.runners.runner import RunnerOutput
 
 RUN_ROOT = "/run/source"
 

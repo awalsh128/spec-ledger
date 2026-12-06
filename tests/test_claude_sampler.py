@@ -5,8 +5,8 @@ import subprocess
 
 import pytest
 
-from spec_ledger.claude_sampler import OUTPUT_LIMIT, ClaudeSampler, read_stream, sign_in_command
-from spec_ledger.runner import CannotStart
+from spec_ledger.ambiguity.claude_sampler import OUTPUT_LIMIT, ClaudeSampler, read_stream, sign_in_command
+from spec_ledger.runners.runner import CannotStart
 
 
 def stream(*events):

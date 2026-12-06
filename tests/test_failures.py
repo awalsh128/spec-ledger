@@ -4,9 +4,9 @@ import pytest
 from support import BINDING, DEMO_EXAMPLE, INVARIANT, RIGHT_REPLY, FunctionRunner, HashedRunner, Project, double, right, wrong
 
 from projects import SECOND_EXAMPLE
-from spec_ledger.confirm import confirm_removed_check
-from spec_ledger.failures import FailuresError, load_failures
-from spec_ledger.runner import RunnerOutput
+from spec_ledger.review.confirm import confirm_removed_check
+from spec_ledger.judging.failures import FailuresError, load_failures
+from spec_ledger.runners.runner import RunnerOutput
 
 
 def test_check_failed_replay_restarts_the_count_of_passing_runs(tmp_path):

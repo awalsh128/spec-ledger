@@ -8,9 +8,9 @@ from conftest import DEMO_EXAMPLE
 from projects import Project, right
 from test_stale_picks import PICKED_EXAMPLE, decision
 
-from spec_ledger.confirm import confirm_removed_check
-from spec_ledger.ledger import load_ledger
-from spec_ledger.records import record_errors
+from spec_ledger.review.confirm import confirm_removed_check
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.records import record_errors
 
 # `tier` is not one of the binding's values.
 MISFIT_EXAMPLE = PICKED_EXAMPLE.replace("tier: gold", "tier: bronze")

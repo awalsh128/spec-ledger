@@ -2,7 +2,7 @@
 
 How to start using spec-ledger, and how to add it to a project that already has code and Markdown specs.
 
-Status: prototype, used by its owner. It is not published to any registry, and Phase 1 has not been passed ([README](../README.md)). Everything below was run against `main` on 2026-12-06, except where a section says otherwise. For one small project end to end, with no setup of your own, follow the [demo](../demo/README.md).
+Status: early and pre-release, used by its owner. It is not published to any registry, and Phase 1 has not been passed ([README](../README.md)). Everything below was run against `main` on 2026-12-06, except where a section says otherwise. For one small project end to end, with no setup of your own, follow the [demo](../demo/README.md).
 
 ## Contents
 
@@ -346,7 +346,7 @@ A sketch, not tested as a workflow:
 
 ## Limits
 
-- **Prototype.** It is used by its owner, is not on a registry, has had no external users and has not passed Phase 1. Command names and file formats are provisional ([design](design.md#cli-and-review-page)).
+- **Early, pre-release.** It is used by its owner, is not on a registry, has had no external users and has not passed Phase 1. Command names and file formats are provisional ([design](design.md#cli-and-review-page)).
 - **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. `check` and `report` exit 1 when Docker cannot be reached and a clause has something to run. Other container engines are not supported.
 - **Python only, importable functions only**, and a closed set of value types ([above](#what-can-be-bound)).
 - **Existing spec layouts.** Generic Markdown is read. Spec Kit files are not yet checked against the reader; fitting them is Phase 2 work. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.

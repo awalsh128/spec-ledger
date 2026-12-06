@@ -39,6 +39,12 @@ def load_config(root: Path) -> Config:
         document = YAML(typ="safe", pure=True).load(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, YAMLError) as error:
         raise ConfigError(f"{path}: cannot be read: {error}") from error
+    return parse_config(root, document, path)
+
+
+def parse_config(root: Path, document: object, path: Path) -> Config:
+    """Check a loaded document and expand its spec patterns. `path` only names the file in errors.
+    Raises ConfigError."""
     if not isinstance(document, dict):
         raise ConfigError(f"{path}: expected a mapping")
     unknown = document.keys() - {"specs", "source_roots", "limits"}

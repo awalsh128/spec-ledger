@@ -5,7 +5,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.config import CONFIG_NAME, load_config
+from spec_ledger.config import CONFIG_NAME, load_config, parse_config
 
 AGENT_LINE = (
     "Read the ledger file (*.ledger.yaml) beside each spec. "
@@ -23,13 +23,15 @@ YAML_TYPES = {
 
 
 def init_project(root: Path, specs: list[str], source_roots: list[str]) -> Path:
-    """Write the configuration file. Raises ValueError rather than replace one."""
+    """Write the configuration file. Raises ValueError rather than replace one, and ConfigError, writing
+    nothing, when the specs do not resolve."""
     path = root / CONFIG_NAME
     if path.exists():
         raise ValueError(f"{path} already exists")
+    document = {"specs": specs, "source_roots": source_roots}
+    parse_config(root, document, path)
     with path.open("x", encoding="utf-8") as file:
-        YAML(typ="safe", pure=True).dump({"specs": specs, "source_roots": source_roots}, file)
-    load_config(root)
+        YAML(typ="safe", pure=True).dump(document, file)
     return path
 
 

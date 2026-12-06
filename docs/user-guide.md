@@ -84,7 +84,7 @@ Rules that the loader enforces, each with the error you would see:
 
 A Spec Kit-style layout is covered by the same config (`specs: [specs/*/spec.md]` expanded and read correctly on a small project with that shape). It has not been run on real Spec Kit output, and [docs/design.md](design.md#reading-a-spec-into-clauses) says the reader has not been checked against that layout. A pattern like `specs/*/*.md` would also pick up files such as `plan.md` and `tasks.md`, so name the file.
 
-`init` writes the file before it checks the patterns. A pattern that matches nothing prints the error, exits 1, and leaves the bad `spec-ledger.yaml` behind; fix it by hand, because a second `init` refuses to overwrite it.
+`init` checks the `--spec` patterns before it writes anything (it does not check that the `--source` folders exist), so a pattern that matches nothing prints the error, exits 1 and leaves no file; run it again with the corrected pattern.
 
 ### 2. Read the spec
 
@@ -104,11 +104,11 @@ Things to know about how it reads existing Markdown ([design: reading a spec](de
 
 ### 3. Create the ledger
 
-Each spec has a ledger beside it: `requirements.md` has `requirements.ledger.yaml`. It holds the four record types you write: clauses, examples, invariants and decisions. Until it exists, `check` says `no ledger beside it yet`.
+Each spec has a ledger beside it: `requirements.md` has `requirements.ledger.yaml`. It holds the four record types you write: clauses, examples, invariants and decisions. Until it exists, `check` and `report` each print a line saying `no ledger beside it yet` for that spec.
 
 There are two ways to get clauses in. Use the page, or write the file.
 
-**On the page.** `spec-ledger review` prints a URL with a one-time token; open it, go to **Clauses**, edit the proposal if needed and press **Accept**. The page creates the ledger and appends the clause with the next id. **Discard** drops a block you do not want (it is remembered in the state folder). Stop the page with Ctrl-C. The page rewrites the ledger file, so commit or stash your own edits first.
+**On the page.** `spec-ledger review` prints a URL with a one-time token; open it, go to **Clauses**, edit the proposal if needed and press **Accept**. The page creates the ledger and appends the clause with the next id. **Discard** drops a block you do not want (it is remembered in the state folder), and **Discard all N proposed** drops every block listed under a spec at once; accept the clauses you want first. Stop the page with Ctrl-C. The page rewrites the ledger file, so commit or stash your own edits first.
 
 **By hand.** Copy the anchor line from `read`. A ledger with two bound clauses, an example for each, and an invariant:
 
@@ -286,7 +286,7 @@ On every read, the tool recomputes each clause's anchor against the spec ([desig
 
 A `source changed` clause's evidence and decisions stop counting. Open **Clauses**: the page shows the old and new text and a **Confirm new text** button. Decisions made against the old text each have a checkbox ("still holds"); an unticked one stops counting and is marked `stale: true`. Confirming rewrites the clause's `text` and anchor, and earlier passes become out of date, so run `check`.
 
-Observed: when a sentence was edited in place, the clause read `orphaned`, not `source changed`, because other blocks under the same heading were not yet accepted or discarded. Accept or discard the sibling blocks of every clause you rely on first, so an edit reads as a change. Whether discarding is enough has not been tested; [design, open points](design.md#other-points) lists "whether discarded blocks count as unmatched" as undecided. An `orphaned` clause has no way back to its new text in Phase 1: confirm its removal, and the new block is proposed again.
+When a sentence is edited in place, the clause reads `orphaned`, not `source changed`, if other unmatched blocks share its headings. A block you discarded still counts as unmatched here (the matching reads the whole spec, not the proposals list), so discarding does not help; accepting the sibling blocks does, so an edit then reads as a change. The design lists "whether discarded blocks count as unmatched" as undecided ([open points](design.md#open-until-the-build-needs-them)). An `orphaned` clause has no way back to its new text in Phase 1: confirm its removal, and the new block is proposed again.
 
 A code change makes passes out of date (`changed: code`). The code hash covers the source roots and the dependency files. It does not cover files outside them.
 
@@ -317,9 +317,9 @@ The two verified rows say where the records came from and that authorship is not
 
 | Command | Exits 1 when |
 | --- | --- |
-| `check` | A check failed, was flaky or errored; a failure is recorded and not cleared; a record or config error. Not when Docker is unreachable: that run exited 0 |
+| `check` | A check failed, was flaky or errored; a failure is recorded and not cleared; a record or config error; a clause has a confirmed binding and an example or invariant to run, and the Docker daemon cannot be reached, or for `check` the image cannot be built (`cannot run checks: ...`) |
 | `check --strict` | Any of the above, or there is no clause to check, or any bound clause or output field was not checked and passed. A clause with no binding counts |
-| `report` | A clause is `failing`; a removed or orphaned clause's failure awaits confirmation; a spec cannot be read; a record error; a config error |
+| `report` | A clause is `failing`; a removed or orphaned clause's failure awaits confirmation; a spec cannot be read; a record error; a config error; a clause has a confirmed binding and an example or invariant to run, and the Docker daemon cannot be reached, or for `report --fresh` the image cannot be built (`cannot run checks: ...`) |
 | `search` | Nothing is searchable; you answered no; it could not start; or any search did not complete |
 | `read`, `init`, `bind`, `binding-hash`, `review` | The input cannot be read or the command failed |
 
@@ -329,8 +329,9 @@ The two verified rows say where the records came from and that authorship is not
 
 Nothing in the repository runs spec-ledger on your project in CI yet; [.github/workflows/ci.yml](../.github/workflows/ci.yml) tests spec-ledger itself. What follows is built from commands that were run locally, not from a tested workflow.
 
-- **Use `check --strict` as the gate, not `report`.** With Docker unreachable (tested with `DOCKER_HOST` set to a missing socket), `check` and `report` both printed `unchecked` for every clause and exited 0. `check --strict` exited 1. A gate on plain `report` would pass without having checked anything.
-- `--strict` also fails for a clause with no binding, which you may have on purpose while adopting the tool. Gate on it once every clause you keep is bound; until then, a gate on `check` alone cannot tell "Docker was down" from "all passed".
+- **Docker down fails the run.** With the Docker daemon unreachable (tested with `DOCKER_HOST` set to a missing socket), `check` and `report` print `cannot run checks: ...`, show each clause as `unchecked`, and exit 1, so a gate on either command's exit code does not pass without having checked anything. `check` and `report --fresh` also exit 1 when the daemon answers but the image cannot be built (tested with a `docker` whose build fails). A plain `report` only asks the daemon, so in that case it still exits 0 with the clauses `unchecked`; for a clause with stored evidence it may also try the build to say whether the evidence is current. Gate on `check` or `report --fresh`, not on a plain `report`. A project where no clause has a confirmed, runnable binding and something to run needs no Docker and is unaffected.
+- **A project with no ledgers exits 0.** `report` prints an unchecked line for each spec with no ledger, or a ledger with no accepted clause, and exits 0, so a gate on `report` passes with nothing checked. Use `check --strict`, which exits 1 when there is no clause to check.
+- **`check --strict`** also fails for a clause with no binding or an unchecked output field, which you may have on purpose while adopting the tool. Use it as the gate once every clause you keep is bound; until then gate on `check` alone.
 - The runner needs Docker, `uv`, Python 3.12 and a clone of spec-ledger. The first run builds an image and needs the network; your code then runs with none. The repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as a failure; copy that idea.
 - Commit the failures files. A fresh clone with no failures file reads as no failures ([design, open points](design.md#open-until-the-build-needs-them)), and a failure you never committed can be removed unnoticed.
 - A fresh clone has no `.spec-ledger/`, so open questions and stored evidence are gone: `check` first, then `report`. Only the search line shows that a search is missing, and `report` does not fail on it.
@@ -346,7 +347,7 @@ A sketch, not tested as a workflow:
 ## Limits
 
 - **Prototype.** It is used by its owner, is not on a registry, has had no external users and has not passed Phase 1. Command names and file formats are provisional ([design](design.md#cli-and-review-page)).
-- **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. Other container engines are not supported.
+- **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. `check` and `report` exit 1 when Docker cannot be reached and a clause has something to run. Other container engines are not supported.
 - **Python only, importable functions only**, and a closed set of value types ([above](#what-can-be-bound)).
 - **Existing spec layouts.** Generic Markdown is read. Spec Kit files are not yet checked against the reader; fitting them is Phase 2 work. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.
 - **No editor for examples and invariants.** You write them in the ledger file. The page can only accept clauses, confirm bindings and text, answer questions and confirm removals.
@@ -365,13 +366,8 @@ Run it, sign in, then run `search` again. The command above is taken from the co
 
 ### Gaps you may hit
 
-These are in the code on `main`. None is fixed by this guide.
+These are in the code on `main`.
 
-- `report` prints nothing, and exits 0, for a spec with no ledger yet. [Design](design.md#reading-a-spec-into-clauses) says such a spec is "reported as not checked"; only `check` says so.
-- `init` leaves a bad `spec-ledger.yaml` behind when a pattern matches nothing, and a second `init` then refuses to run.
-- With Docker unreachable, `check` and `report` exit 0 with every clause unchecked.
-- Editing a sentence while its sibling blocks are unaccepted reads `orphaned`, not `source changed`.
-- The review page shows a binding to confirm as a Python object dump (`ValueType(name='str', ...)`), which is hard to read.
-- The page's Clauses view lists every unaccepted block of the spec, 64 on the invoice spec, with no bulk discard.
+- Editing a sentence while other blocks under its headings are unaccepted reads `orphaned`, not `source changed`, and discarding those blocks does not change that ([above](#when-the-spec-or-the-code-changes)). This follows the design's rule, which leaves the discarded case open.
 
 The design's own list of open points, which includes gaps that can let a clause read verified, is in [Open until the build needs them](design.md#open-until-the-build-needs-them).

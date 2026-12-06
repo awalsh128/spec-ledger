@@ -11,7 +11,7 @@ from spec_ledger.judging import evidence, status
 from spec_ledger.judging.checks import check_project
 from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
 from spec_ledger.runners.docker_runner import DockerRunner
-from spec_ledger.judging.judge import PASS, binding_hash
+from spec_ledger.judging.judge import PASS, binding_hash, checkable_binding
 from spec_ledger.judging.evidence import Evidence, Keys, check_hash, load_evidence
 from spec_ledger.judging.failures import (
     EXAMPLES,
@@ -69,8 +69,11 @@ def report_project(
     runner: Runner | None = None,
     fresh: bool = False,
     clock: Callable[[], datetime] | None = None,
+    ran_checks: bool = False,
 ) -> Report:
-    """With `fresh`, run the oracle first and count only what that run recorded."""
+    """With `fresh`, run the oracle first and count only what that run recorded. `ran_checks` says the caller
+    just tried to run them, so "cannot run checks" is decided by what a check needs, the image included, and
+    not by a cheap question to the daemon."""
     config = load_config(root)
     since = None
     if fresh:
@@ -89,8 +92,10 @@ def report_project(
     errors: list[str] = []
     live: set[tuple[Path, str]] = set()
     still_failing = False
+    needs_runner = False
     with _opened(root, config, runner) as opened:
         for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
+            needs_runner |= any(_would_run(context.ledger, clause) for clause in context.ledger.clauses)
             # Counted whatever headline the clauses get, and when there are none.
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
             if context.read_error:
@@ -101,10 +106,66 @@ def report_project(
             live |= {(failures_path(root, spec).resolve(), clause_id) for clause_id in ids}
             still_failing |= any(key[0] in ids for key in context.failures)
 
+        # Nothing was checked or confirmed current, which a gate on the exit code must not read as a pass.
+        problem = _cannot_start(opened, cheap=not (fresh or ran_checks)) if needs_runner else None
+        if problem:
+            errors.append(f"cannot run checks: {problem}")
+
+    clauses.extend(_without_records(root, config.specs))
+    clauses.sort(key=lambda each: config.specs.index(each.spec))
     removed = _removed_failures(root, live, errors)
     failing = any(each.headline == "failing" for each in clauses)
     exit_code = int(bool(failing or still_failing or removed or errors))
     return Report(tuple(clauses), tuple(removed), tuple(errors), exit_code)
+
+
+def _would_run(ledger: Ledger, clause: Clause) -> bool:
+    """Whether `check` would run something for the clause: no record error, a binding it may run, and an
+    example or invariant."""
+    if record_errors(ledger):
+        return False
+    binding, _ = checkable_binding(ledger, clause.id)
+    if binding is None:
+        return False
+    return bool(accepted_examples(ledger, {clause.id})) or any(i.clause == clause.id for i in ledger.invariants)
+
+
+def _cannot_start(runner: Runner | None, cheap: bool) -> str | None:
+    """Why no check can run, or None when one can. When `cheap`, a runner that offers an `unavailable()`
+    method (the Docker runner does; it is not part of the `Runner` protocol) is asked only that, so a status
+    report never builds an image. Otherwise the runner is asked for its environment, as a check needs."""
+    if runner is None:
+        return "no run copy of the source can be made"
+    ask = getattr(runner, "unavailable", None)
+    if cheap and callable(ask):
+        return ask()
+    try:
+        runner.environment_hash()
+    except CannotStart as error:
+        return str(error)
+    return None
+
+
+def _without_records(root: Path, specs: tuple[str, ...]) -> list[ClauseStatus]:
+    """One unchecked line for each readable spec that has no ledger, or a ledger with no accepted clause,
+    as `check` says (`-` for no clause). A ledger that cannot be loaded is already in `errors`."""
+    lines = []
+    for spec in specs:
+        if spec_unreadable(root, spec):
+            continue
+        path = ledger_path(root, spec)
+        if not path.exists():
+            reason = "no ledger beside it yet"
+        else:
+            try:
+                accepted = load_ledger(path).clauses
+            except LedgerError:
+                continue
+            if accepted:
+                continue
+            reason = "no accepted clauses"
+        lines.append(ClauseStatus(spec, "-", UNCHECKED, f"{UNCHECKED}: not checked: {reason}"))
+    return lines
 
 
 def _label(name: str) -> str:

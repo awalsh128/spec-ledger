@@ -153,7 +153,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | D-53 | Is the reader fixed now for Spec Kit and Kiro specs? | Yes: a sub-item shows its parent items and a lead-in ending in a colon, and `specs` accepts glob patterns. Framework presets stay Phase 2 (Q-26) |
 | Q-143 | Is a sub-item's parent text part of its anchor? | Yes: the anchor hash covers the parent items and lead-in as well as the item |
 | Q-144 | What does `check` do about lock files? | It installs from `uv.lock`. `poetry.lock` and `Pipfile.lock` stay unsupported and are named |
-| Q-145 | Does `check` exit non-zero when something was not checked? | Only with `--strict` |
+| Q-145 | Does `check` exit non-zero when something was not checked? | Only with `--strict`, except when Docker or the image cannot start for a bound clause (Q-311) |
 | Q-147 | What headline does an orphaned clause get? | Its own, orphaned: never verified, with any recorded failure shown under it |
 | Q-148 | Are the M3 oracle test files approved? | Yes, as at commit fd911a3 |
 | Q-149 | Does a change to the run limits make evidence out of date? | Yes: the limits are part of the environment key |
@@ -555,7 +555,7 @@ AGENTS.md requires that agents treat the spec files and the oracle as read-only 
 
 **Git check.** `report` compares the spec files, ledgers, failures files and configuration with the last commit. If any is modified, deleted or untracked, every clause it covers is flagged "records not committed". Outside a git repository the flag reads "record changes cannot be checked". The flag does not change the status. It cannot tell a person's answer from an agent's edit, so the person reviews the diff.
 
-**Stored evidence** sits in the ignored state directory, where a process running as the user could write a false pass. `report --fresh` ignores stored evidence and runs the oracle again; it calls no model. Anyone who needs more than "this machine recorded a pass" should use it, and CI uses it (Q-56). Whether it exits non-zero when a check cannot start is open.
+**Stored evidence** sits in the ignored state directory, where a process running as the user could write a false pass. `report --fresh` ignores stored evidence and runs the oracle again; it calls no model. Anyone who needs more than "this machine recorded a pass" should use it, and CI uses it (Q-56). A check that cannot start because Docker or the image cannot run makes `check` and `report` exit non-zero when the daemon cannot be reached and a clause has a confirmed binding and something to run (Q-311).
 
 **Where records came from** (Q-56). An agent running as the user can write examples marked `source: human`, add a weak invariant and commit them, after which the clause can read verified with no flag. Phase 1 discloses this and does not prevent it. The status rules are unchanged, and every verified status line says how many examples are marked as from an answer and how many as human, that invariants are as written in the ledger, and that authorship is not established. A forged `source` field reads as genuine.
 
@@ -687,7 +687,7 @@ Command names are provisional.
 
 Without Docker, `report` shows no passing evidence as current; a failing clause stays failing. `report --fresh` runs the checks first, updating evidence and failures files as `check` does.
 
-`check` and `report` exit non-zero when a clause is failing, there is a record error or the failure of a removed or orphaned clause awaits confirmation (Q-33, Q-42). A recorded failure also stays visible, and keeps the exit code non-zero, when the clause's Markdown has changed and its headline reads "source changed" (Q-37). Treating other statuses as failures is a CI gate and belongs to later work.
+`check` and `report` exit non-zero when a clause is failing, there is a record error or the failure of a removed or orphaned clause awaits confirmation (Q-33, Q-42). They also exit non-zero, with an error saying why, when a clause has a confirmed binding and something to run and the Docker daemon cannot be reached (a plain `report` asks only the daemon, and builds no image for a clause with no stored evidence; `check` and `report --fresh` decide by what a check needs, so an image that cannot be built fails them too), so a gate on the exit code does not pass with nothing checked (Q-311). A recorded failure also stays visible, and keeps the exit code non-zero, when the clause's Markdown has changed and its headline reads "source changed" (Q-37). Treating other statuses as failures is a CI gate and belongs to later work.
 
 The review page is served on the loopback address with a one-time token and loads nothing from outside the machine. It has three views:
 

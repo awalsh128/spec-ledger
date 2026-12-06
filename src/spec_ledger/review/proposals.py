@@ -38,10 +38,21 @@ def accept_proposal(root: Path, spec: str, digest: str, text: str = "") -> str:
 
 def discard_proposal(root: Path, spec: str, digest: str) -> None:
     """Remembered in the disposable state, so deleting that proposes the block again."""
+    _remember(root, spec, [digest])
+
+
+def discard_proposals(root: Path, spec: str, digests: list[str]) -> None:
+    """Discard several blocks at once, as `discard_proposal` does. A digest that no longer names a proposed
+    block, such as one accepted from another tab since the page was drawn, is left out."""
+    listed = {block.hash for block in proposed(root, spec)}
+    _remember(root, spec, [digest for digest in digests if digest in listed])
+
+
+def _remember(root: Path, spec: str, digests: list[str]) -> None:
     directory = state_dir(root)
     with locked(directory):
         found = _discarded(root)
-        found[spec] = sorted({*found.get(spec, []), digest})
+        found[spec] = sorted({*found.get(spec, []), *digests})
         replace_file(directory / "discarded.json", json.dumps(found))
 
 

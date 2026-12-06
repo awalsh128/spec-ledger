@@ -76,7 +76,7 @@ def _check(project: Path, strict: bool, runner: Runner | None) -> int:
             origin = command_origin()
             log_event(project, "check", origin, spec=check.spec, clause=check.clause, result=check.result)
         # A failure stays until cleared, so it counts even when this run did not see it.
-        recorded = report_project(project, runner)
+        recorded = report_project(project, runner, ran_checks=True)
     except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
         log_event(project, "check", command_origin(), result="not_started")
@@ -95,6 +95,8 @@ def _check(project: Path, strict: bool, runner: Runner | None) -> int:
         if check.properties:
             found = check.properties
             print(f"    invariants: {found.result or 'not checked'}  {found.reason}".rstrip())
+    for error in recorded.errors:
+        print(f"error: {error}")
     if recorded.exit_code:
         print("A failure or error is outstanding: see report.")
     results = [check.result for check in checks]

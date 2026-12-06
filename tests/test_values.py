@@ -62,3 +62,28 @@ def test_parse_value_datetime_keeps_the_written_offset():
 def test_parse_value_unsupported_type_is_told_apart_from_a_bad_value():
     with pytest.raises(UnsupportedTypeError):
         parse_value(ValueType("set"), "x")
+
+
+@pytest.mark.parametrize(
+    ("value_type", "expected"),
+    [
+        pytest.param(ValueType("str"), "str", id="plain"),
+        pytest.param(ValueType("int", min="0", max="1000"), "int (min 0, max 1000)", id="range"),
+        pytest.param(ValueType("decimal", places=2), "decimal (2 places)", id="places"),
+        pytest.param(ValueType("enum", values=("standard", "gold")), "enum (one of standard, gold)", id="enum"),
+        pytest.param(ValueType("list", items=ValueType("int")), "list of int", id="list"),
+        pytest.param(ValueType("optional", of=ValueType("date")), "optional date", id="optional"),
+        pytest.param(
+            ValueType("optional", of=ValueType("int"), min="0", max="5"),
+            "optional int (min 0, max 5)",
+            id="bounds-on-a-wrapper-are-shown",
+        ),
+        pytest.param(
+            ValueType("record", fields={"x": ValueType("int"), "y": ValueType("str")}),
+            "record {x: int, y: str}",
+            id="record",
+        ),
+    ],
+)
+def test_value_type_described_reads_as_a_person_would_say_it(value_type, expected):
+    assert value_type.described() == expected

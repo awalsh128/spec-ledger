@@ -12,6 +12,7 @@ from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.ambiguity.questions import Question, store_search
 from spec_ledger.spec.reader import read_spec
+from spec_ledger.review.proposals import proposed
 from spec_ledger.review.server import FORM_LIMIT, make_server
 
 
@@ -82,7 +83,7 @@ def calls_to(server):
     base = f"http://127.0.0.1:{server.server_address[1]}"
 
     def call(path, fields=None):
-        data = None if fields is None else urllib.parse.urlencode({**fields, "token": server.token}).encode()
+        data = None if fields is None else urllib.parse.urlencode({**fields, "token": server.token}, doseq=True).encode()
         url = base + path + ("" if data else f"?token={server.token}")
         try:
             with urllib.request.urlopen(url, data=data, timeout=60) as response:
@@ -202,3 +203,27 @@ def test_page_offers_a_tick_for_a_dismissal_of_another_clause_on_the_function(pa
     _, body = page("/clauses")
 
     assert 'name="keep" value="d1"' in body
+
+
+def test_page_unconfirmed_binding_is_shown_as_readable_lines(page, project):
+    path = project / "shipping.ledger.yaml"
+    path.write_text(LEDGER.replace("HASH", read_spec(SPEC).clauses[0].hash), encoding="utf-8")
+
+    status, body = page("/clauses")
+
+    assert status == 200
+    assert "shipping:fee<br>inputs: total: int (min 0, max 1000)<br>outputs: fee: int<br>errors: none" in body
+    assert "ValueType" not in body
+
+
+def test_page_discard_all_removes_every_listed_proposal_at_once(page, project):
+    (project / "shipping.md").write_text(SPEC + "\nExtra one.\n\nExtra two.\n", encoding="utf-8")
+    status, body = page("/clauses")
+    assert "Discard all 3 proposed" in body
+
+    hashes = [block.hash for block in proposed(project, "shipping.md")]
+    status, body = page("/discard-all", {"spec": "shipping.md", "hash": hashes})
+
+    assert status == 200
+    assert "proposed, line" not in body
+    assert "Discard all" not in body

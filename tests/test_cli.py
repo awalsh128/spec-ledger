@@ -323,3 +323,17 @@ def test_main_report_unreadable_spec_prints_an_error_line_not_a_record_error(tmp
     lines = capsys.readouterr().out.splitlines()
     assert [line for line in lines if line.startswith(f"error: {project.spec}: cannot be read")] != []
     assert not any(line.startswith("record error") for line in lines)
+
+
+def test_main_check_docker_cannot_start_prints_why_and_exits_non_zero(tmp_path, capsys):
+    class NoDocker(type(right())):
+        def environment_hash(self):
+            raise cli.CannotStart("Docker is not available")
+
+    project = Project(tmp_path / "project")
+    runner = NoDocker(*right().replies)
+
+    exit_code = cli.main(["check", str(project.root)], runner=runner)
+
+    assert exit_code == 1
+    assert "error: cannot run checks: Docker is not available" in capsys.readouterr().out

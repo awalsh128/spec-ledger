@@ -26,7 +26,7 @@ To add it to a project that already has code and specs, see the [user guide](doc
 | --- | --- |
 | `read` | Propose clauses from Markdown specs |
 | `doctor` | Check this machine can run spec-ledger, and print the fix for each failure |
-| `init` | Write the configuration file |
+| `init` | Write the configuration file; `--detect` proposes it from the folder's layout |
 | `bind` | Draft a binding from a function's signature |
 | `binding-hash` | Print the value that confirms each binding |
 | `check` | Run the accepted examples against the code |

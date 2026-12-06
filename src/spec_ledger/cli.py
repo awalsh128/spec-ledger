@@ -11,7 +11,8 @@ from ruamel.yaml import YAML
 from spec_ledger.judging.checks import check_project
 from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
 from spec_ledger.ambiguity.claude_sampler import ClaudeSampler
-from spec_ledger.config import ConfigError, load_config
+from spec_ledger.config import CONFIG_NAME, ConfigError, load_config, parse_config
+from spec_ledger.detect import detect, is_folder_inside
 from spec_ledger.doctor import MachineProbe, checks_as_json, format_checks, has_blocking_failure, run_doctor
 from spec_ledger.events import command_origin, log_event
 from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
@@ -21,7 +22,7 @@ from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.ambiguity.sampler import Sampler
 from spec_ledger.ambiguity.search import CANDIDATES, SearchResult, search_project, searchable
 from spec_ledger.review.server import make_server
-from spec_ledger.setup import AGENT_LINE, draft_binding, init_project
+from spec_ledger.setup import AGENT_LINE, config_text, draft_binding, init_project
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 
@@ -47,8 +48,10 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     review.add_argument("--port", type=int, default=0)
     init = commands.add_parser("init", help="write the configuration file")
     init.add_argument("project", nargs="?", type=Path, default=Path("."))
-    init.add_argument("--spec", action="append", required=True)
-    init.add_argument("--source", action="append", required=True)
+    init.add_argument("--spec", action="append", help="a spec file or pattern; with --detect, replaces the detected specs")
+    init.add_argument("--source", action="append", help="a source folder; with --detect, replaces the detected folders")
+    init.add_argument("--detect", action="store_true", help="propose the configuration from the folder's layout")
+    init.add_argument("--yes", action="store_true", help="with --detect, write without asking")
     bind = commands.add_parser("bind", help="draft a binding from a function's signature")
     bind.add_argument("call", help="module:function")
     bind.add_argument("project", nargs="?", type=Path, default=Path("."))
@@ -169,7 +172,11 @@ def _setup(arguments: argparse.Namespace) -> int:
     try:
         if arguments.command == "bind":
             print(draft_binding(arguments.project, arguments.call), end="")
+        elif arguments.detect:
+            return _init_detected(arguments)
         else:
+            if not arguments.spec or not arguments.source:
+                raise ValueError("init needs --spec and --source, or --detect")
             path = init_project(arguments.project, arguments.spec, arguments.source)
             log_event(arguments.project, "init", command_origin(), result="ok")
             print(f"Wrote {path}.\nAdd this line to your agent instructions yourself:\n  {AGENT_LINE}")
@@ -181,6 +188,41 @@ def _setup(arguments: argparse.Namespace) -> int:
     return 0
 
 
+def _init_detected(arguments: argparse.Namespace) -> int:
+    """Show the proposed configuration, validate it, and write it only after a yes."""
+    project = arguments.project
+    proposal = detect(project)
+    specs = arguments.spec or list(proposal.specs)
+    roots = arguments.source or list(proposal.source_roots)
+    print("\n".join(proposal.notes))
+    if (project / CONFIG_NAME).exists():
+        raise ValueError(f"{project / CONFIG_NAME} already exists")
+    if not specs or not roots:
+        print("Nothing to propose yet. Pass --spec and --source.", file=sys.stderr)
+        return 1
+    for each in roots:
+        if not is_folder_inside(project, each):
+            raise ValueError(f"source root {each}: not a folder inside the project")
+    config = parse_config(project, {"specs": specs, "source_roots": roots}, project / CONFIG_NAME)  # raises before anything is shown
+    shown = ", ".join(config.specs[:SPECS_LISTED]) + (", ..." if len(config.specs) > SPECS_LISTED else "")
+    print(f"\nProposed {CONFIG_NAME}:\n{config_text(specs, roots)}\nThese match {len(config.specs)} spec file(s): {shown}\n")
+    if not arguments.yes and not _confirmed(f"Write {CONFIG_NAME}? [y/N] "):
+        print("Nothing written. Pass --yes to write without asking.")
+        return 1
+    path = init_project(project, specs, roots)
+    log_event(project, "init", command_origin(), result="ok", detected=True)
+    print(f"Wrote {path}.\nAdd this line to your agent instructions yourself:\n  {AGENT_LINE}")
+    return 0
+
+
+def _confirmed(question: str) -> bool:
+    try:
+        return input(question).strip().lower() in ("y", "yes")
+    except EOFError:
+        return False
+
+
+SPECS_LISTED = 5
 QUESTIONS_SHOWN = 3
 
 

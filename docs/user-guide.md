@@ -54,8 +54,18 @@ The example here is a project with a Kiro-style spec at `.kiro/specs/invoice-ext
 
 ### 1. Write the configuration
 
+Let it look first:
+
 ```sh
 cd path/to/your/project
+spec-ledger init --detect
+```
+
+`--detect` looks for spec layouts (Kiro `.kiro/specs/*/requirements.md`, Spec Kit `specs/*/spec.md`, OpenSpec `openspec/specs/*/spec.md`, a root `SPEC.md`, and as a last resort `docs/**/*.md`) and for Python source roots (`pyproject.toml` for setuptools, hatch and poetry, then a `src` folder; packages at the top of the project are not guessed, because `.` would copy your specs and tests, so pass `--source .` if you mean it). It prints what it found, validates the result, shows the file and the spec files it matches, and asks before writing. `--yes` skips the question for scripts. `--spec` and `--source` given with `--detect` replace the detected part. Nothing is written when you answer no, when a file already exists, or when the proposal does not load. The OpenSpec and root `SPEC.md` layouts have not been run on real projects.
+
+Or write it yourself:
+
+```sh
 spec-ledger init --spec '.kiro/specs/*/requirements.md' --source src
 ```
 

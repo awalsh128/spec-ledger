@@ -1,6 +1,7 @@
 """`init` and `bind`: draft what the person then reviews. Neither runs project code or a model."""
 
 import ast
+import io
 from pathlib import Path
 
 from ruamel.yaml import YAML
@@ -28,11 +29,17 @@ def init_project(root: Path, specs: list[str], source_roots: list[str]) -> Path:
     path = root / CONFIG_NAME
     if path.exists():
         raise ValueError(f"{path} already exists")
-    document = {"specs": specs, "source_roots": source_roots}
-    parse_config(root, document, path)
-    with path.open("x", encoding="utf-8") as file:
-        YAML(typ="safe", pure=True).dump(document, file)
+    parse_config(root, {"specs": specs, "source_roots": source_roots}, path)
+    with path.open("x", encoding="utf-8") as file:  # "x": never replace a file made since the check above
+        file.write(config_text(specs, source_roots))
     return path
+
+
+def config_text(specs: list[str], source_roots: list[str]) -> str:
+    """The configuration file's text."""
+    stream = io.StringIO()
+    YAML(typ="safe", pure=True).dump({"specs": specs, "source_roots": source_roots}, stream)
+    return stream.getvalue()
 
 
 def draft_binding(root: Path, call: str) -> str:

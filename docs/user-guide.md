@@ -1,0 +1,377 @@
+# User guide
+
+How to start using spec-ledger, and how to add it to a project that already has code and Markdown specs.
+
+Status: prototype, used by its owner. It is not published to any registry, and Phase 1 has not been passed ([README](../README.md)). Everything below was run against `main` on 2026-12-06, except where a section says otherwise. For one small project end to end, with no setup of your own, follow the [demo](../demo/README.md).
+
+## Contents
+
+1. [What you need](#what-you-need)
+2. [Install](#install)
+3. [Add it to an existing project](#add-it-to-an-existing-project)
+4. [The daily loop](#the-daily-loop)
+5. [Statuses and exit codes](#statuses-and-exit-codes)
+6. [Using it in CI](#using-it-in-ci)
+7. [Limits](#limits)
+
+## What you need
+
+| Need | For |
+| --- | --- |
+| Python 3.12 or later and [uv](https://docs.astral.sh/uv/) | The tool itself (`pyproject.toml`: `requires-python = ">=3.12"`) |
+| Docker, running | `check`, `search`, and a current `report`; the review page's Ledger and Questions views. `init`, `read`, `bind` and `binding-hash` do not need it |
+| A Claude Code sign-in inside a container | `search` only. See [the live sampler](#the-live-sampler) |
+| Your code is Python, and the functions you bind are importable | See [What can be bound](#what-can-be-bound) |
+
+Your own code runs in a container on a read-only copy of the source roots, with no network. spec-ledger never runs it on your host.
+
+## Install
+
+The package is not on PyPI. Install it from a clone of this repository:
+
+```sh
+git clone <this repository> spec-ledger
+cd spec-ledger
+uv sync
+uv run spec-ledger --help          # run from the clone
+```
+
+To run it from inside another project, install it as a tool, which puts `spec-ledger` on your path (run `uv tool update-shell` if uv says the folder is not on `PATH`):
+
+```sh
+uv tool install --from /path/to/spec-ledger spec-ledger
+```
+
+The rest of this guide writes `spec-ledger`. From a clone without installing, write `uv run --project /path/to/spec-ledger spec-ledger` instead. Every command takes the project folder as its last argument and defaults to the current folder.
+
+The first `check` builds a container image from `python:3.12-slim` and your dependency files, so it needs the network once and takes a few seconds longer.
+
+## Add it to an existing project
+
+The example here is a project with a Kiro-style spec at `.kiro/specs/invoice-extractor/requirements.md` and code under `src/invoices/`. The spec is one of the public fixtures in [tests/fixtures/specs](../tests/fixtures/specs/README.md), under its MIT licence. The commands are the ones that were run.
+
+### 1. Write the configuration
+
+```sh
+cd path/to/your/project
+spec-ledger init --spec '.kiro/specs/*/requirements.md' --source src
+```
+
+This writes `spec-ledger.yaml` and prints a line to add to your coding agent's instructions: *Read the ledger file (\*.ledger.yaml) beside each spec. Do not edit a spec, its ledger or its failures file.* `init` does not edit those instructions; you do. `--spec` and `--source` can each be given more than once. `init` refuses to replace an existing file.
+
+The file is plain YAML. Edit it by hand for anything `init` does not take:
+
+```yaml
+specs: [.kiro/specs/*/requirements.md]
+source_roots: [src]
+limits: { case_seconds: 5, process_seconds: 60, memory_mb: 512 }   # optional
+```
+
+| Key | Meaning |
+| --- | --- |
+| `specs` | Required, a non-empty list. Each entry is a Markdown file or a glob pattern relative to the project folder. Matches are sorted, and a file listed twice counts once |
+| `source_roots` | Required, a non-empty list of folders. Their contents are copied into the container, and a binding's `module:function` is looked up under them |
+| `limits.case_seconds` | Optional, default 5. Time for one call of your function |
+| `limits.process_seconds` | Optional, default 60. Time for one container process |
+| `limits.memory_mb` | Optional, default 512. Memory for one container process |
+
+Rules that the loader enforces, each with the error you would see:
+
+- A pattern that matches nothing is an error (`nothing matches ...`), and so is a plain path that is not a file (`no such file`). A pattern must be relative.
+- A pattern skips `.git`, `.venv`, `node_modules`, `.spec-ledger`, and any file ending `.ledger.yaml`, `.failures.yaml` or `spec-ledger.yaml`. A plain path is never skipped.
+- Two specs that differ only in their extension, such as `a.md` and `a.txt`, would share one ledger and are an error.
+- Any key other than `specs`, `source_roots` and `limits` is an error, and a limit must be a whole number of at least 1.
+
+A Spec Kit-style layout is covered by the same config (`specs: [specs/*/spec.md]` expanded and read correctly in a throwaway project I made with that shape). I did not run it on real Spec Kit output, and [docs/design.md](design.md#reading-a-spec-into-clauses) says the reader has not been checked against that layout. A pattern like `specs/*/*.md` would also pick up files such as `plan.md` and `tasks.md`, so name the file.
+
+`init` writes the file before it checks the patterns. A pattern that matches nothing prints the error, exits 1, and leaves the bad `spec-ledger.yaml` behind; fix it by hand, because a second `init` refuses to overwrite it.
+
+### 2. Read the spec
+
+```sh
+spec-ledger read .kiro/specs/invoice-extractor/requirements.md
+```
+
+`read` takes files, not patterns, and changes nothing. It prints one proposed clause for each list item and each paragraph outside a list, with its line, heading path and an anchor to paste into a ledger, then lists the blocks it skipped. On the invoice spec: 64 proposed clauses and 24 skipped blocks (headings; the design also skips code blocks, tables, quotes and front matter).
+
+Things to know about how it reads existing Markdown ([design: reading a spec](design.md#reading-a-spec-into-clauses)):
+
+- **Nested headings** become the clause's heading path, for example `Requirements Document > Requirements > Requirement 2 > Acceptance Criteria`. The path is part of the anchor.
+- **Nested list items** show their parent items, and a lead-in paragraph ending in a colon, as `under:` context. The anchor hash covers that context, so editing a lead-in line changes the anchors of the items under it.
+- **The anchor names only the file's base name** (`file: requirements.md`). The ledger sits beside its spec, so specs in different folders can share a name, such as `spec.md`.
+- **One block is one clause.** A sentence that holds two rules, a rule spread over several blocks and a rule inside a table are not split for you. Edit the proposal when you accept it.
+- The tool never writes to the Markdown file.
+
+### 3. Create the ledger
+
+Each spec has a ledger beside it: `requirements.md` has `requirements.ledger.yaml`. It holds the four record types you write: clauses, examples, invariants and decisions. Until it exists, `check` says `no ledger beside it yet`.
+
+There are two ways to get clauses in. Use the page, or write the file.
+
+**On the page.** `spec-ledger review` prints a URL with a one-time token; open it, go to **Clauses**, edit the proposal if needed and press **Accept**. The page creates the ledger and appends the clause with the next id. **Discard** drops a block you do not want (it is remembered in the state folder). Stop the page with Ctrl-C. The page rewrites the ledger file, so commit or stash your own edits first.
+
+**By hand.** Copy the anchor line from `read`. A ledger with two bound clauses, an example for each, and an invariant:
+
+```yaml
+version: 1
+clauses:
+  - id: c1
+    text: WHEN a file contains the text "invoice", "receipt", "tax invoice", or "bill" (case-insensitive), THE Invoice Detector SHALL flag it as an invoice
+    anchor: {file: requirements.md, headings: [Requirements Document - Invoice Extraction System, Requirements, Requirement 1, Acceptance Criteria], hash: 33a470ae...}
+    binding:
+      call: invoices.extract:is_invoice
+      inputs: { text: { type: str } }
+      outputs: { flagged: { type: bool } }
+  - id: c2
+    text: WHEN a vendor name is extracted, THE Invoice Extractor SHALL trim whitespace and normalize to title case
+    anchor: {file: requirements.md, headings: [...], hash: 6814aaa2...}
+    binding:
+      call: invoices.extract:clean_vendor
+      inputs: { name: { type: str } }
+      outputs: { vendor: { type: str } }
+examples:
+  - { id: e1, clause: c1, given: { text: "Tax Invoice #42" }, expect: { flagged: true }, source: human }
+  - { id: e3, clause: c2, given: { name: "  acme corp " }, expect: { vendor: "Acme Corp" }, source: human }
+invariants:
+  - { id: i1, clause: c2, text: "len(vendor) <= 2 * len(name)" }
+```
+
+Rules for the file, from the loader and [design: record formats](design.md#record-formats):
+
+- The ledger starts with `version: 1`. A key the loader does not know is an error, so a misspelling cannot silently drop what you meant.
+- Every value is read as text and converted by the declared type, so `200.00` stays a decimal. Write strings that look like other things in quotes.
+- `source` on an example is `human`, `generated` or `decision:<id>`. A `generated` example counts for nothing until you change it to `human`.
+- `expect` lists the output fields to match, or names an error: `expect: { raises: InvalidCoupon }`, where the binding lists `errors: [InvalidCoupon]`. Fields left out are not checked, and `check --strict` counts them.
+- An invariant is a boolean expression over input and output names, with arithmetic, comparisons, `and`/`or`/`not`, and `abs`, `min`, `max`, `len`. It is parsed, never passed to `eval`. If an output shares an input's name, write the output as `out_<name>`.
+- Ids are unique per ledger and are never reused. Two examples with the same `given` and different `expect` are a record error.
+- Phase 1 has no editor for examples and invariants: you write them in this file ([design](design.md#record-formats)).
+
+### 4. Bind a clause to an existing function
+
+A binding says which function a clause is about, how `given` maps to its arguments, and how its result maps to `expect`.
+
+```sh
+spec-ledger bind invoices.extract:is_invoice
+```
+
+```yaml
+binding:
+  call: invoices.extract:is_invoice
+  inputs:   # add the domain: min, max, values
+    text: { type: str }
+  outputs:
+    result: { type: bool }   # name each output field
+  errors: []
+```
+
+`bind` reads the signature and type hints without running your code, and writes nothing: paste the draft under the clause and complete it. It looks for `module.path` under each source root, as `module/path.py` or `module/path/__init__.py`. `no module ... under the source roots` and `no function ...` exit 1. A parameter with no hint, or a type outside the table below, is drafted as `{ type: TODO }`; replace it.
+
+You complete three things the hints do not give: the **input domain** (`min`, `max`, `values`), which stops probes using inputs the spec never meant; a **name for each output field** (the draft says `result`); and the **errors** your function may raise on purpose, matched by exception class name.
+
+How a call works: the function is called with the inputs as keyword arguments. It returns a mapping or dataclass holding the output fields, or a single value when the binding declares one output (my binding named the output `flagged` and the function returned a plain `bool`; that ran).
+
+| Type | Written as | Python value |
+| --- | --- | --- |
+| Boolean | `{ type: bool }` | `bool` |
+| Integer | `{ type: int, min: 0, max: 1000 }` | `int` |
+| Decimal | `{ type: decimal, places: 2 }` | `Decimal` |
+| Float | `{ type: float }` | `float` (finite only) |
+| String | `{ type: str }` | `str` |
+| Enumeration | `{ type: enum, values: [a, b] }` | `str` |
+| Date | `{ type: date }` | `datetime.date`, written `YYYY-MM-DD` |
+| Date-time | `{ type: datetime }` | timezone-aware `datetime`, with an offset |
+| List | `{ type: list, items: <type> }` | `list` |
+| Record | `{ type: record, fields: { x: <type> } }` | `dict` |
+| Optional | `{ type: optional, of: <type> }` | the value, or `None` for `null` or an empty value |
+
+Several clauses can share one binding: one holds it, the others write `binding: c1` (the id of the clause that holds it).
+
+### 5. Confirm the binding
+
+A binding is not run until it is confirmed as written. Until then `check` says `the binding is not confirmed as written` and the clause reads `unchecked`. Confirm it either way; both write the same `confirmed:` line under the binding:
+
+- **On the page:** `spec-ledger review`, then **Clauses**, then **Confirm binding** under the clause. The page shows the binding it is about to confirm.
+- **From the terminal:** `spec-ledger binding-hash path/to/requirements.ledger.yaml` prints `c1: confirmed: <hash>`. Paste the hash as `confirmed: <hash>` inside the binding. Any later edit to the binding changes the hash and needs confirming again.
+
+[Design](design.md#cli-and-review-page) calls the page a speed bump rather than a guarantee: a `confirmed` hash is just text in a file, and nothing proves who wrote it. Review the ledger in your diff.
+
+### 6. Check, and commit
+
+```sh
+spec-ledger check     # needs Docker
+spec-ledger report
+```
+
+On the invoice project, `c1` and `c2` were bound and confirmed, and `c3` was accepted on the page with no binding:
+
+```
+.kiro/specs/invoice-extractor/requirements.md c1: pass  2 of 2 examples
+.kiro/specs/invoice-extractor/requirements.md c2: pass  1 of 1 examples
+    invariants: fail  i1: the invariant is false on {'name': 'c_ß'}
+.kiro/specs/invoice-extractor/requirements.md c3: not checked  no binding
+```
+
+My first invariant, `len(vendor) <= len(name)`, was wrong, not the code: `'ß'.title()` is `'Ss'`, which is longer. That is the kind of thing to expect from a first run on existing code: either the code or your reading of the spec is off. The failure was recorded (see [failures](#the-failures-file)); after I changed the invariant to `len(vendor) <= 2 * len(name)`, the next `check` passed and the clause read `property-checked`.
+
+**What to commit.**
+
+| File | Written by | Commit it? |
+| --- | --- | --- |
+| `spec-ledger.yaml` | `init`, you | Yes |
+| `<spec>.ledger.yaml`, beside each spec | You, and the page when you accept, confirm or answer | Yes |
+| `<spec>.failures.yaml`, beside each ledger | `check`, `report --fresh`, the page | Yes. It is machine-written; do not edit it |
+| `.spec-ledger/` | The tool: evidence, open questions, search records, discarded blocks, event log | No. It writes its own `.gitignore` (`*`) inside, so you need no entry in yours |
+
+Deleting `.spec-ledger/` loses open questions and the event log, and a new search may not find the same ones ([design](design.md#record-formats)). Failures survive it, because they are in the committed file.
+
+`report` marks each clause `[records not committed]` while a ledger, failures file or config differs from the last commit. That is its git check, and it is why you commit these files.
+
+### What can be bound
+
+- **Python only** (Q-5). The tool and the code it checks are Python. There is no C or other-language back end in Phase 1.
+- **Importable functions only** (Q-10), called with the value types above. Code that needs an object, stored state, the clock, a file or a service needs a wrapper function in your repository that takes all of that as plain inputs, or its clauses stay `unchecked`. A rule about "now" needs the time as an input. The container has no network and no host files.
+- **Only the source roots are copied** into the container. Code outside them is not there.
+- **Dependencies** come from `uv.lock` if there is one (PyPI packages only; a git, URL or private-index package is refused), otherwise from `requirements*.txt` and `pyproject.toml` `dependencies`. `poetry.lock` and `Pipfile.lock` are not read, and `check` says so. I confirmed this with a function that imports `python-dateutil` declared in `pyproject.toml`: the image installed it and the example passed. The image is built with network access once; your code then runs without it.
+- Methods, async functions and Python versions other than 3.12 are not covered ([design, open points](design.md#other-points)).
+
+## The daily loop
+
+```sh
+spec-ledger check        # run the examples and invariants, update the failures files
+spec-ledger report       # the trust status of every clause
+spec-ledger review       # answer questions, confirm changes
+spec-ledger search       # find where candidate implementations disagree
+```
+
+| Command | Does | Docker |
+| --- | --- | --- |
+| `check [--strict]` | Runs accepted examples and invariants against your code, stores evidence, updates failures files. Prints this run's results, not statuses | Yes |
+| `report [--fresh]` | Prints one status line per clause, plus removed clauses awaiting confirmation and errors. `--fresh` runs the checks first and counts only that run | To show a pass as current |
+| `search [--candidates N] [--yes]` | Samples candidate implementations and shows where they disagree. Asks before starting; `--yes` skips the question. Default 8 candidates for each bound function | Yes, plus Claude Code in a container |
+| `review [--port N]` | Serves the page on this machine: Ledger, Clauses, Questions | For a current Ledger and the Questions view |
+| `read`, `bind`, `init`, `binding-hash` | As above | No |
+
+`report` without `--fresh` trusts stored evidence. If code, records or dependencies changed since the last `check`, it says so: `unchecked: out of date, changed: code; was pass at <hash>`. Run `check` or `report --fresh`.
+
+### Search, questions and answers
+
+`search` is the part that needs Claude Code. It tells you how many sessions it will start (3 clauses with confirmed bindings × 8 candidates = up to 24 in my project), which "may count against your usage", and asks `Start them? [y/N]`. Only clauses whose binding is confirmed are searched; with none, it prints `Nothing to search: no clause has a confirmed binding.` and exits 1. It compares the candidates on probe inputs and reports where they differ, and the clause reads `ambiguous` until you answer.
+
+Open the page's **Questions** view. Each question shows the input, each reading with how many candidates gave it, and these buttons:
+
+| Button | Writes | Counts toward `human-confirmed` |
+| --- | --- | --- |
+| Pick readingN | A `picked` decision and an example with that reading's outputs | Yes |
+| The spec already says readingN | An `in_spec` decision and an example | Yes |
+| A third behavior | A `picked` decision and an example with the outputs you type | Yes |
+| Either is fine | An `either` decision; no example | No. It stops the same question being asked again |
+| Not a real question | A `not_real` decision; no example | No. Same |
+| Skip | Nothing | |
+
+The page does not show which reading your repository code follows, so the code does not steer your answer. A dismissed question can be asked again from the list of dismissed ones (**Ask again**). Answers are written to the ledger: review them in your diff and commit them. The command line cannot answer a question.
+
+The [demo](../demo/README.md) shows a full answer with a scripted sampler instead of Claude. After the answer, `check` and `report` show the new example checked and the search as run before the records changed.
+
+### When the spec or the code changes
+
+On every read, the tool recomputes each clause's anchor against the spec ([design](design.md#reading-a-spec-into-clauses)):
+
+| What happened | Status |
+| --- | --- |
+| Same text under the same headings | Evidence kept |
+| Same text under different headings | `source changed` |
+| One clause's text edited, and it is the only unmatched block under its headings | `source changed` |
+| Its text is gone, or other unmatched blocks share its headings | `orphaned` |
+| New block with no clause | Proposed on the Clauses page |
+
+A `source changed` clause's evidence and decisions stop counting. Open **Clauses**: the page shows the old and new text and a **Confirm new text** button. Decisions made against the old text each have a checkbox ("still holds"); an unticked one stops counting and is marked `stale: true`. Confirming rewrites the clause's `text` and anchor, and earlier passes become out of date, so run `check`.
+
+One thing I hit: when I edited a sentence in place, it read `orphaned`, not `source changed`, because other blocks under the same heading were not yet accepted or discarded. Accept or discard the sibling blocks of every clause you rely on first, so an edit reads as a change. I have not tested whether discarding is enough; [design, open points](design.md#other-points) lists "whether discarded blocks count as unmatched" as undecided. An `orphaned` clause has no way back to its new text in Phase 1: confirm its removal, and the new block is proposed again.
+
+A code change makes passes out of date (`changed: code`). The code hash covers the source roots and the dependency files. It does not cover files outside them.
+
+### The failures file
+
+A failure stays until it is cleared, even after you change the code, because a quiet edit should not hide it. `check` writes `<spec>.failures.yaml` with the clause, the checks that failed, the seeds and cases to replay, and the hashes it was recorded under. A name leaves the list when that check later passes (a property failure also needs every stored case to pass again); a flaky one needs twenty passes in a row ([design: trust status](design.md#trust-status)). The invoice example above shows the whole cycle: failed, edited, passed, and the file back to `failures: []`.
+
+Deleting a failing check does not clear it. The clause stays `failing` until you confirm on the page's **Ledger** view that it was meant to go. The same applies to a removed or orphaned clause with a recorded failure, and to a binding changed while a failure is recorded. `report` lists these and exits 1 until you confirm.
+
+## Statuses and exit codes
+
+The headline is the first row that applies ([design: trust status](design.md#trust-status)). Every status names its evidence tier and the code hash it was checked against, or says `not checked`.
+
+| Status | Means | Evidence shown |
+| --- | --- | --- |
+| `orphaned` | The clause's text is gone from the spec. Never verified | none |
+| `source changed` | The spec no longer matches the clause's anchor | none |
+| `failing` | A check failed, was flaky or errored and is not cleared; or a record error | the failing kind |
+| `ambiguous` | An open question the records have not settled. The line says what the checks found beneath it | current tiers |
+| `property-checked` | Every invariant passed on at least 100 cases (or every input of a small domain) and every example passes | `property`, with case and example counts |
+| `example-verified` | At least one example, and all pass | `examples`, n of n |
+| `human-confirmed` | A `picked` or `in_spec` decision counts, its example exists, and no evidence is recorded | none |
+| `unchecked` | None of the above, with the reason: no binding, binding not confirmed, function not found, unsupported type, no Docker, out of date, checks not run | none |
+
+The two verified rows say where the records came from and that authorship is not established, and what the checks cannot detect (behaviour outside them, or anything depending on the clock). Only the deterministic oracle can produce them; the model never marks a clause verified.
+
+**Exit codes**, from `cli.py` and checked by running:
+
+| Command | Exits 1 when |
+| --- | --- |
+| `check` | A check failed, was flaky or errored; a failure is recorded and not cleared; a record or config error. Not when Docker is unreachable: that run exited 0 |
+| `check --strict` | Any of the above, or there is no clause to check, or any bound clause or output field was not checked and passed. A clause with no binding counts |
+| `report` | A clause is `failing`; a removed or orphaned clause's failure awaits confirmation; a spec cannot be read; a record error; a config error |
+| `search` | Nothing is searchable; you answered no; it could not start; or any search did not complete |
+| `read`, `init`, `bind`, `binding-hash`, `review` | The input cannot be read or the command failed |
+
+`report` exited 0 for `unchecked` and for `orphaned` with no failure (both seen). By the design it also exits 0 for `ambiguous` and for `source changed` with no failure ([design](design.md#cli-and-review-page): treating other statuses as failures "belongs to later work").
+
+## Using it in CI
+
+Nothing in the repository runs spec-ledger on your project in CI yet; [.github/workflows/ci.yml](../.github/workflows/ci.yml) tests spec-ledger itself. What follows is built from commands that were run locally, not from a tested workflow.
+
+- **Use `check --strict` as the gate, not `report`.** With Docker unreachable (I set `DOCKER_HOST` to a missing socket), `check` and `report` both printed `unchecked` for every clause and exited 0. `check --strict` exited 1. A gate on plain `report` would pass without having checked anything.
+- `--strict` also fails for a clause with no binding, which you may have on purpose while adopting the tool. Gate on it once every clause you keep is bound; until then, a gate on `check` alone cannot tell "Docker was down" from "all passed".
+- The runner needs Docker, `uv`, Python 3.12 and a clone of spec-ledger. The first run builds an image and needs the network; your code then runs with none. The repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as a failure; copy that idea.
+- Commit the failures files. A fresh clone with no failures file reads as no failures ([design, open points](design.md#open-until-the-build-needs-them)), and a failure you never committed can be removed unnoticed.
+- A fresh clone has no `.spec-ledger/`, so open questions and stored evidence are gone: `check` first, then `report`. Only the search line shows that a search is missing, and `report` does not fail on it.
+
+A sketch, not tested as a workflow:
+
+```yaml
+- run: uv tool install --from ./tools/spec-ledger spec-ledger    # a clone of this repository
+- run: docker pull python:3.12-slim
+- run: spec-ledger check --strict
+```
+
+## Limits
+
+- **Prototype.** It is used by its owner, is not on a registry, has had no external users and has not passed Phase 1. Command names and file formats are provisional ([design](design.md#cli-and-review-page)).
+- **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. Other container engines are not supported.
+- **Python only, importable functions only**, and a closed set of value types ([above](#what-can-be-bound)).
+- **Existing spec layouts.** Generic Markdown is read. Spec Kit files are not yet checked against the reader; fitting them is Phase 2 work. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.
+- **No editor for examples and invariants.** You write them in the ledger file. The page can only accept clauses, confirm bindings and text, answer questions and confirm removals.
+- **A search finds only what the sampled candidates disagree on.** When they all agree, no question is raised, and the clause can still read verified. The [trial results](side-by-side-results.md) show such agreement.
+- **Authorship is not established.** A decision, a `confirmed` hash and a ledger edit can be written by a person or an agent with a shell, and the tool cannot tell. Read the diff of every ledger change; the `[records not committed]` flag is the only mark.
+
+### The live sampler
+
+`search` runs Claude Code inside a container built from `node:22-slim` with Claude Code `2.1.337` installed, and gives it an empty working directory: neither your repository nor your records are mounted. It uses a Docker volume, `spec-ledger-claude-login`, that you fill by signing in once inside the container; the tool never sees the credential. The command it prints when a session cannot start is:
+
+```sh
+docker run --rm -it --volume spec-ledger-claude-login:/home/node/.claude spec-ledger-sampling:<tag> claude
+```
+
+Run it, sign in, then run `search` again. I printed the command, with its image tag, from the code. I did not run the sampler, the sign-in or a real search: the module's own header says "no real session has been run", and the [design](design.md#other-points) lists the container sign-in as not checked. The image is built on the first `search` (it needs the network), so the sign-in command's image does not exist before that. If `search` stops at the sign-in message, run the command it prints. Until someone runs it end to end, treat this part as unconfirmed. To see the rest of the loop without it, use the [demo's](../demo/README.md) scripted sampler.
+
+### Gaps you may hit
+
+These are in the code on `main`. None is fixed by this guide.
+
+- `report` prints nothing, and exits 0, for a spec with no ledger yet. [Design](design.md#reading-a-spec-into-clauses) says such a spec is "reported as not checked"; only `check` says so.
+- `init` leaves a bad `spec-ledger.yaml` behind when a pattern matches nothing, and a second `init` then refuses to run.
+- With Docker unreachable, `check` and `report` exit 0 with every clause unchecked.
+- Editing a sentence while its sibling blocks are unaccepted reads `orphaned`, not `source changed`.
+- The review page shows a binding to confirm as a Python object dump (`ValueType(name='str', ...)`), which is hard to read.
+- The page's Clauses view lists every unaccepted block of the spec, 64 on the invoice spec, with no bulk discard.
+
+The design's own list of open points, which includes gaps that can let a clause read verified, is in [Open until the build needs them](design.md#open-until-the-build-needs-them).

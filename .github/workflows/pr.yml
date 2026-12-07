@@ -1,0 +1,30 @@
+# Checks pull requests to main: the title must be a Conventional Commit. Runs no repository code.
+name: Pull Request
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  title:
+    name: Lint pull request title
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      # The title becomes the squash commit subject, so only the title must be a Conventional Commit.
+      - name: Lint pull request title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          conventional='^(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([a-z0-9._/-]+\))?!?: [^ ].*$'
+          if [[ ! "$TITLE" =~ $conventional ]]; then
+            echo "::error::Title is not a Conventional Commit, e.g. 'fix(review): keep the token on reload'."
+            exit 1
+          fi
+          echo "Title is a Conventional Commit."

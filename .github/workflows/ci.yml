@@ -1,10 +1,13 @@
-# Runs the full suite and the strict oracle on every pull request and push to main. Trusts only this repository's code.
+# Audits the locked dependencies and runs the full suite and the strict oracle on every pull request,
+# push to main, night and by hand. Trusts only this repository's code and the pinned tools.
 name: CI
 
 on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: "0 18 * * *"
   workflow_dispatch:
 
 permissions: {}
@@ -15,6 +18,69 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # Checkout only
+      issues: write # Development advisories are reported in one deduplicated issue
+    env:
+      PIP_AUDIT: pip-audit==2.10.1
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Export the locked dependencies
+        run: |
+          uv export --frozen --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/runtime.txt"
+          uv export --frozen --only-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/dev.txt"
+
+      # Runtime dependencies ship to users, so any advisory fails the build.
+      - name: Audit runtime dependencies
+        run: uvx "$PIP_AUDIT" -r "$RUNNER_TEMP/runtime.txt" --require-hashes --disable-pip --progress-spinner off
+
+      # Development tools never ship, so only high and critical advisories fail; the rest are reported.
+      - name: Audit development dependencies
+        env:
+          DEV_REPORT: ${{ runner.temp }}/dev-advisories.md
+        shell: bash
+        run: |
+          set -euo pipefail
+          report="$RUNNER_TEMP/dev-audit.json"
+          if ! uvx "$PIP_AUDIT" -r "$RUNNER_TEMP/dev.txt" --require-hashes --disable-pip --progress-spinner off \
+            -f json -o "$report"; then
+            [[ -s "$report" ]] || { echo "::error::pip-audit failed without a report."; exit 1; }
+          fi
+          python3 -I .github/scripts/audit_severity.py "$report" "$DEV_REPORT"
+
+      # Not on pull requests, whose branches may never merge.
+      - name: Report development advisories
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DEV_REPORT: ${{ runner.temp }}/dev-advisories.md
+          TITLE: pip-audit found advisories in development dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ -f "$DEV_REPORT" ]] || { echo "No development advisories."; exit 0; }
+          issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" \
+            --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // ""')"
+          if [[ -z "$issue" ]]; then
+            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$DEV_REPORT"
+          else
+            gh issue edit "$issue" --repo "$GITHUB_REPOSITORY" --body-file "$DEV_REPORT"
+          fi
+
   test:
     runs-on: ubuntu-24.04
     timeout-minutes: 20

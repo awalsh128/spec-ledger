@@ -91,6 +91,9 @@ spec-ledger start
 > [!TIP]
 > For agents and CI: `spec-ledger start --yes --json` runs `doctor`, writes the detected configuration, runs `check` and prints `{"ok": ..., "steps": [{"name", "status"}], "results": {...}}`, plus `doctor_checks` with each fix when `doctor` blocks. Like `check`, it exits 1 when a clause failed; `ok` means the steps ran and nothing failed, not that every clause is verified (read `results`, or run `report`). It never accepts a clause, binds, confirms, adds an example or answers, and no flag makes it. Without `--yes`, `--json` refuses to write a configuration.
 
+> [!TIP]
+> 🤖 To have your coding agent do the setup, tell it: *Read https://github.com/awalsh128/spec-ledger/blob/main/docs/agent-setup.md and set up spec-ledger in this project.* The [agent setup guide](agent-setup.md) runs `start --yes --json` and prepares the rest, then hands you the Set up page: accepting, confirming and examples stay your clicks. [llms.txt](../llms.txt) indexes these docs for agents.
+
 The sections below are the same steps done by hand.
 
 ## 🧩 Add it to an existing project

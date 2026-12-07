@@ -37,71 +37,47 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     commands = parser.add_subparsers(dest="command", required=True)
 
     read = commands.add_parser("read", help="propose clauses from Markdown specs")
-
     read.add_argument("specs", nargs="+", type=Path)
 
     check = commands.add_parser("check", help="run the accepted examples against the code")
-
     check.add_argument("project", nargs="?", type=Path, default=Path("."))
-
     check.add_argument("--strict", action="store_true", help="also fail unless every accepted clause and output field was checked")
 
     report = commands.add_parser("report", help="print the trust status of every clause")
-
     report.add_argument("project", nargs="?", type=Path, default=Path("."))
-
     report.add_argument("--fresh", action="store_true", help="run the checks again instead of trusting stored evidence")
 
     search = commands.add_parser("search", help="sample candidates and show where they disagree")
-
     search.add_argument("project", nargs="?", type=Path, default=Path("."))
-
     search.add_argument("--candidates", type=int, default=CANDIDATES)
-
     search.add_argument("--yes", action="store_true", help="start the sessions without asking")
 
     review = commands.add_parser("review", help="serve the review page on this machine")
-
     review.add_argument("project", nargs="?", type=Path, default=Path("."))
-
     review.add_argument("--port", type=int, default=0)
 
     init = commands.add_parser("init", help="write the configuration file")
-
     init.add_argument("project", nargs="?", type=Path, default=Path("."))
-
     init.add_argument("--spec", action="append", help="a spec file or pattern; with --detect, replaces the detected specs")
-
     init.add_argument("--source", action="append", help="a source folder; with --detect, replaces the detected folders")
-
     init.add_argument("--detect", action="store_true", help="propose the configuration from the folder's layout")
-
     init.add_argument("--yes", action="store_true", help="with --detect, write without asking")
 
     bind = commands.add_parser("bind", help="draft a binding from a function's signature")
-
     bind.add_argument("call", help="module:function")
-
     bind.add_argument("project", nargs="?", type=Path, default=Path("."))
 
     confirm = commands.add_parser("binding-hash", help="print the value that confirms each binding")
-
     confirm.add_argument("ledger", type=Path)
 
     doctor = commands.add_parser("doctor", help="check this machine can run spec-ledger, and print each fix")
-
     doctor.add_argument("project", nargs="?", type=Path, default=Path("."))
-
     doctor.add_argument("--json", action="store_true", help="print the results as JSON")
 
     start = commands.add_parser("start", help="guided setup: check the machine, write the configuration, open the Set up page")
-
     start.add_argument("project", nargs="?", type=Path, default=Path("."))
-
     start.add_argument("--yes", action="store_true", help="no questions and no page: write the configuration and run the first check")
-
     start.add_argument("--json", action="store_true", help="print the steps as JSON (no page; needs --yes to write the configuration)")
-
     start.add_argument("--port", type=int, default=0)
 
     arguments = parser.parse_args(argv)

@@ -155,3 +155,35 @@ def test_main_start_json_reports_what_the_check_found(project, capsys):
     main(["start", str(project), "--yes", "--json"], runner=_NoRun())
 
     assert "results" in json.loads(capsys.readouterr().out)
+
+
+class _PageServer:
+    """Stands in for the review server: records how it was made and stops at once, as Ctrl-C would."""
+
+    made: list = []
+
+    def __init__(self, project, runner=None, port=0, checks=None):
+        _PageServer.made.append({"project": project, "checks": checks})
+        self.url = "http://127.0.0.1:1/?token=t"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *details):
+        return False
+
+    def serve_forever(self):
+        raise KeyboardInterrupt
+
+
+def test_main_start_guided_without_configuration_leaves_writing_it_to_the_page(project, capsys, monkeypatch):
+    _PageServer.made = []
+    monkeypatch.setattr("spec_ledger.cli.make_server", _PageServer)
+    monkeypatch.setattr("builtins.input", lambda question: pytest.fail(f"asked in the terminal: {question}"))
+
+    exit_code = main(["start", str(project)], runner=_NoRun())
+
+    assert exit_code == 0
+    assert not (project / "spec-ledger.yaml").exists()
+    assert "Set up page" in capsys.readouterr().out
+    assert [check.name for check in _PageServer.made[0]["checks"]][:3] == ["python", "git", "docker"]

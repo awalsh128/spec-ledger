@@ -6,7 +6,8 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.config import CONFIG_NAME, load_config, parse_config
+from spec_ledger.config import CONFIG_NAME, Config, load_config, parse_config
+from spec_ledger.detect import is_folder_inside
 
 AGENT_LINE = (
     "Read the ledger file (*.ledger.yaml) beside each spec. "
@@ -33,6 +34,21 @@ def init_project(root: Path, specs: list[str], source_roots: list[str]) -> Path:
     with path.open("x", encoding="utf-8") as file:  # "x": never replace a file made since the check above
         file.write(config_text(specs, source_roots))
     return path
+
+
+def check_choices(root: Path, specs: list[str], source_roots: list[str]) -> Config:
+    """The checks `init --detect` makes before it writes, shared with the Set up page so both refuse the same
+    choices. Raises ValueError for an existing file, an empty list or a source root that is not a folder inside
+    the project, and ConfigError for spec patterns the loader refuses."""
+    path = root / CONFIG_NAME
+    if path.exists():
+        raise ValueError(f"{path} already exists")
+    if not specs or not source_roots:
+        raise ValueError("give at least one spec pattern and one source root")
+    for each in source_roots:
+        if not is_folder_inside(root, each):
+            raise ValueError(f"source root {each}: not a folder inside the project")
+    return parse_config(root, {"specs": specs, "source_roots": source_roots}, path)
 
 
 def config_text(specs: list[str], source_roots: list[str]) -> str:

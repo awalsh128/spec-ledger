@@ -79,6 +79,12 @@ def _expand(root: Path, entries: tuple[str, ...], config_path: Path) -> tuple[st
     return tuple(specs)
 
 
+def spec_files(root: Path, entry: str) -> list[str]:
+    """The spec files one `specs` entry matches, as the loader expands it. Raises ConfigError when it would
+    refuse the entry."""
+    return _expand_entry(root, entry, root / CONFIG_NAME)
+
+
 def _expand_entry(root: Path, entry: str, config_path: Path) -> list[str]:
     # An existing file wins, so a name holding [ or * needs no escaping.
     if (root / entry).is_file():

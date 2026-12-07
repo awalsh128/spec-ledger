@@ -14,9 +14,9 @@ from ruamel.yaml import YAML
 from spec_ledger.judging.checks import check_project
 from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
 from spec_ledger.ambiguity.claude_sampler import ClaudeSampler, sign_in_command
-from spec_ledger.config import CONFIG_NAME, ConfigError, load_config, parse_config
-from spec_ledger.detect import detect, is_folder_inside
-from spec_ledger.doctor import MachineProbe, checks_as_json, format_checks, has_blocking_failure, run_doctor
+from spec_ledger.config import CONFIG_NAME, ConfigError, load_config
+from spec_ledger.detect import detect
+from spec_ledger.doctor import Check, MachineProbe, checks_as_json, format_checks, has_blocking_failure, run_doctor
 from spec_ledger.events import command_origin, log_event
 from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.spec.reader import ProposedClause, Reading, read_spec
@@ -25,7 +25,7 @@ from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.ambiguity.sampler import Sampler
 from spec_ledger.ambiguity.search import CANDIDATES, SearchResult, search_project, searchable
 from spec_ledger.review.server import make_server
-from spec_ledger.setup import AGENT_LINE, config_text, draft_binding, init_project
+from spec_ledger.setup import AGENT_LINE, check_choices, config_text, draft_binding, init_project
 from spec_ledger.start import CI_SNIPPET, files_to_commit, mark as mark_step
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
@@ -157,6 +157,11 @@ def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sample
         if arguments.json and not arguments.yes:
             print("No configuration yet: pass --yes to write the detected one.", file=sys.stderr)
             return finish(1)
+        if not quiet:
+            # A person: the Set up page shows the proposal, lets them edit it and writes it on their click.
+            print("\n".join(detect(project).notes))
+            print(f"No {CONFIG_NAME} yet: review the proposal and write it on the Set up page.")
+            return _guided(project, arguments.port, runner, sampler, checks)
         detected = argparse.Namespace(command="init", project=project, spec=None, source=None, yes=quiet, detect=True)
         if _init_for_start(detected, silent=arguments.json):
             record("config", "failed")
@@ -165,7 +170,7 @@ def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sample
 
     if quiet:
         return finish(_first_check_quietly(project, runner, record, arguments.json, extra))
-    return _guided(project, arguments.port, runner, sampler)
+    return _guided(project, arguments.port, runner, sampler, checks)
 
 
 def _init_for_start(detected: argparse.Namespace, silent: bool) -> int:
@@ -198,10 +203,11 @@ def _first_check_quietly(project: Path, runner: Runner | None, record, as_json: 
     return int(any(result not in (PASS, None) for result in results))
 
 
-def _guided(project: Path, port: int, runner: Runner | None, sampler: Sampler | None) -> int:
-    """Serve the Set up page until Ctrl-C, then offer the optional search and print what to commit."""
+def _guided(project: Path, port: int, runner: Runner | None, sampler: Sampler | None, checks: list[Check]) -> int:
+    """Serve the Set up page until Ctrl-C, then offer the optional search and print what to commit. `checks` is
+    the doctor result just printed, shown on the page until the person checks again."""
     try:
-        server = make_server(project, runner=runner, port=port)
+        server = make_server(project, runner=runner, port=port, checks=checks)
     except (ConfigError, OSError, OverflowError) as error:
         print(error, file=sys.stderr)
         return 1
@@ -354,10 +360,7 @@ def _init_detected(arguments: argparse.Namespace) -> int:
     if not specs or not roots:
         print("Nothing to propose yet. Pass --spec and --source.", file=sys.stderr)
         return 1
-    for each in roots:
-        if not is_folder_inside(project, each):
-            raise ValueError(f"source root {each}: not a folder inside the project")
-    config = parse_config(project, {"specs": specs, "source_roots": roots}, project / CONFIG_NAME)  # raises before anything is shown
+    config = check_choices(project, specs, roots)  # raises before anything is shown
     shown = ", ".join(config.specs[:SPECS_LISTED]) + (", ..." if len(config.specs) > SPECS_LISTED else "")
     print(f"\nProposed {CONFIG_NAME}:\n{config_text(specs, roots)}\nThese match {len(config.specs)} spec file(s): {shown}\n")
     if not arguments.yes and not _confirmed(f"Write {CONFIG_NAME}? [y/N] "):

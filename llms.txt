@@ -1,0 +1,37 @@
+# Spec Ledger
+
+> A command-line tool and local review page for Python projects whose behaviour is written in Markdown specs. It reads a spec into clauses, samples candidate implementations, shows the inputs where they disagree, and records the person's answers as examples and decisions. Only deterministic checks, run in Docker, mark a clause verified.
+
+- Early and pre-release, used by its owner. Not on PyPI: install from a clone with `uv tool install --from . spec-ledger`.
+- Needs Python 3.12 or later, uv, and Docker for `check`, `search` and a current `report`.
+- Reads Kiro, Spec Kit, OpenSpec and plain Markdown specs.
+- To set it up in a project, an agent follows the agent setup guide. An agent prepares and runs commands; it never accepts clauses, confirms bindings, writes examples or answers questions. Those are the person's clicks on the review page.
+
+## Setup
+
+- [Agent setup guide](https://github.com/awalsh128/spec-ledger/blob/main/docs/agent-setup.md): steps for a coding agent, from `doctor --json` to the report back to the person, with the hard stops
+- [README](https://github.com/awalsh128/spec-ledger/blob/main/README.md): what it is, Quick Start and the command list
+- [What you need](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-what-you-need): Python, uv, Docker and `spec-ledger doctor`
+- [Install](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-install): from a clone, as a uv tool
+- [The quick way](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-the-quick-way-spec-ledger-start): `spec-ledger start`, and `start --yes --json` for agents and CI
+
+## User guide
+
+- [Add it to an existing project](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-add-it-to-an-existing-project): configuration, reading a spec, the ledger, bindings, confirming, checking and what to commit
+- [Spec Kit and OpenSpec](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-spec-kit-and-openspec): how their files are read, with a run of each
+- [The daily loop](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-the-daily-loop): check, report, review, search, and the failures file
+- [Statuses and exit codes](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-statuses-and-exit-codes): what each trust status means and when each command exits 1
+- [Using it in CI](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-using-it-in-ci): which command to gate on, and why
+- [Limits](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-limits): what it cannot do yet, including the untested live sampler
+
+## Demos
+
+- [Demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/README.md): a one-line spec with an open boundary, through the whole loop with a scripted search
+- [Kiro demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/kiro/README.md): a Kiro requirements document with a grace period that reads two ways
+- [Spec Kit demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/spec-kit/README.md): a Spec Kit spec that rounds a half cent
+- [OpenSpec demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/openspec/README.md): an OpenSpec requirement with a timeout boundary
+
+## Optional
+
+- [Design](https://github.com/awalsh128/spec-ledger/blob/main/docs/design.md): record formats, trust status rules and the review page
+- [Proposal](https://github.com/awalsh128/spec-ledger/blob/main/docs/proposal.md): the case for the tool and its roadmap

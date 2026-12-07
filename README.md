@@ -77,6 +77,9 @@ spec-ledger start                      # doctor, detected config, then a guided 
 
 `start --yes --json` runs the same setup without questions, for agents and CI.
 
+To have a coding agent do the setup, point it at the [agent setup guide](docs/agent-setup.md); [llms.txt](llms.txt) indexes
+the docs for agents.
+
 To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md).
 [demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a
 binding, check an example, search for disagreement, answer the question.

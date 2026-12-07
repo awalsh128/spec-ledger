@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img">
+  <title>Spec Ledger logo</title>
+  <rect width="128" height="128" rx="24" fill="#1f2937"/>
+  <rect x="30" y="22" width="60" height="80" rx="6" fill="#ecfdf5"/>
+  <path d="M40 40h40M40 54h40M40 68h24" stroke="#1f2937" stroke-width="6" stroke-linecap="round"/>
+  <path d="M66 86l12 12 26-30" fill="none" stroke="#10b981" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

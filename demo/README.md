@@ -18,17 +18,20 @@ The same loop, on a spec written in each framework's own layout and format:
 
 This folder is outside the package. `tests/test_demos.py` runs each demo's steps in CI. Run everything from the repository root.
 
-To use spec-ledger on your own project instead, see the [user guide](../docs/user-guide.md).
+> [!NOTE]
+> To use spec-ledger on your own project instead, see the [user guide](../docs/user-guide.md).
 
-## Needs
+## 🧰 Needs
 
 Python 3.12+ and uv (`uv sync` once). `uv run spec-ledger doctor` checks the rest. **Docker running** for `check`, `search`, `report` (to call a pass current) and the review page's Ledger and Questions views. `read` and `bind` do not need it.
 
-## Walkthrough
+## 🧪 Walkthrough
 
-`uv run spec-ledger start "$D"` (after the copy below) opens a Set up page that walks steps 1 to 4 and 7 with the same clicks. The scripted search in step 5 stays here: `start` offers the real sign-in and search, and does not use `fake_search.py`, which only fits this project.
+> [!TIP]
+> `uv run spec-ledger start "$D"` (after the copy below) opens a Set up page that walks steps 1 to 4 and 7 with the same clicks. The scripted search in step 5 stays here: `start` offers the real sign-in and search, and does not use `fake_search.py`, which only fits this project.
 
-Work in a copy, because the steps write into the project folder.
+> [!WARNING]
+> Work in a copy, because the steps write into the project folder.
 
 ```sh
 D=$(mktemp -d)
@@ -69,7 +72,7 @@ cp -r demo/project/. "$D"
    uv run spec-ledger check "$D" && uv run spec-ledger report "$D"
    ```
 
-## Not covered
+## 🚧 Not covered
 
 - The real sampler: it needs the sampling image built and a one-time sign-in inside it, and this demo does not use it.
 - Projects with third-party dependencies: this one has none.

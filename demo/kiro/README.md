@@ -10,15 +10,16 @@ A small project laid out as Kiro lays out a feature spec, and the steps to see s
 
 The ambiguity: criterion 2 gives a 2-day grace period, and criterion 3 charges "25 cents for each day late" after it. Is a book 3 days late charged for 3 days (75 cents) or for the 1 day past the grace period (25 cents)? The spec does not say, the examples do not touch it, and the code picks one reading without saying so.
 
-This folder is outside the package. `tests/test_demos.py` runs these steps in CI. Run everything from the repository root. The [Kiro section of the user guide](../../docs/user-guide.md#add-it-to-an-existing-project) explains each step on a larger, real spec.
+This folder is outside the package. `tests/test_demos.py` runs these steps in CI. Run everything from the repository root. The [Kiro section of the user guide](../../docs/user-guide.md#-add-it-to-an-existing-project) explains each step on a larger, real spec.
 
-## Needs
+## 🧰 Needs
 
 Python 3.12+ and uv (`uv sync` once). **Docker running** for `check`, `search`, `report` (to call a pass current) and the review page's Ledger and Questions views. `init`, `read`, `bind` and `binding-hash` do not need it.
 
-## Walkthrough
+## 🧪 Walkthrough
 
-Work in a copy, because the steps write into the project folder.
+> [!WARNING]
+> Work in a copy, because the steps write into the project folder.
 
 ```sh
 D=$(mktemp -d)

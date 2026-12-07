@@ -235,3 +235,25 @@ def test_page_proposed_block_shows_the_clarification_its_spec_asks_for(page, pro
     _, body = page("/clauses")
 
     assert "<p>needs clarification: free or paid?</p>" in body
+
+
+def test_page_setup_config_refused_write_shows_the_typed_choices_again(tmp_path):
+    (tmp_path / "src").mkdir()
+    typo = "specz/*.md"
+    with serving(tmp_path) as server:
+        call = next(calls_to(server))
+
+        status, body = call("/setup/config", {"specs": typo, "source_roots": "src"})
+
+    assert status == 400 and "Nothing was written" in body
+    assert f">{typo}</textarea>" in body
+
+
+def test_page_setup_unloadable_configuration_is_shown_with_its_error(tmp_path):
+    (tmp_path / "spec-ledger.yaml").write_text("specs: [missing.md]\nsource_roots: [src]\n", encoding="utf-8")
+    with serving(tmp_path) as server:
+        call = next(calls_to(server))
+
+        status, body = call("/setup")
+
+    assert status == 200 and "no such file: missing.md" in body

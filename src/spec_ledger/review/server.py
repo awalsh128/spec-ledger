@@ -17,11 +17,13 @@ from spec_ledger.review.confirm import (
     confirm_removed_clause,
     confirm_text,
 )
+from spec_ledger.doctor import Check, MachineProbe, Probe, has_blocking_failure, run_doctor
 from spec_ledger.events import PAGE, log_event
 from spec_ledger.judging.failures import FailuresError
 from spec_ledger.spec.ledger import LedgerError
-from spec_ledger.review.pages import Page
-from spec_ledger.start import SKIPPED, Said, mark
+from spec_ledger.review.pages import Page, form_lines
+from spec_ledger.setup import AGENT_LINE, check_choices, init_project
+from spec_ledger.start import DONE, FAILED, SKIPPED, Said, mark
 from spec_ledger.review.proposals import accept_proposal, discard_proposal, discard_proposals
 from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.judging.checks import check_project
@@ -43,21 +45,36 @@ class ReviewServer(ThreadingHTTPServer):
 
     daemon_threads = True
 
-    def __init__(self, root: Path, runner: Runner | None = None, port: int = 0):
+    def __init__(
+        self,
+        root: Path,
+        runner: Runner | None = None,
+        port: int = 0,
+        probe: Probe | None = None,
+        checks: list[Check] | None = None,
+    ):
         super().__init__((LOOPBACK, port), _Request)
         self.root = root
         self.token = secrets.token_urlsafe(32)
         self.runner = runner
         self.once = SubmitOnce()
-        self.page = Page(root, self.token, runner, self.once)
+        self.page = Page(root, self.token, runner, self.once, probe or MachineProbe(), checks)
 
     @property
     def url(self) -> str:
         return f"http://{LOOPBACK}:{self.server_address[1]}/?token={self.token}"
 
 
-def make_server(root: Path, runner: Runner | None = None, port: int = 0) -> ReviewServer:
-    return ReviewServer(root, runner, port)
+def make_server(
+    root: Path,
+    runner: Runner | None = None,
+    port: int = 0,
+    probe: Probe | None = None,
+    checks: list[Check] | None = None,
+) -> ReviewServer:
+    """`probe` is the machine `doctor` asks when the person presses Check again (the real one by default);
+    `checks` is a doctor result already run, shown until then."""
+    return ReviewServer(root, runner, port, probe, checks)
 
 
 class _Request(BaseHTTPRequestHandler):
@@ -68,8 +85,9 @@ class _Request(BaseHTTPRequestHandler):
         if not self._from_this_page(parse_qs(url.query)):
             self._send(HTTPStatus.FORBIDDEN, "refused")
             return
-        self._log_skip(parse_qs(url.query))
-        self._show(url.path, HTTPStatus.OK)
+        query = parse_qs(url.query)
+        self._log_skip(query)
+        self._show(url.path, HTTPStatus.OK, fields=query)
 
     def _log_skip(self, query: dict) -> None:
         if "skip" not in query:
@@ -101,15 +119,17 @@ class _Request(BaseHTTPRequestHandler):
             if nonce is not None and not self.server.once.use(nonce):
                 raise ValueError("this form was already submitted, or has expired; look at the page again")
             claimed = nonce
-            written = (
-                handler(self.server.root, spec, form, self.server.runner)
-                if handler in NEEDS_RUNNER
-                else handler(self.server.root, spec, form)
-            )
+            if handler in NEEDS_RUNNER:
+                written = handler(self.server.root, spec, form, self.server.runner)
+            elif handler in NEEDS_PAGE:
+                written = handler(self.server.root, spec, form, self.server.page)
+            else:
+                written = handler(self.server.root, spec, form)
         except (ValueError, KeyError, LedgerError, FailuresError, ConfigError, OSError, CannotStart) as error:
             if claimed is not None:
                 self.server.once.give_back(claimed)  # nothing was written: the person may fix the form and send it again
-            self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {error}")
+            # The form is shown again as the person filled it, so they can correct it.
+            self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {error}", fields=form)
             return
         _log_action(self.server.root, urlsplit(self.path).path, spec, form, written)
         self._show(view, HTTPStatus.OK, _said_after(written))
@@ -126,9 +146,9 @@ class _Request(BaseHTTPRequestHandler):
             and secrets.compare_digest(token.encode(), self.server.token.encode())
         )
 
-    def _show(self, path: str, status: HTTPStatus, message: str = "") -> None:
+    def _show(self, path: str, status: HTTPStatus, message: str = "", fields: dict | None = None) -> None:
         try:
-            body = self.server.page.render(path, message)
+            body = self.server.page.render(path, message, fields)
         except (ConfigError, LedgerError, FailuresError, OSError, UnicodeDecodeError) as error:
             self._send(HTTPStatus.INTERNAL_SERVER_ERROR, f"cannot show the page: {type(error).__name__}")
             return
@@ -161,6 +181,8 @@ def _answer(root: Path, spec: str, form: dict) -> None:
 
 def _log_action(root: Path, path: str, spec: str, form: dict, decision: str | None) -> None:
     """What the person did on the page, once it is written."""
+    if path in LOGS_ITSELF:
+        return
     clause = form.get("for", form.get("clause", [None]))[0]
     if path == "/answer":
         third = any(name.startswith("third.") for name in form)
@@ -213,6 +235,31 @@ def _first_check(root: Path, spec: None, form: dict, runner: Runner | None) -> S
     return Said(f"Checked {len(checks)} clause(s). The Ledger view gives each one's status.")
 
 
+def _rerun_doctor(root: Path, spec: None, form: dict, page: Page) -> Said:
+    """Run `doctor` again and show its result. Reads the machine; writes only the progress file and the log."""
+    checks = run_doctor(root, page.probe)
+    page.checks = checks
+    blocked = has_blocking_failure(checks)
+    mark(root, "doctor", FAILED if blocked else DONE)
+    log_event(root, "doctor", PAGE, result="failed" if blocked else "ok")
+    failed = sum(check.status == "failed" for check in checks)
+    return Said(f"Checked this machine again: {failed} check(s) failed." if failed else "Checked this machine again: all ok.")
+
+
+def _write_config(root: Path, spec: None, form: dict) -> Said:
+    """Write the configuration as `init --detect` does: the same checks, the same file, never over one that exists.
+    `specs` and `source_roots` hold one entry per line."""
+    specs, roots = form_lines(form, "specs"), form_lines(form, "source_roots")
+    try:
+        check_choices(root, specs, roots)
+        path = init_project(root, specs, roots)
+    except (ValueError, ConfigError, OSError):
+        log_event(root, "init", PAGE, result="failed", detected=True)
+        raise
+    log_event(root, "init", PAGE, result="ok", detected=True)
+    return Said(f"Wrote {path.name}. Review it and commit it. Add this line to your agent instructions yourself: {AGENT_LINE}")
+
+
 def _said_after(written: object) -> str:
     if isinstance(written, Said):
         return written.text
@@ -247,6 +294,8 @@ ACTIONS = {
     "/example/add": (_add_example, "/clauses"),
     "/setup/skip": (_skip_step, "/setup"),
     "/setup/check": (_first_check, "/setup"),
+    "/setup/doctor": (_rerun_doctor, "/setup"),
+    "/setup/config": (_write_config, "/setup"),
     "/discard": (lambda root, spec, f: discard_proposal(root, spec, f["hash"][0]), "/clauses"),
     "/discard-all": (lambda root, spec, f: discard_proposals(root, spec, f["hash"]), "/clauses"),
     "/confirm/text": (
@@ -267,4 +316,6 @@ ACTIONS = {
 }
 
 NEEDS_RUNNER = (_add_example, _first_check)
-SPECLESS = ("/setup/skip", "/setup/check")  # actions on the whole project, not one spec
+NEEDS_PAGE = (_rerun_doctor,)  # gets the page, which holds the doctor's probe and its latest result
+SPECLESS = ("/setup/skip", "/setup/check", "/setup/doctor", "/setup/config")  # actions on the whole project, not one spec
+LOGS_ITSELF = ("/setup/doctor", "/setup/config")  # their handlers log the outcome, failed ones included

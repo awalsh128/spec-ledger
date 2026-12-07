@@ -1,6 +1,10 @@
-"""init and bind, through the command line."""
+"""init and bind, through the command line, and the checks init and the Set up page share."""
+
+import pytest
 
 from spec_ledger.cli import main
+from spec_ledger.config import ConfigError
+from spec_ledger.setup import check_choices
 
 
 def test_main_init_new_project_writes_the_configuration_and_says_what_to_add(tmp_path, capsys):
@@ -58,3 +62,44 @@ def test_main_init_after_a_failed_init_succeeds_with_corrected_patterns(tmp_path
     exit_code = main(["init", str(tmp_path), "--spec", "a.md", "--source", "src"])
 
     assert exit_code == 0
+
+
+def _bare(root):
+    (root / "specs").mkdir()
+    (root / "specs" / "a.md").write_text("A.\n")
+    (root / "src").mkdir()
+    return root
+
+
+def test_check_choices_valid_choices_expand_the_patterns_and_write_nothing(tmp_path):
+    root = _bare(tmp_path)
+
+    config = check_choices(root, ["specs/*.md"], ["src"])
+
+    assert config.specs == ("specs/a.md",)
+    assert not (root / "spec-ledger.yaml").exists()
+
+
+@pytest.mark.parametrize(
+    ("specs", "roots", "error"),
+    [
+        pytest.param([], ["src"], ValueError, id="no-specs"),
+        pytest.param(["specs/*.md"], [], ValueError, id="no-roots"),
+        pytest.param(["specs/*.md"], ["missing"], ValueError, id="root-missing"),
+        pytest.param(["specs/*.md"], ["../elsewhere"], ValueError, id="root-outside"),
+        pytest.param(["nowhere/*.md"], ["src"], ConfigError, id="pattern-matches-nothing"),
+    ],
+)
+def test_check_choices_invalid_choices_raise(tmp_path, specs, roots, error):
+    root = _bare(tmp_path)
+
+    with pytest.raises(error):
+        check_choices(root, specs, roots)
+
+
+def test_check_choices_existing_configuration_raises(tmp_path):
+    root = _bare(tmp_path)
+    (root / "spec-ledger.yaml").write_text("kept\n")
+
+    with pytest.raises(ValueError, match="already exists"):
+        check_choices(root, ["specs/*.md"], ["src"])

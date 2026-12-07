@@ -1,0 +1,22 @@
+version: 1
+clauses:
+  - id: c1
+    text: WHEN a book is returned after the grace period THEN the system SHALL charge 25 cents for each day late.
+    anchor: { file: requirements.md, headings: [Requirements Document, Requirements, Requirement 1, Acceptance Criteria], hash: cf6cc4879d39ff9b967ea764a53d96d3834b9ff384de1487ee4b2884402ba271 }
+    binding:
+      call: fees:late_fee
+      inputs: { days_late: { type: int, min: 0, max: 60 } }
+      outputs: { fee: { type: int } }
+  - id: c2
+    text: WHEN a book is returned within the 2-day grace period after its due date THEN the system SHALL charge no late fee.
+    anchor: { file: requirements.md, headings: [Requirements Document, Requirements, Requirement 1, Acceptance Criteria], hash: 824dc2b5b223cc48d43fa18227a2968994ee495c813e7516ea1e175290baefc2 }
+    binding: c1
+  - id: c3
+    text: IF the late fee would exceed 500 cents THEN the system SHALL charge 500 cents.
+    anchor: { file: requirements.md, headings: [Requirements Document, Requirements, Requirement 1, Acceptance Criteria], hash: 961cc54d6f60e3b0bf70571fc18ee3248f0aecfea62bb78375ed544fe6039d2a }
+    binding: c1
+examples:
+  - { id: e1, clause: c2, given: { days_late: 2 }, expect: { fee: 0 }, source: human }
+  - { id: e2, clause: c3, given: { days_late: 30 }, expect: { fee: 500 }, source: human }
+invariants:
+  - { id: i1, clause: c3, text: "fee <= 500" }

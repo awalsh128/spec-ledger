@@ -5,3 +5,4 @@ license = "MIT"
 fetched = 2026-12-04
 sha256 = "8dcf7bc2f4aa87cccc25b4947c3c85e299c67fa940567dc28cad8c99ad4c10ef"
 license_sha256 = "1c3232686564bff1e8967fc6fef96c7ad4b379366dce6e081622f046d6c47c85"
+framework = "Kiro"

@@ -227,3 +227,11 @@ def test_page_discard_all_removes_every_listed_proposal_at_once(page, project):
     assert status == 200
     assert "proposed, line" not in body
     assert "Discard all" not in body
+
+
+def test_page_proposed_block_shows_the_clarification_its_spec_asks_for(page, project):
+    (project / "shipping.md").write_text(SPEC + "\nReturns ship [NEEDS CLARIFICATION: free or paid?].\n", encoding="utf-8")
+
+    _, body = page("/clauses")
+
+    assert "<p>needs clarification: free or paid?</p>" in body

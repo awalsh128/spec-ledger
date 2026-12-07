@@ -4,7 +4,20 @@ import pytest
 
 from spec_ledger.cli import main
 from spec_ledger.config import CONFIG_NAME, load_config
+import shutil
+import tomllib
+from pathlib import Path
+
+from spec_ledger.config import parse_config
 from spec_ledger.detect import detect
+
+SPECS_DIR = Path(__file__).parent / "fixtures" / "specs"
+# Each spec tool's fixtures, at the path its project keeps them; plain-Markdown specs have no fixed layout.
+FRAMEWORK_SOURCES = sorted(
+    path
+    for path in SPECS_DIR.glob("*/SOURCE.toml")
+    if tomllib.loads(path.read_text(encoding="utf-8"))["framework"] in ("Kiro", "Spec Kit", "OpenSpec")
+)
 
 
 def touch(root, *names):
@@ -19,10 +32,11 @@ def touch(root, *names):
     [
         (".kiro/specs/invoices/requirements.md", ".kiro/specs/*/requirements.md"),
         ("specs/001-login/spec.md", "specs/*/spec.md"),
-        ("openspec/specs/auth/spec.md", "openspec/specs/*/spec.md"),
+        ("openspec/specs/auth/spec.md", "openspec/specs/**/spec.md"),
+        ("openspec/specs/identity/user-auth/spec.md", "openspec/specs/**/spec.md"),
         ("SPEC.md", "SPEC.md"),
     ],
-    ids=["kiro", "spec-kit", "openspec", "root-spec"],
+    ids=["kiro", "spec-kit", "openspec", "openspec-nested", "root-spec"],
 )
 def test_detect_known_spec_layout_proposes_its_pattern(tmp_path, layout, pattern):
     touch(tmp_path, layout)
@@ -242,3 +256,16 @@ def test_main_init_detect_declined_without_a_terminal_says_how_to_write(tmp_path
     main(["init", str(tmp_path), "--detect"])
 
     assert "Pass --yes" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("source", FRAMEWORK_SOURCES, ids=lambda path: path.parent.name)
+def test_detect_public_fixture_at_its_real_path_proposes_a_config_that_loads_it(tmp_path, source):
+    path = tomllib.loads(source.read_text(encoding="utf-8"))["path"]
+    (tmp_path / path).parent.mkdir(parents=True)
+    shutil.copyfile(source.parent / "spec.md", tmp_path / path)
+    touch(tmp_path, "src/pkg/__init__.py")
+
+    proposal = detect(tmp_path)
+
+    config = parse_config(tmp_path, {"specs": list(proposal.specs), "source_roots": list(proposal.source_roots)}, tmp_path)
+    assert config.specs == (path,)

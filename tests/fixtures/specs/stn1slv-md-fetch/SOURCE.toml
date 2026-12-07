@@ -1,0 +1,8 @@
+url = "https://github.com/stn1slv/md-fetch/blob/2e050ef268f3ca0754854c9a3e342f695043d0eb/specs/006-thenewstack-provider/spec.md"
+commit = "2e050ef268f3ca0754854c9a3e342f695043d0eb"
+path = "specs/006-thenewstack-provider/spec.md"
+license = "MIT"
+fetched = 2026-12-06
+sha256 = "62c01a19e4581c381e7247bbe892db54c7c890b8cddacff7c0c9e62d556b53c2"
+license_sha256 = "7abc1ff97b2ebeb16bd1b8b5ffc6936c293bc2eef3bb17095aa4e89dd6c2be10"
+framework = "Spec Kit"

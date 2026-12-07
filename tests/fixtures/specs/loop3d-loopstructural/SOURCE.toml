@@ -1,0 +1,8 @@
+url = "https://github.com/Loop3D/LoopStructural/blob/6874364c9f4f772338b1fb30f3ef8c1bf0b4efd2/specs/006-loop-link/spec.md"
+commit = "6874364c9f4f772338b1fb30f3ef8c1bf0b4efd2"
+path = "specs/006-loop-link/spec.md"
+license = "MIT"
+fetched = 2026-12-06
+sha256 = "23664251881ca7dfdee4c80c0215d257ac7293d4291c7ceba4cf4da031840a60"
+license_sha256 = "66a19e3453a09987af8fb2dded0fa4478940c565ee05151d5263c2e9733fa72f"
+framework = "Spec Kit"

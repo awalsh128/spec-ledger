@@ -1,0 +1,8 @@
+url = "https://github.com/tiroq/mdify/blob/84b658d66e27c75b81bdc2df7c0dd3f54a35c417/specs/002-cleanup-containers/spec.md"
+commit = "84b658d66e27c75b81bdc2df7c0dd3f54a35c417"
+path = "specs/002-cleanup-containers/spec.md"
+license = "MIT"
+fetched = 2026-12-06
+sha256 = "877dc25db0d34c91c63a1c284c5bb296dc6e02ec538520e95b32934978a5435f"
+license_sha256 = "35633ae94bfe5ee48c29a53e81a3e6bdfca4e16804eb37083ebefcc3283a180a"
+framework = "Spec Kit"

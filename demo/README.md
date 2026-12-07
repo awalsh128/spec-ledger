@@ -6,9 +6,17 @@ A small project where the spec leaves a boundary open, and the steps to see spec
 - `project/src/shipping.py`: the code it describes, `fee(total)`.
 - `project/shipping.ledger.yaml`: the records you would write by hand: one clause, its binding, one example.
 - `project/spec-ledger.yaml`: the configuration `spec-ledger init` writes.
-- `fake_search.py`: runs `search` with two scripted candidates instead of real Claude Code sessions.
+- `fake_search.py`: runs `search` with two scripted candidates instead of real Claude Code sessions, for this demo and the three below.
 
-This folder is outside the package and outside the test run. Run everything from the repository root.
+The same loop, on a spec written in each framework's own layout and format:
+
+| Demo | Spec | Ambiguity the search finds |
+| --- | --- | --- |
+| [Kiro](kiro/README.md) | `.kiro/specs/late-fees/requirements.md`, EARS acceptance criteria | Is a day inside the grace period charged once the grace period is over? |
+| [Spec Kit](spec-kit/README.md) | `specs/001-child-fares/spec.md`, `FR-nnn` requirements and Given/When/Then scenarios | Which way does a half cent round? |
+| [OpenSpec](openspec/README.md) | `openspec/specs/sessions/spec.md`, a SHALL requirement and its scenarios | Is a member idle for exactly 15 minutes signed out? |
+
+This folder is outside the package. `tests/test_demos.py` runs each demo's steps in CI. Run everything from the repository root.
 
 To use spec-ledger on your own project instead, see the [user guide](../docs/user-guide.md).
 

@@ -66,7 +66,7 @@ The sections below are the same steps done by hand.
 
 ## Add it to an existing project
 
-The example here is a project with a Kiro-style spec at `.kiro/specs/invoice-extractor/requirements.md` and code under `src/invoices/`. The spec is one of the public fixtures in [tests/fixtures/specs](../tests/fixtures/specs/README.md), under its MIT licence. The commands are the ones that were run.
+The example here is a project with a Kiro-style spec at `.kiro/specs/invoice-extractor/requirements.md` and code under `src/invoices/`. The spec is one of the public fixtures in [tests/fixtures/specs](../tests/fixtures/specs/README.md), under its MIT licence. The commands are the ones that were run. For a small Kiro project to run yourself, with a scripted search and an answer, see the [Kiro demo](../demo/kiro/README.md).
 
 ### 1. Write the configuration
 
@@ -270,7 +270,7 @@ Deleting `.spec-ledger/` loses open questions and the event log, and a new searc
 
 ## Spec Kit and OpenSpec
 
-Spec Kit and OpenSpec projects go through the same six steps. This section shows what differs. Each loop was run once, on one real spec per framework, copied from the public fixtures in [tests/fixtures/specs](../tests/fixtures/specs/README.md) (MIT) to the path its project keeps it at, with a small function written for the run. The commands are the ones that were run.
+Spec Kit and OpenSpec projects go through the same six steps. This section shows what differs. Each loop was run once, on one real spec per framework, copied from the public fixtures in [tests/fixtures/specs](../tests/fixtures/specs/README.md) (MIT) to the path its project keeps it at, with a small function written for the run. The commands are the ones that were run. Two small projects of our own, the [Spec Kit demo](../demo/spec-kit/README.md) and the [OpenSpec demo](../demo/openspec/README.md), run the loop through a scripted search and an answer, and CI runs them.
 
 ### How their files are read
 

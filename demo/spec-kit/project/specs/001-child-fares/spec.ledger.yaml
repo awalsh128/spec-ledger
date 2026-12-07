@@ -1,0 +1,33 @@
+version: 1
+clauses:
+  - id: c1
+    text: "**FR-001**: System MUST charge riders under 12 years old half the adult fare."
+    anchor: { file: spec.md, headings: ['Feature Specification: Child fares', Requirements *(mandatory)*, Functional Requirements], hash: 3915fa0f18a11ee78763e5d9cb6f3be9d6ff94e7b3580664e2861198b9bb144d }
+    binding:
+      call: fares:fare
+      inputs:
+        adult_fare: { type: int, min: 0, max: 10000 }
+        age: { type: int, min: 0, max: 120 }
+      outputs: { fare: { type: int } }
+  - id: c2
+    text: "**FR-003**: System MUST round a half fare to the nearest cent."
+    anchor: { file: spec.md, headings: ['Feature Specification: Child fares', Requirements *(mandatory)*, Functional Requirements], hash: aa2fa3f8db5d27fa8217a3ad6ae53c22d847d0b81f515389b9be0ffd20204478 }
+    binding: c1
+  - id: c3
+    text: "**Given** an adult fare of 300 cents, **When** a rider aged 8 buys a ticket, **Then** the fare is 150 cents."
+    anchor: { file: spec.md, headings: ['Feature Specification: Child fares', User Scenarios & Testing *(mandatory)*, "User Story 1 - Buy a child's ticket (Priority: P1)"], hash: 9ebfa5873f78a613b478e8c154610e7202cc6d6990f6e406e5b79c1eebbc6513 }
+    binding: c1
+  - id: c4
+    text: "**Given** an adult fare of 300 cents, **When** a rider aged 30 buys a ticket, **Then** the fare is 300 cents."
+    anchor: { file: spec.md, headings: ['Feature Specification: Child fares', User Scenarios & Testing *(mandatory)*, "User Story 1 - Buy a child's ticket (Priority: P1)"], hash: 28820a3ffa43fc267f009ea49c9fdcaaa9031da6d156c73848d09ea6e70c95d7 }
+    binding: c1
+  - id: c5
+    text: "**SC-001**: A child's fare is never more than the adult fare for the same trip."
+    anchor: { file: spec.md, headings: ['Feature Specification: Child fares', Success Criteria *(mandatory)*, Measurable Outcomes], hash: 04a429c9ae71bcee930910aa5e556b721afcd3bacf024ffd084eda720c7429c2 }
+    binding: c1
+examples:
+  - { id: e1, clause: c1, given: { adult_fare: 400, age: 5 }, expect: { fare: 200 }, source: human }
+  - { id: e2, clause: c3, given: { adult_fare: 300, age: 8 }, expect: { fare: 150 }, source: human }
+  - { id: e3, clause: c4, given: { adult_fare: 300, age: 30 }, expect: { fare: 300 }, source: human }
+invariants:
+  - { id: i1, clause: c5, text: "fare <= adult_fare" }

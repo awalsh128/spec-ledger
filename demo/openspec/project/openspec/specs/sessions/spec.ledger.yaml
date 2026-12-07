@@ -1,0 +1,20 @@
+version: 1
+clauses:
+  - id: c1
+    text: The system SHALL sign a member out after 15 minutes without activity.
+    anchor: { file: spec.md, headings: [sessions Specification, Requirements, 'Requirement: Idle sign-out'], hash: 27e421e11c6c90a486bbeb2568eef65c5fff70b1b2a91278ba5dff71c76b53cf }
+    binding:
+      call: sessions:signed_out
+      inputs: { idle_minutes: { type: int, min: 0, max: 1440 } }
+      outputs: { signed_out: { type: bool } }
+  - id: c2
+    text: "**GIVEN** a member is signed in **WHEN** 20 minutes pass with no activity **THEN** the member is signed out"
+    anchor: { file: spec.md, headings: [sessions Specification, Requirements, 'Requirement: Idle sign-out', 'Scenario: Member leaves the app idle'], hash: 9714e17d7dae15b3e6f721569e66290aedebed5ab5fd587d049ee44c8b400057 }
+    binding: c1
+  - id: c3
+    text: "**GIVEN** a member is signed in **WHEN** 5 minutes pass with no activity **THEN** the member stays signed in"
+    anchor: { file: spec.md, headings: [sessions Specification, Requirements, 'Requirement: Idle sign-out', 'Scenario: Member is active'], hash: 8d689b3f75e90a373ebd1c1739cae8d39330dfd8b05e2135977ce2b5cdfd277d }
+    binding: c1
+examples:
+  - { id: e1, clause: c2, given: { idle_minutes: 20 }, expect: { signed_out: true }, source: human }
+  - { id: e2, clause: c3, given: { idle_minutes: 5 }, expect: { signed_out: false }, source: human }

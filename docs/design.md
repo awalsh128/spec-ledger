@@ -217,7 +217,7 @@ Model output is meant to reach a record only when a person picks or confirms it,
 
 ## Reading a spec into clauses
 
-The reader is deterministic: the same file gives the same proposed clauses. It reads generic Markdown, and adds content rules for Spec Kit and OpenSpec files (Q-340). It is tested on real public specs from Kiro, Spec Kit, OpenSpec and plain-Markdown projects, pinned in `tests/fixtures/specs`, and the whole loop has been run on one Spec Kit and one OpenSpec spec ([user guide](user-guide.md#spec-kit-and-openspec)).
+The reader is deterministic: the same file gives the same proposed clauses. It reads generic Markdown, and adds content rules for Spec Kit and OpenSpec files (Q-340). It is tested on real public specs from Kiro, Spec Kit, OpenSpec and plain-Markdown projects, pinned in `tests/fixtures/specs`, and the whole loop has been run on one Spec Kit and one OpenSpec spec ([user guide](user-guide.md#-spec-kit-and-openspec)).
 
 1. Parse the Markdown into blocks.
 2. Propose one clause for each list item and each paragraph. Keep the heading path as context. Skip headings, code blocks, tables, block quotes and front matter, and list what was skipped so the person can add it.

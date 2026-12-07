@@ -12,13 +12,14 @@ The ambiguity: `FR-003` says *round a half fare to the nearest cent*, and the sp
 
 This folder is outside the package. `tests/test_demos.py` runs these steps in CI. Run everything from the repository root. The [Spec Kit section of the user guide](../../docs/user-guide.md#a-spec-kit-project) runs the same loop on a larger, real spec.
 
-## Needs
+## 🧰 Needs
 
 Python 3.12+ and uv (`uv sync` once). **Docker running** for `check`, `search`, `report` (to call a pass current) and the review page's Ledger and Questions views. `init`, `read`, `bind` and `binding-hash` do not need it.
 
-## Walkthrough
+## 🧪 Walkthrough
 
-Work in a copy, because the steps write into the project folder.
+> [!WARNING]
+> Work in a copy, because the steps write into the project folder.
 
 ```sh
 D=$(mktemp -d)

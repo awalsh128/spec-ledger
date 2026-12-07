@@ -2,20 +2,43 @@
 
 How to start using spec-ledger, and how to add it to a project that already has code and Markdown specs.
 
-Status: early and pre-release, used by its owner. It is not published to any registry, and Phase 1 has not been passed ([README](../README.md)). Everything below was run against `main` on 2026-12-06, except where a section says otherwise. For one small project end to end, with no setup of your own, follow the [demo](../demo/README.md).
+> [!IMPORTANT]
+> Status: early and pre-release, used by its owner. It is not published to any registry, and Phase 1 has not been passed ([README](../README.md)). Everything below was run against `main` on 2026-12-06, except where a section says otherwise.
+
+> [!TIP]
+> For one small project end to end, with no setup of your own, follow the [demo](../demo/README.md).
 
 ## Contents
 
-1. [What you need](#what-you-need)
-2. [Install](#install)
-3. [Add it to an existing project](#add-it-to-an-existing-project)
-4. [Spec Kit and OpenSpec](#spec-kit-and-openspec)
-5. [The daily loop](#the-daily-loop)
-6. [Statuses and exit codes](#statuses-and-exit-codes)
-7. [Using it in CI](#using-it-in-ci)
-8. [Limits](#limits)
+1. 🧰 [What you need](#-what-you-need)
+2. 📦 [Install](#-install)
+3. 🚀 [The quick way: `spec-ledger start`](#-the-quick-way-spec-ledger-start)
+4. 🧩 [Add it to an existing project](#-add-it-to-an-existing-project)
+5. 📚 [Spec Kit and OpenSpec](#-spec-kit-and-openspec)
+6. 🔁 [The daily loop](#-the-daily-loop)
+7. 🚦 [Statuses and exit codes](#-statuses-and-exit-codes)
+8. 🤖 [Using it in CI](#-using-it-in-ci)
+9. 🚧 [Limits](#-limits)
 
-## What you need
+### 🧭 Find it fast
+
+| I want to | Go to |
+| --- | --- |
+| Check my machine has what it needs | [What you need](#-what-you-need) (`spec-ledger doctor`) |
+| Set up a project with the fewest steps | [The quick way](#-the-quick-way-spec-ledger-start) |
+| Write `spec-ledger.yaml` | [1. Write the configuration](#1-write-the-configuration) |
+| Turn spec text into clauses | [2. Read the spec](#2-read-the-spec), [3. Create the ledger](#3-create-the-ledger) |
+| Point a clause at my function | [4. Bind a clause](#4-bind-a-clause-to-an-existing-function), [5. Confirm the binding](#5-confirm-the-binding) |
+| Know which files to commit | [6. Check, and commit](#6-check-and-commit) |
+| Use a Spec Kit or OpenSpec spec | [Spec Kit and OpenSpec](#-spec-kit-and-openspec) |
+| Find where my spec is ambiguous, and answer | [Search, questions and answers](#-search-questions-and-answers) |
+| Understand a status or a non-zero exit | [Statuses and exit codes](#-statuses-and-exit-codes) |
+| Gate a pull request on it | [Using it in CI](#-using-it-in-ci) |
+| Clear a recorded failure | [The failures file](#the-failures-file) |
+| Sign in for the live search | [The live sampler](#the-live-sampler) |
+| See what it cannot do yet | [Limits](#-limits), [Gaps you may hit](#-gaps-you-may-hit) |
+
+## 🧰 What you need
 
 | Need | For |
 | --- | --- |
@@ -24,13 +47,16 @@ Status: early and pre-release, used by its owner. It is not published to any reg
 | A Claude Code sign-in inside a container | `search` only. See [the live sampler](#the-live-sampler) |
 | Your code is Python, and the functions you bind are importable | See [What can be bound](#what-can-be-bound) |
 
-Run `spec-ledger doctor` to check all of this at once. It checks Python, git, Docker and the image, prints the exact command that fixes each failure, and exits non-zero when something blocks the tool (`--json` for scripts). A missing Docker or image blocks; a missing git repository only warns. The network is probed only when the image is missing, and only as advice.
+> [!TIP]
+> Run `spec-ledger doctor` to check all of this at once. It checks Python, git, Docker and the image, prints the exact command that fixes each failure, and exits non-zero when something blocks the tool (`--json` for scripts). A missing Docker or image blocks; a missing git repository only warns. The network is probed only when the image is missing, and only as advice.
 
-Your own code runs in a container on a read-only copy of the source roots, with no network. spec-ledger never runs it on your host.
+> [!NOTE]
+> Your own code runs in a container on a read-only copy of the source roots, with no network. spec-ledger never runs it on your host.
 
-## Install
+## 📦 Install
 
-The package is not on PyPI. Install it from a clone of this repository:
+> [!NOTE]
+> The package is not on PyPI. Install it from a clone of this repository:
 
 ```sh
 git clone <this repository> spec-ledger
@@ -47,9 +73,10 @@ uv tool install --from /path/to/spec-ledger spec-ledger
 
 The rest of this guide writes `spec-ledger`. From a clone without installing, write `uv run --project /path/to/spec-ledger spec-ledger` instead. Every command takes the project folder as its last argument and defaults to the current folder.
 
-The first `check` builds a container image from `python:3.12-slim` and your dependency files, so it needs the network once and takes a few seconds longer.
+> [!NOTE]
+> The first `check` builds a container image from `python:3.12-slim` and your dependency files, so it needs the network once and takes a few seconds longer.
 
-## The quick way: `spec-ledger start`
+## 🚀 The quick way: `spec-ledger start`
 
 ```sh
 cd path/to/your/project
@@ -58,13 +85,15 @@ spec-ledger start
 
 `start` runs `doctor` (a blocking failure stops it and prints the fix), proposes the configuration as `init --detect` does and asks before writing it, then serves the review page at **Set up**. That view lists the steps (configuration, accept clauses, bind, add examples, first check, search, finish), reads where you are from your files, and sends you to the Clauses view for each click. Every step can be skipped. **Run the first check** runs `check` as the command does. Close the page with Ctrl-C and `start` offers the optional live search (the sign-in command, run interactively, then the usual `search` question) and prints the CI line and the files to commit. The page's finish section shows the same, plus the agent-instructions line; `.spec-ledger/` ignores itself, so there is no `.gitignore` entry to add.
 
-`start` accepts nothing for you: clauses, bindings, examples and answers are each your click on the page. Progress is in `.spec-ledger/start.json`, which holds only skips and the doctor result; delete it and the page reads your files again.
+> [!IMPORTANT]
+> `start` accepts nothing for you: clauses, bindings, examples and answers are each your click on the page. Progress is in `.spec-ledger/start.json`, which holds only skips and the doctor result; delete it and the page reads your files again.
 
-For agents and CI: `spec-ledger start --yes --json` runs `doctor`, writes the detected configuration, runs `check` and prints `{"ok": ..., "steps": [{"name", "status"}], "results": {...}}`, plus `doctor_checks` with each fix when `doctor` blocks. Like `check`, it exits 1 when a clause failed; `ok` means the steps ran and nothing failed, not that every clause is verified (read `results`, or run `report`). It never accepts a clause, binds, confirms, adds an example or answers, and no flag makes it. Without `--yes`, `--json` refuses to write a configuration.
+> [!TIP]
+> For agents and CI: `spec-ledger start --yes --json` runs `doctor`, writes the detected configuration, runs `check` and prints `{"ok": ..., "steps": [{"name", "status"}], "results": {...}}`, plus `doctor_checks` with each fix when `doctor` blocks. Like `check`, it exits 1 when a clause failed; `ok` means the steps ran and nothing failed, not that every clause is verified (read `results`, or run `report`). It never accepts a clause, binds, confirms, adds an example or answers, and no flag makes it. Without `--yes`, `--json` refuses to write a configuration.
 
 The sections below are the same steps done by hand.
 
-## Add it to an existing project
+## 🧩 Add it to an existing project
 
 The example here is a project with a Kiro-style spec at `.kiro/specs/invoice-extractor/requirements.md` and code under `src/invoices/`. The spec is one of the public fixtures in [tests/fixtures/specs](../tests/fixtures/specs/README.md), under its MIT licence. The commands are the ones that were run. For a small Kiro project to run yourself, with a scripted search and an answer, see the [Kiro demo](../demo/kiro/README.md).
 
@@ -77,7 +106,7 @@ cd path/to/your/project
 spec-ledger init --detect
 ```
 
-`--detect` looks for spec layouts (Kiro `.kiro/specs/*/requirements.md`, Spec Kit `specs/*/spec.md`, OpenSpec `openspec/specs/**/spec.md`, a root `SPEC.md`, and as a last resort `docs/**/*.md`) and for Python source roots (`pyproject.toml` for setuptools, hatch and poetry, then a `src` folder; packages at the top of the project are not guessed, because `.` would copy your specs and tests, so pass `--source .` if you mean it). It prints what it found, validates the result, shows the file and the spec files it matches, and asks before writing. `--yes` skips the question for scripts. `--spec` and `--source` given with `--detect` replace the detected part. Nothing is written when you answer no, when a file already exists, or when the proposal does not load. The root `SPEC.md` layout has not been run on a real project. OpenSpec change proposals under `openspec/changes/` are not included ([Spec Kit and OpenSpec](#spec-kit-and-openspec)).
+`--detect` looks for spec layouts (Kiro `.kiro/specs/*/requirements.md`, Spec Kit `specs/*/spec.md`, OpenSpec `openspec/specs/**/spec.md`, a root `SPEC.md`, and as a last resort `docs/**/*.md`) and for Python source roots (`pyproject.toml` for setuptools, hatch and poetry, then a `src` folder; packages at the top of the project are not guessed, because `.` would copy your specs and tests, so pass `--source .` if you mean it). It prints what it found, validates the result, shows the file and the spec files it matches, and asks before writing. `--yes` skips the question for scripts. `--spec` and `--source` given with `--detect` replace the detected part. Nothing is written when you answer no, when a file already exists, or when the proposal does not load. The root `SPEC.md` layout has not been run on a real project. OpenSpec change proposals under `openspec/changes/` are not included ([Spec Kit and OpenSpec](#-spec-kit-and-openspec)).
 
 Or write it yourself:
 
@@ -110,7 +139,7 @@ Rules that the loader enforces, each with the error you would see:
 - Two specs that differ only in their extension, such as `a.md` and `a.txt`, would share one ledger and are an error.
 - Any key other than `specs`, `source_roots` and `limits` is an error, and a limit must be a whole number of at least 1.
 
-Spec Kit and OpenSpec layouts use the same config; [Spec Kit and OpenSpec](#spec-kit-and-openspec) shows a run of each. A pattern like `specs/*/*.md` would also pick up Spec Kit's `plan.md` and `tasks.md`, so name the file.
+Spec Kit and OpenSpec layouts use the same config; [Spec Kit and OpenSpec](#-spec-kit-and-openspec) shows a run of each. A pattern like `specs/*/*.md` would also pick up Spec Kit's `plan.md` and `tasks.md`, so name the file.
 
 `init` checks the `--spec` patterns before it writes anything (it does not check that the `--source` folders exist), so a pattern that matches nothing prints the error, exits 1 and leaves no file; run it again with the corrected pattern.
 
@@ -136,7 +165,10 @@ Each spec has a ledger beside it: `requirements.md` has `requirements.ledger.yam
 
 There are two ways to get clauses in. Use the page, or write the file.
 
-**On the page.** `spec-ledger review` prints a URL with a one-time token; open it, go to **Clauses**, edit the proposal if needed and press **Accept**. The page creates the ledger and appends the clause with the next id. **Discard** drops a block you do not want (it is remembered in the state folder), and **Discard all N proposed** drops every block listed under a spec at once; accept the clauses you want first. Stop the page with Ctrl-C. The page rewrites the ledger file, so commit or stash your own edits first.
+**On the page.** `spec-ledger review` prints a URL with a one-time token; open it, go to **Clauses**, edit the proposal if needed and press **Accept**. The page creates the ledger and appends the clause with the next id. **Discard** drops a block you do not want (it is remembered in the state folder), and **Discard all N proposed** drops every block listed under a spec at once; accept the clauses you want first. Stop the page with Ctrl-C.
+
+> [!WARNING]
+> The page rewrites the ledger file, so commit or stash your own edits first.
 
 **By hand.** Copy the anchor line from `read`. A ledger with two bound clauses, an example for each, and an invariant:
 
@@ -223,11 +255,18 @@ A binding is not run until it is confirmed as written. Until then `check` says `
 - **On the page:** `spec-ledger review`, then **Clauses**, then **Confirm binding** under the clause. The page shows the binding it is about to confirm.
 - **From the terminal:** `spec-ledger binding-hash path/to/requirements.ledger.yaml` prints `c1: confirmed: <hash>`. Paste the hash as `confirmed: <hash>` inside the binding. Any later edit to the binding changes the hash and needs confirming again.
 
-[Design](design.md#cli-and-review-page) calls the page a speed bump rather than a guarantee: a `confirmed` hash is just text in a file, and nothing proves who wrote it. Review the ledger in your diff.
+> [!CAUTION]
+> [Design](design.md#cli-and-review-page) calls the page a speed bump rather than a guarantee: a `confirmed` hash is just text in a file, and nothing proves who wrote it. Review the ledger in your diff.
 
 ### Add an example on the page
 
-A clause with a binding shows **Add an example** in the Clauses view. The boxes come from the binding: one per input, one per output, and a box for an expected error when the binding lists some. Every box starts empty, and the page never fills one from what your code returns. Type what goes in and what you expect to come out, then **Write the example, then run it**. The example is written to the ledger exactly as typed (`source: human`) before your code runs, and the page then says `pass` or `fail` for it. Each drawn form can be submitted once, so a reload or a double click does not write the example twice. A wrong expectation stays wrong in the ledger: you fix it by editing the file. Values outside the binding's types or ranges, blank or missing outputs, and an error the binding does not list are refused and nothing is written. If the binding is not confirmed yet, or Docker is not running, the example is saved and the page says it was not run. That `pass` is not a status: `report` and the Ledger view still give the clause's status, with its evidence and code hash.
+A clause with a binding shows **Add an example** in the Clauses view. The boxes come from the binding: one per input, one per output, and a box for an expected error when the binding lists some. Every box starts empty, and the page never fills one from what your code returns. Type what goes in and what you expect to come out, then **Write the example, then run it**. The example is written to the ledger exactly as typed (`source: human`) before your code runs, and the page then says `pass` or `fail` for it. Each drawn form can be submitted once, so a reload or a double click does not write the example twice. Values outside the binding's types or ranges, blank or missing outputs, and an error the binding does not list are refused and nothing is written. If the binding is not confirmed yet, or Docker is not running, the example is saved and the page says it was not run.
+
+> [!WARNING]
+> A wrong expectation stays wrong in the ledger: you fix it by editing the file.
+
+> [!NOTE]
+> That `pass` is not a status: `report` and the Ledger view still give the clause's status, with its evidence and code hash.
 
 ### 6. Check, and commit
 
@@ -256,19 +295,20 @@ In this run the first invariant, `len(vendor) <= len(name)`, was wrong, not the 
 | `<spec>.failures.yaml`, beside each ledger | `check`, `report --fresh`, the page | Yes. It is machine-written; do not edit it |
 | `.spec-ledger/` | The tool: evidence, open questions, search records, discarded blocks, event log | No. It writes its own `.gitignore` (`*`) inside, so you need no entry in yours |
 
-Deleting `.spec-ledger/` loses open questions and the event log, and a new search may not find the same ones ([design](design.md#record-formats)). Failures survive it, because they are in the committed file.
+> [!CAUTION]
+> Deleting `.spec-ledger/` loses open questions and the event log, and a new search may not find the same ones ([design](design.md#record-formats)). Failures survive it, because they are in the committed file.
 
 `report` marks each clause `[records not committed]` while a ledger, failures file or config differs from the last commit. That is its git check, and it is why you commit these files.
 
 ### What can be bound
 
-- **Python only** (Q-5). The tool and the code it checks are Python. There is no C or other-language back end in Phase 1.
-- **Importable functions only** (Q-10), called with the value types above. Code that needs an object, stored state, the clock, a file or a service needs a wrapper function in your repository that takes all of that as plain inputs, or its clauses stay `unchecked`. A rule about "now" needs the time as an input. The container has no network and no host files.
-- **Only the source roots are copied** into the container. Code outside them is not there.
-- **Dependencies** come from `uv.lock` if there is one (PyPI packages only; a git, URL or private-index package is refused), otherwise from `requirements*.txt` and `pyproject.toml` `dependencies`. `poetry.lock` and `Pipfile.lock` are not read, and `check` says so. This was confirmed with a function that imports `python-dateutil` declared in `pyproject.toml`: the image installed it and the example passed. The image is built with network access once; your code then runs without it.
+- 🐍 **Python only** (Q-5). The tool and the code it checks are Python. There is no C or other-language back end in Phase 1.
+- 📥 **Importable functions only** (Q-10), called with the value types above. Code that needs an object, stored state, the clock, a file or a service needs a wrapper function in your repository that takes all of that as plain inputs, or its clauses stay `unchecked`. A rule about "now" needs the time as an input. The container has no network and no host files.
+- 📁 **Only the source roots are copied** into the container. Code outside them is not there.
+- 📦 **Dependencies** come from `uv.lock` if there is one (PyPI packages only; a git, URL or private-index package is refused), otherwise from `requirements*.txt` and `pyproject.toml` `dependencies`. `poetry.lock` and `Pipfile.lock` are not read, and `check` says so. This was confirmed with a function that imports `python-dateutil` declared in `pyproject.toml`: the image installed it and the example passed. The image is built with network access once; your code then runs without it.
 - Methods, async functions and Python versions other than 3.12 are not covered ([design, open points](design.md#other-points)).
 
-## Spec Kit and OpenSpec
+## 📚 Spec Kit and OpenSpec
 
 Spec Kit and OpenSpec projects go through the same six steps. This section shows what differs. Each loop was run once, on one real spec per framework, copied from the public fixtures in [tests/fixtures/specs](../tests/fixtures/specs/README.md) (MIT) to the path its project keeps it at, with a small function written for the run. The commands are the ones that were run. Two small projects of our own, the [Spec Kit demo](../demo/spec-kit/README.md) and the [OpenSpec demo](../demo/openspec/README.md), run the loop through a scripted search and an answer, and CI runs them.
 
@@ -276,7 +316,7 @@ Spec Kit and OpenSpec projects go through the same six steps. This section shows
 
 The reader keeps its generic rules and adds a few that fire only on markers these tools write, so a Kiro or plain-Markdown file reads as before ([design: reading a spec](design.md#reading-a-spec-into-clauses)).
 
-**Spec Kit** (`specs/<feature>/spec.md`):
+#### Spec Kit (`specs/<feature>/spec.md`)
 
 - Each functional requirement (`**FR-001**: System MUST …`), success criterion (`**SC-001**`), edge case, key entity, assumption and Given/When/Then acceptance scenario is one clause. Edge cases written as questions are proposed too; discard or edit them when you accept.
 - The header block (`**Feature Branch**`, `**Created**`, `**Status**`, `**Input**`) is skipped as `metadata`, `**Why this priority**` and `**Independent Test**` as `story note`, and the `**Acceptance Scenarios**:` label as `label`. The label still shows as `under:` context of each scenario.
@@ -284,7 +324,7 @@ The reader keeps its generic rules and adds a few that fire only on markers thes
 - A clause holding `[NEEDS CLARIFICATION: …]` is shown with `needs clarification: …` by `read` and on the review page. It changes no status: accept the clause once the spec says what it means.
 - Each `Q: … → A: …` line of the `## Clarifications` log is one clause, carrying its question. Spec Kit's `clarify` also writes the answer into the requirements, so expect some overlap; discard what you do not want.
 
-**OpenSpec** (`openspec/specs/<capability>/spec.md`, nested capabilities included):
+#### OpenSpec (`openspec/specs/<capability>/spec.md`, nested capabilities included)
 
 - Each `### Requirement:` statement is one clause, and so is the `## Purpose` paragraph.
 - Each `#### Scenario:` is one clause: its GIVEN/WHEN/THEN/AND bullets together, with the requirement statement as `under:` context. Editing the statement changes the scenario's anchor; rewrapping it does not. A scenario list with a bullet that is not a step is read one clause per bullet.
@@ -412,7 +452,7 @@ openspec/specs/cli/spec.md c2: pass  1 of 1 examples
 
 and, once committed, `report` read `c1: property-checked` and `c2: example-verified`. A scenario maps to an example naturally: its WHEN is the `given` and its THEN the `expect`.
 
-## The daily loop
+## 🔁 The daily loop
 
 ```sh
 spec-ledger check        # run the examples and invariants, update the failures files
@@ -431,9 +471,12 @@ spec-ledger search       # find where candidate implementations disagree
 
 `report` without `--fresh` trusts stored evidence. If code, records or dependencies changed since the last `check`, it says so: `unchecked: out of date, changed: code; was pass at <hash>`. Run `check` or `report --fresh`.
 
-### Search, questions and answers
+### 🔍 Search, questions and answers
 
-`search` is the part that needs Claude Code. It tells you how many sessions it will start (3 clauses with confirmed bindings × 8 candidates = up to 24 in the invoice project), which "may count against your usage", and asks `Start them? [y/N]`. Only clauses whose binding is confirmed are searched; with none, it prints `Nothing to search: no clause has a confirmed binding.` and exits 1. It compares the candidates on probe inputs and reports where they differ, and the clause reads `ambiguous` until you answer.
+> [!IMPORTANT]
+> `search` is the part that needs Claude Code. It tells you how many sessions it will start (3 clauses with confirmed bindings × 8 candidates = up to 24 in the invoice project), which "may count against your usage", and asks `Start them? [y/N]`.
+
+Only clauses whose binding is confirmed are searched; with none, it prints `Nothing to search: no clause has a confirmed binding.` and exits 1. It compares the candidates on probe inputs and reports where they differ, and the clause reads `ambiguous` until you answer.
 
 Open the page's **Questions** view. Each question shows the input, each reading with how many candidates gave it, and these buttons:
 
@@ -472,9 +515,10 @@ A code change makes passes out of date (`changed: code`). The code hash covers t
 
 A failure stays until it is cleared, even after you change the code, because a quiet edit should not hide it. `check` writes `<spec>.failures.yaml` with the clause, the checks that failed, the seeds and cases to replay, and the hashes it was recorded under. A name leaves the list when that check later passes (a property failure also needs every stored case to pass again); a flaky one needs twenty passes in a row ([design: trust status](design.md#trust-status)). The invoice example above shows the whole cycle: failed, edited, passed, and the file back to `failures: []`.
 
-Deleting a failing check does not clear it. The clause stays `failing` until you confirm on the page's **Ledger** view that it was meant to go. The same applies to a removed or orphaned clause with a recorded failure, and to a binding changed while a failure is recorded. `report` lists these and exits 1 until you confirm.
+> [!IMPORTANT]
+> Deleting a failing check does not clear it. The clause stays `failing` until you confirm on the page's **Ledger** view that it was meant to go. The same applies to a removed or orphaned clause with a recorded failure, and to a binding changed while a failure is recorded. `report` lists these and exits 1 until you confirm.
 
-## Statuses and exit codes
+## 🚦 Statuses and exit codes
 
 The headline is the first row that applies ([design: trust status](design.md#trust-status)). Every status names its evidence tier and the code hash it was checked against, or says `not checked`.
 
@@ -501,20 +545,23 @@ The two verified rows say where the records came from and that authorship is not
 | `search` | Nothing is searchable; you answered no; it could not start; or any search did not complete |
 | `read`, `init`, `bind`, `binding-hash`, `review` | The input cannot be read or the command failed |
 
-`report` exited 0 for `unchecked` and for `orphaned` with no failure (both seen). By the design it also exits 0 for `ambiguous` and for `source changed` with no failure ([design](design.md#cli-and-review-page): treating other statuses as failures "belongs to later work").
+> [!NOTE]
+> `report` exited 0 for `unchecked` and for `orphaned` with no failure (both seen). By the design it also exits 0 for `ambiguous` and for `source changed` with no failure ([design](design.md#cli-and-review-page): treating other statuses as failures "belongs to later work").
 
-## Using it in CI
+## 🤖 Using it in CI
 
-Nothing in the repository runs spec-ledger on your project in CI yet; [.github/workflows/ci.yml](../.github/workflows/ci.yml) tests spec-ledger itself. What follows is built from commands that were run locally, not from a tested workflow.
+> [!WARNING]
+> Nothing in the repository runs spec-ledger on your project in CI yet; [.github/workflows/ci.yml](../.github/workflows/ci.yml) tests spec-ledger itself. What follows is built from commands that were run locally, not from a tested workflow.
 
-- **Docker down fails the run.** With the Docker daemon unreachable (tested with `DOCKER_HOST` set to a missing socket), `check` and `report` print `cannot run checks: ...`, show each clause as `unchecked`, and exit 1, so a gate on either command's exit code does not pass without having checked anything. `check` and `report --fresh` also exit 1 when the daemon answers but the image cannot be built (tested with a `docker` whose build fails). A plain `report` only asks the daemon, so in that case it still exits 0 with the clauses `unchecked`; for a clause with stored evidence it may also try the build to say whether the evidence is current. Gate on `check` or `report --fresh`, not on a plain `report`. A project where no clause has a confirmed, runnable binding and something to run needs no Docker and is unaffected.
-- **A project with no ledgers exits 0.** `report` prints an unchecked line for each spec with no ledger, or a ledger with no accepted clause, and exits 0, so a gate on `report` passes with nothing checked. Use `check --strict`, which exits 1 when there is no clause to check.
-- **`check --strict`** also fails for a clause with no binding or an unchecked output field, which you may have on purpose while adopting the tool. Use it as the gate once every clause you keep is bound; until then gate on `check` alone.
+- 🐳 **Docker down fails the run.** With the Docker daemon unreachable (tested with `DOCKER_HOST` set to a missing socket), `check` and `report` print `cannot run checks: ...`, show each clause as `unchecked`, and exit 1, so a gate on either command's exit code does not pass without having checked anything. `check` and `report --fresh` also exit 1 when the daemon answers but the image cannot be built (tested with a `docker` whose build fails). A plain `report` only asks the daemon, so in that case it still exits 0 with the clauses `unchecked`; for a clause with stored evidence it may also try the build to say whether the evidence is current. Gate on `check` or `report --fresh`, not on a plain `report`. A project where no clause has a confirmed, runnable binding and something to run needs no Docker and is unaffected.
+- 📭 **A project with no ledgers exits 0.** `report` prints an unchecked line for each spec with no ledger, or a ledger with no accepted clause, and exits 0, so a gate on `report` passes with nothing checked. Use `check --strict`, which exits 1 when there is no clause to check.
+- 🔒 **`check --strict`** also fails for a clause with no binding or an unchecked output field, which you may have on purpose while adopting the tool. Use it as the gate once every clause you keep is bound; until then gate on `check` alone.
 - The runner needs Docker, `uv`, Python 3.12 and a clone of spec-ledger. The first run builds an image and needs the network; your code then runs with none. The repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as a failure; copy that idea.
 - Commit the failures files. A fresh clone with no failures file reads as no failures ([design, open points](design.md#open-until-the-build-needs-them)), and a failure you never committed can be removed unnoticed.
 - A fresh clone has no `.spec-ledger/`, so open questions and stored evidence are gone: `check` first, then `report`. Only the search line shows that a search is missing, and `report` does not fail on it.
 
-A sketch, not tested as a workflow:
+> [!CAUTION]
+> A sketch, not tested as a workflow:
 
 ```yaml
 - run: uv tool install --from ./tools/spec-ledger spec-ledger    # a clone of this repository
@@ -522,15 +569,15 @@ A sketch, not tested as a workflow:
 - run: spec-ledger check --strict
 ```
 
-## Limits
+## 🚧 Limits
 
-- **Early, pre-release.** It is used by its owner, is not on a registry, has had no external users and has not passed Phase 1. Command names and file formats are provisional ([design](design.md#cli-and-review-page)).
-- **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. `check` and `report` exit 1 when Docker cannot be reached and a clause has something to run. Other container engines are not supported.
-- **Python only, importable functions only**, and a closed set of value types ([above](#what-can-be-bound)).
-- **Spec layouts.** Kiro, Spec Kit and OpenSpec files and generic Markdown are read, and the reader is tested on real public specs of each ([fixtures](../tests/fixtures/specs/README.md)). The whole loop was run on one spec per framework ([Spec Kit and OpenSpec](#spec-kit-and-openspec)). OpenSpec change proposals are not read, and the root `SPEC.md` layout has not been run on a real project. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.
-- **No editor for examples and invariants.** You write them in the ledger file. The page can only accept clauses, confirm bindings and text, answer questions and confirm removals.
-- **A search finds only what the sampled candidates disagree on.** When they all agree, no question is raised, and the clause can still read verified. The [trial results](side-by-side-results.md) show such agreement.
-- **Authorship is not established.** A decision, a `confirmed` hash and a ledger edit can be written by a person or an agent with a shell, and the tool cannot tell. Read the diff of every ledger change; the `[records not committed]` flag is the only mark.
+- 🌱 **Early, pre-release.** It is used by its owner, is not on a registry, has had no external users and has not passed Phase 1. Command names and file formats are provisional ([design](design.md#cli-and-review-page)).
+- 🐳 **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. `check` and `report` exit 1 when Docker cannot be reached and a clause has something to run. Other container engines are not supported.
+- 🐍 **Python only, importable functions only**, and a closed set of value types ([above](#what-can-be-bound)).
+- 📚 **Spec layouts.** Kiro, Spec Kit and OpenSpec files and generic Markdown are read, and the reader is tested on real public specs of each ([fixtures](../tests/fixtures/specs/README.md)). The whole loop was run on one spec per framework ([Spec Kit and OpenSpec](#-spec-kit-and-openspec)). OpenSpec change proposals are not read, and the root `SPEC.md` layout has not been run on a real project. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.
+- ✍️ **No editor for examples and invariants.** You write them in the ledger file. The page can only accept clauses, confirm bindings and text, answer questions and confirm removals.
+- 🔍 **A search finds only what the sampled candidates disagree on.** When they all agree, no question is raised, and the clause can still read verified. The [trial results](side-by-side-results.md) show such agreement.
+- 👤 **Authorship is not established.** A decision, a `confirmed` hash and a ledger edit can be written by a person or an agent with a shell, and the tool cannot tell. Read the diff of every ledger change; the `[records not committed]` flag is the only mark.
 
 ### The live sampler
 
@@ -540,9 +587,14 @@ A sketch, not tested as a workflow:
 docker run --rm -it --volume spec-ledger-claude-login:/home/node/.claude spec-ledger-sampling:<tag> claude
 ```
 
-Run it, sign in, then run `search` again. The command above is taken from the code. The sampler, the sign-in and a real search have not been run: the module's own header says "no real session has been run", and the [design](design.md#other-points) lists the container sign-in as not checked. The image is built on the first `search` (it needs the network), so the sign-in command's image does not exist before that. If `search` stops at the sign-in message, run the command it prints. Until someone runs it end to end, treat this part as unconfirmed. To see the rest of the loop without it, use the [demo's](../demo/README.md) scripted sampler.
+Run it, sign in, then run `search` again. The command above is taken from the code.
 
-### Gaps you may hit
+> [!WARNING]
+> The sampler, the sign-in and a real search have not been run: the module's own header says "no real session has been run", and the [design](design.md#other-points) lists the container sign-in as not checked. The image is built on the first `search` (it needs the network), so the sign-in command's image does not exist before that. Until someone runs it end to end, treat this part as unconfirmed.
+
+If `search` stops at the sign-in message, run the command it prints. To see the rest of the loop without it, use the [demo's](../demo/README.md) scripted sampler.
+
+### 🛟 Gaps you may hit
 
 These are in the code on `main`.
 

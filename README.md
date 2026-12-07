@@ -22,8 +22,8 @@ with [uv](https://docs.astral.sh/uv/), and runs code under test in [Docker](http
 - 🔀 Samples candidate implementations and shows the inputs where they disagree.
 - ✍️ Records each answer as an example or a decision on a review page served on your machine.
 - 🔒 Marks a clause verified only when the deterministic checks pass, naming the evidence tier and code hash.
-- 🩺 Checks your machine with `doctor` and proposes a configuration from your folder's layout with
-  `init --detect`.
+- 🩺 Sets up a project with `start`: checks your machine, proposes a configuration from the folder's layout,
+  then guides you through a Set up page.
 
 <p align="center">
   <a href="https://kiro.dev/docs/specs/"><img src="https://kiro.dev/icon.svg" alt="Kiro" height="22"></a>&nbsp;
@@ -63,15 +63,19 @@ with [uv](https://docs.astral.sh/uv/), and runs code under test in [Docker](http
 
 ## Quick Start
 
-Install from source and check that your machine can run it:
+Install from source, then run the guided setup in your project:
 
 ```sh
 git clone https://github.com/awalsh128/spec-ledger.git
 cd spec-ledger
 uv sync
-uv run spec-ledger --help
-uv run spec-ledger doctor   # checks Python, git, Docker and the image; prints the fix for each failure
+uv tool install --from . spec-ledger   # puts spec-ledger on your PATH
+spec-ledger doctor                     # checks Python, git, Docker and the image; prints the fix for each failure
+cd path/to/your/project
+spec-ledger start                      # doctor, detected config, then a guided Set up page
 ```
+
+`start --yes --json` runs the same setup without questions, for agents and CI.
 
 To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md).
 [demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a
@@ -79,17 +83,19 @@ binding, check an example, search for disagreement, answer the question.
 
 ## Requirements
 
-Python 3.12 or later and uv. Docker for `check`, `search` and `report`.
+Python 3.12 or later and uv. Docker for `check`, `search` and `report`, and a
+[Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for `search`.
 
 ## Usage
 
-Run each command as `uv run spec-ledger <command>`; `--help` on any command lists its options.
+Run each command as `spec-ledger <command>` (or `uv run spec-ledger <command>` from the clone); `--help` on any command lists its options.
 
 ### Commands
 
 | Command        | Does                                                                          |
 | -------------- | ----------------------------------------------------------------------------- |
 | `read`         | Propose clauses from Markdown specs                                           |
+| `start`        | Guided setup: doctor, detected configuration, then the Set up page; `--yes --json` for agents and CI |
 | `doctor`       | Check this machine can run spec-ledger, and print the fix for each failure    |
 | `init`         | Write the configuration file; `--detect` proposes it from the folder's layout |
 | `bind`         | Draft a binding from a function's signature                                   |

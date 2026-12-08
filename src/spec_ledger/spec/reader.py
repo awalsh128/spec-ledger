@@ -281,7 +281,7 @@ class _Walker:
         if kind:
             self.skipped.append(SkippedBlock(kind, self._line_of(paragraphs[0])))
             return False
-        self._add_clause(text, paragraphs[0], context)
+        self._add_clause(text, paragraphs, context)
         if self.headings and self.headings[-1][1].startswith(OPENSPEC_REQUIREMENT):
             path = tuple(heading for _, heading in self.headings)
             if self.requirement is None or self.requirement[0] != path:
@@ -301,21 +301,21 @@ class _Walker:
         path = tuple(heading for _, heading in self.headings)
         under = self.requirement is not None and path[: len(self.requirement[0])] == self.requirement[0]
         context = (self.requirement[1],) if under else ()
-        self._add_clause("\n".join(_inline_text(step) for step in steps), steps[0], context)
+        self._add_clause("\n".join(_inline_text(step) for step in steps), steps, context)
         return True
 
-    def _add_clause(self, text: str, first: SyntaxTreeNode, context: tuple[str, ...]) -> None:
+    def _add_clause(self, text: str, paragraphs: list[SyntaxTreeNode], context: tuple[str, ...]) -> None:
         # A changed rule above a condition changes what the condition means.
         normalized = "\0".join(" ".join(part.split()) for part in (*context, text))
         self.clauses.append(
             ProposedClause(
                 headings=tuple(heading for _, heading in self.headings),
                 text=text,
-                line=self._line_of(first),
+                line=self._line_of(paragraphs[0]),
                 hash=hashlib.sha256(normalized.encode()).hexdigest(),
                 context=context,
                 needs_clarification=tuple(
-                    " ".join(marker.split()) for marker in NEEDS_CLARIFICATION.findall(text)
+                    " ".join(marker.split()) for paragraph in paragraphs for marker in _prose_markers(paragraph)
                 ),
             )
         )
@@ -361,6 +361,41 @@ def _lead_in(paragraph: SyntaxTreeNode) -> tuple[str, ...]:
     if not visible.rstrip().rstrip("*_`").endswith(":"):
         return ()
     return (text,)
+
+
+def _prose_markers(paragraph: SyntaxTreeNode) -> list[str]:
+    """The text of each [NEEDS CLARIFICATION] marker in the paragraph's prose (Q-372).
+
+    A marker that opens inside an inline code span quotes the marker rather than leaving a question open, so
+    it is left out. The text is rebuilt from markdown-it's inline tokens, which say where each code span is;
+    a prose marker may still hold a code span, so a match is dropped only when it opens inside one.
+    """
+    pieces: list[str] = []
+    code_spans: list[range] = []
+    length = 0
+    tokens = [token for node in paragraph.children if node.type == "inline" for token in node.token.children or []]
+    for token in tokens:
+        if token.type in ("softbreak", "hardbreak"):
+            piece = "\n"
+        elif token.type == "code_inline":
+            piece = f"{token.markup}{token.content}{token.markup}"
+            code_spans.append(range(length, length + len(piece)))
+        else:
+            piece = token.content or token.markup
+        pieces.append(piece)
+        length += len(piece)
+    prose = "".join(pieces)
+
+    markers = []
+    position = 0
+    while found := NEEDS_CLARIFICATION.search(prose, position):
+        if any(found.start() in span for span in code_spans):
+            # Look again just past the quoted marker's opening, so a quote cannot swallow a later marker.
+            position = found.start() + 1
+            continue
+        markers.append(found.group(1))
+        position = found.end()
+    return markers
 
 
 def _inline_text(node: SyntaxTreeNode) -> str:

@@ -1,0 +1,246 @@
+version: 1
+clauses:
+  - id: c1
+    text: "A Spec Kit paragraph that starts with `**Why this priority**:` or `**Independent Test**:` is skipped as a story\nnote, not proposed as a clause."
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Reading a spec into clauses
+      hash: 54de31f1696657cf4f428e698ad5a2e4c4d0580d7d26a2bc12eaf943da67c574
+    binding:
+      call: spec_ledger.spec.reader:_not_a_clause
+      inputs:
+        text:
+          type: str
+      outputs:
+        skipped_as:
+          type: optional
+          of:
+            type: enum
+            values:
+              - metadata
+              - story note
+              - label
+              - template line
+      errors: []
+      confirmed: a54897bf5584f32cd07f91d564ef8e2b32fd21e873a725a42da9c715bca08ff4
+  - id: c2
+    text: "A Spec Kit header block, made of `**Feature Branch**:`, `**Created**:`, `**Status**:` and `**Input**:` lines, is\nskipped as metadata."
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Reading a spec into clauses
+      hash: 5f0dbe84211d4d42f1f7f81a2696a24555105ced70aab6cfb2180c22176120a3
+    binding:
+      call: spec_ledger.spec.reader:_not_a_clause
+      inputs:
+        text:
+          type: str
+      outputs:
+        skipped_as:
+          type: optional
+          of:
+            type: enum
+            values:
+              - metadata
+              - story note
+              - label
+              - template line
+      errors: []
+      confirmed: a54897bf5584f32cd07f91d564ef8e2b32fd21e873a725a42da9c715bca08ff4
+  - id: c3
+    text: The `**Acceptance Scenarios**:` label is skipped as a label, and stays the context of the scenarios under it.
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Reading a spec into clauses
+      hash: 2baea6906b2c393135310208ac201a57dfb1f3d5be1a0b7307acd1d395fa4210
+    binding:
+      call: spec_ledger.spec.reader:_not_a_clause
+      inputs:
+        text:
+          type: str
+      outputs:
+        skipped_as:
+          type: optional
+          of:
+            type: enum
+            values:
+              - metadata
+              - story note
+              - label
+              - template line
+      errors: []
+      confirmed: a54897bf5584f32cd07f91d564ef8e2b32fd21e873a725a42da9c715bca08ff4
+  - id: c4
+    text: "A paragraph that carries none of the Spec Kit markers is proposed as a clause, so a Kiro or plain-Markdown file\nreads as it did before the framework rules."
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Reading a spec into clauses
+      hash: 916e8b50f8b7262273480b7cee7b1a98ace3b3a24652052dc919d8b9c7516f11
+    binding:
+      call: spec_ledger.spec.reader:_not_a_clause
+      inputs:
+        text:
+          type: str
+      outputs:
+        skipped_as:
+          type: optional
+          of:
+            type: enum
+            values:
+              - metadata
+              - story note
+              - label
+              - template line
+      errors: []
+      confirmed: a54897bf5584f32cd07f91d564ef8e2b32fd21e873a725a42da9c715bca08ff4
+  - id: c5
+    text: 'A clause containing `[NEEDS CLARIFICATION: …]` carries the marker text, and the marker changes no status.'
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Reading a spec into clauses
+      hash: 570b257a1460292055ae31477d27e88aa14ebc22f0144728c6c73c9278ebcd90
+  - id: c6
+    text: "In an OpenSpec file, a list under a `Scenario:` heading whose every item starts with GIVEN, WHEN, THEN, AND or\nBUT is one clause, its steps joined, with the statement under the nearest `Requirement:` heading as context."
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Reading a spec into clauses
+      hash: bdcb050cb6d611349449e7e895f7a6575919dd5ed1c74d611705916726a339ec
+  - id: c7
+    text: "A clause's anchor hash covers its context (its parent items and a lead-in paragraph ending in a colon) as well\nas its text, after whitespace normalization."
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Reading a spec into clauses
+      hash: 420b87cfbd917df483e15d826dd9bc8b52416de0da49a00007674b278b97bf90
+  - id: c8
+    text: "A decimal's places are the digits after the point that carry a value: trailing zeros are not places, so\n`1.2300` has two."
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Values
+      hash: 6299993bf6ab359668d4bae25157edc9d69eadb95e0c64d09fa624cdbacbc30d
+    binding:
+      call: spec_ledger.spec.values:decimal_places
+      inputs:
+        number:
+          type: decimal
+          min: '-1000000'
+          max: '1000000'
+      outputs:
+        places:
+          type: int
+      errors: []
+      confirmed: 8243bbc199ec4a5cb2d20c2aae31049cd37b7f381a95e51f936bba3a62be6240
+  - id: c9
+    text: "Decimals are compared exactly and never rounded, so a question shows two decimals the same way exactly when they\nare equal: `144.0` reads as `144.00` does, and `144.004` does not."
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Values
+      hash: 7de0f1f2d76c93482275565c9f7a69e4db117513fc7e5a696dc29af59799cb9a
+    binding:
+      call: spec_ledger.ambiguity.search:shown_value
+      inputs:
+        value:
+          type: decimal
+          min: '-1000000'
+          max: '1000000'
+      outputs:
+        shown:
+          type: str
+      errors: []
+      confirmed: 2092c8c22f6c6a8c5568da51ed72116c86cb73218496dce60de5de49d814e186
+  - id: c10
+    text: "The code of a candidate is taken from its reply only when the reply holds exactly one fenced block; a reply with\nnone, or with more than one, gives no code."
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Candidate sampling
+      hash: 002781524a3cd50f2354690da2b7c70a64219bd4ed76844bac36712627801c3e
+    binding:
+      call: spec_ledger.ambiguity.sampler:extract_code
+      inputs:
+        text:
+          type: str
+      outputs:
+        code:
+          type: optional
+          of:
+            type: str
+      errors: []
+      confirmed: 7a058a93d3a165bfa51dcb93a2332b1ab1797ae992f351a8f10644024ba8eeed
+  - id: c11
+    text: "The headline is the first row that applies, in this order: source changed, failing, ambiguous,\nproperty-checked, example-verified, human-confirmed. When none applies, the clause is unchecked."
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Trust status
+      hash: 07146783dc4c4fadef6eaa701af2b974727b12d1592410a53c627985ec6490f7
+  - id: c12
+    text: 'An orphaned clause sits outside that order: it is never verified, and a recorded failure shows under it.'
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Trust status
+      hash: 8cb8effbff5bef53b97da45222e46fb8657ceea84d16e4eb985fbe4551a18146
+  - id: c13
+    text: 'A failure stays until a later check clears it: evidence going out of date does not remove it.'
+    anchor:
+      file: spec.md
+      headings:
+        - spec-ledger's own spec (pilot)
+        - Trust status
+      hash: ed45bf2597df0702b6be958b73ffc6bcb0cff997e2597a995db6ef5ebd18f2eb
+examples:
+  - id: e1
+    clause: c1
+    given:
+      text: '**Why this priority**: it is the core of the feature.'
+    expect:
+      skipped_as: story note
+    source: human
+  - id: e2
+    clause: c1
+    given:
+      text: '**Independent test**: it is the core of the feature.'
+    expect:
+      skipped_as: story note
+    source: human
+  - id: e3
+    clause: c3
+    given:
+      text: '**Acceptance scenarios**:'
+    expect:
+      skipped_as: label
+    source: human
+  - id: e4
+    clause: c4
+    given:
+      text: A shopper pays.
+    expect:
+      skipped_as: 'null'
+    source: human
+  - id: e5
+    clause: c8
+    given:
+      number: '1.2300'
+    expect:
+      places: '2'
+    source: human

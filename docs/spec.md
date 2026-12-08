@@ -18,7 +18,8 @@
 - The `**Acceptance Scenarios**:` label is skipped as a label, and stays the context of the scenarios under it.
 - A paragraph that carries none of the Spec Kit markers is proposed as a clause, so a Kiro or plain-Markdown file
   reads as it did before the framework rules.
-- A clause containing `[NEEDS CLARIFICATION: …]` carries the marker text, and the marker changes no status.
+- A clause whose prose contains `[NEEDS CLARIFICATION: …]` carries the marker text, and the marker changes no status.
+  A marker quoted in a code span or a code block flags nothing.
 - In an OpenSpec file, a list under a `Scenario:` heading whose every item starts with GIVEN, WHEN, THEN, AND or
   BUT is one clause, its steps joined, with the statement under the nearest `Requirement:` heading as context.
 - A clause's anchor hash covers its context (its parent items and a lead-in paragraph ending in a colon) as well

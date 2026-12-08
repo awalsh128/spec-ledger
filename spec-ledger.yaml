@@ -1,0 +1,2 @@
+source_roots: [src]
+specs: [docs/spec.md]

@@ -114,6 +114,11 @@ jobs:
         run: uv run pytest -c tests/oracle/pytest.ini tests/oracle -rs 2>&1 | tee "$RUNNER_TEMP/oracle.log"
         shell: bash
 
+      # The pilot spec of spec-ledger itself (docs/spec.md). Not strict: unaccepted or unbound clauses
+      # report unchecked and pass; a failing clause fails the build.
+      - name: Report the trust status of spec-ledger's own spec
+        run: uv run spec-ledger report --fresh
+
       - name: Fail if container tests were skipped
         run: |
           if grep -h "SKIPPED.*Docker" "$RUNNER_TEMP/suite.log" "$RUNNER_TEMP/oracle.log"; then

@@ -555,6 +555,8 @@ The two verified rows say where the records came from and that authorship is not
 
 > [!WARNING]
 > Nothing in the repository runs spec-ledger on your project in CI yet; [.github/workflows/ci.yml](../.github/workflows/ci.yml) tests spec-ledger itself. What follows is built from commands that were run locally, not from a tested workflow.
+>
+> spec-ledger does check its own spec: CI runs `uv run spec-ledger report --fresh`, not strict, on the pilot spec [docs/spec.md](spec.md) and its ledger. Only that step is tested; the `check --strict` gate below is not.
 
 - 🐳 **Docker down fails the run.** With the Docker daemon unreachable (tested with `DOCKER_HOST` set to a missing socket), `check` and `report` print `cannot run checks: ...`, show each clause as `unchecked`, and exit 1, so a gate on either command's exit code does not pass without having checked anything. `check` and `report --fresh` also exit 1 when the daemon answers but the image cannot be built (tested with a `docker` whose build fails). A plain `report` only asks the daemon, so in that case it still exits 0 with the clauses `unchecked`; for a clause with stored evidence it may also try the build to say whether the evidence is current. Gate on `check` or `report --fresh`, not on a plain `report`. A project where no clause has a confirmed, runnable binding and something to run needs no Docker and is unaffected.
 - 📭 **A project with no ledgers exits 0.** `report` prints an unchecked line for each spec with no ledger, or a ledger with no accepted clause, and exits 0, so a gate on `report` passes with nothing checked. Use `check --strict`, which exits 1 when there is no clause to check.

@@ -3,6 +3,8 @@ name = "spec-ledger"
 version = "0.0.0"
 description = "Find where a Markdown spec is ambiguous and record how each clause is known to hold"
 readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
 requires-python = ">=3.12"
 dependencies = [
     "markdown-it-py>=4.3.0",

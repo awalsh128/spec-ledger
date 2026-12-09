@@ -495,6 +495,7 @@ Other editors use a plugin or a config file, kept in the repository so these doc
 | Editor | Files | Tested in CI |
 | --- | --- | --- |
 | JetBrains IDEs 2024.2 or later (plugin, with LSP4IJ) | [`editors/jetbrains`](../editors/jetbrains) | Build, unit tests and the plugin verifier; behaviour by hand |
+| Zed (extension) | [`editors/zed`](../editors/zed) | Build and unit tests; behaviour by hand |
 | Neovim 0.11 or later | [`editors/neovim`](../editors/neovim) | Yes, headless, lowest supported and latest release |
 | Emacs 29 or later (eglot) | [`editors/emacs`](../editors/emacs) | Yes, batch mode |
 | Helix | [`editors/helix`](../editors/helix) | No; check with `hx --health markdown` |

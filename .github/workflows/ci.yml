@@ -348,6 +348,40 @@ jobs:
           retention-days: 14
           if-no-files-found: error
 
+  # Tests and lints the Zed extension and builds it for the WebAssembly target Zed loads. Nothing is published.
+  zed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # Checkout only
+    defaults:
+      run:
+        working-directory: editors/zed
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # rustup reads the toolchain, target and components from rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Lint
+        run: |
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo clippy --locked --release --target wasm32-wasip2 -- -D warnings
+
+      - name: Unit tests
+        run: cargo test --locked
+
+      - name: Build the extension
+        run: cargo build --locked --release --target wasm32-wasip2
+
   # Freezes the CLI and language server per platform with PyInstaller and tests the binary. Artifacts only:
   # nothing is released or signed here.
   binary:

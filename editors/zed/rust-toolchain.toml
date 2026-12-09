@@ -1,0 +1,5 @@
+# Zed builds extensions for WebAssembly with the WASI preview 2 interface.
+[toolchain]
+channel = "stable"
+targets = ["wasm32-wasip2"]
+components = ["clippy", "rustfmt"]

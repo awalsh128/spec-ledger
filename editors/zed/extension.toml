@@ -1,0 +1,11 @@
+id = "spec-ledger"
+name = "spec-ledger"
+description = "Clause statuses, with their evidence and code hash, for Markdown specs checked by spec-ledger."
+version = "0.0.0"
+schema_version = 1
+authors = ["awalsh128"]
+repository = "https://github.com/awalsh128/spec-ledger"
+
+[language_servers.spec-ledger]
+name = "spec-ledger"
+languages = ["Markdown"]

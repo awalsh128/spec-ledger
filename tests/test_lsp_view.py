@@ -1,5 +1,7 @@
 """What the language server shows for a report: diagnostics, status lines above clauses and hovers."""
 
+from pathlib import Path
+
 import pytest
 from lsprotocol import types
 
@@ -9,6 +11,9 @@ from spec_ledger.lsp import view
 from spec_ledger.spec.reader import MATCHED, ORPHANED, SOURCE_CHANGED, ClauseEdit
 
 SPEC = "pricing.md"
+ROOT = Path("/work/project")
+SPEC_PATH = ROOT / SPEC
+URI = SPEC_PATH.as_uri()
 CODE_HASH = "a" * 64
 # A verified line names the hash it was checked at, which is the current code hash.
 VERIFIED_LINE = f"example-verified: 2 of 2 examples at {CODE_HASH[:12]}; search: not searched"
@@ -34,7 +39,7 @@ def report(*statuses, errors=()):
 def test_report_diagnostics_status_needing_attention_is_shown_on_the_clause_line(headline, severity):
     found = report(status(headline, f"{headline}: something"))
 
-    (diagnostic,) = view.report_diagnostics(found, SPEC)
+    (diagnostic,) = view.report_diagnostics(found, SPEC, SPEC_PATH)
 
     assert diagnostic.severity == severity
     assert diagnostic.range.start.line == 2
@@ -45,7 +50,7 @@ def test_report_diagnostics_status_needing_attention_is_shown_on_the_clause_line
 def test_report_diagnostics_settled_or_unchecked_status_is_not_shown(headline):
     found = report(status(headline))
 
-    diagnostics = view.report_diagnostics(found, SPEC)
+    diagnostics = view.report_diagnostics(found, SPEC, SPEC_PATH)
 
     assert diagnostics == []
 
@@ -53,21 +58,24 @@ def test_report_diagnostics_settled_or_unchecked_status_is_not_shown(headline):
 def test_report_diagnostics_orphaned_clause_is_shown_on_the_first_line():
     found = report(status("orphaned", "orphaned: not checked", spec_line=None))
 
-    (diagnostic,) = view.report_diagnostics(found, SPEC)
+    (diagnostic,) = view.report_diagnostics(found, SPEC, SPEC_PATH)
 
     assert (diagnostic.range.start.line, diagnostic.severity) == (0, types.DiagnosticSeverity.Warning)
 
 
-def test_report_diagnostics_error_naming_the_spec_is_an_error_on_the_first_line():
-    found = report(errors=[f"{SPEC}: record error", "other.md: cannot be read"])
+def test_report_diagnostics_error_about_the_spec_file_is_an_error_on_the_first_line():
+    error = f"{SPEC_PATH}: cannot be read: denied"
+    # Errors about other files, one whose name ends in this spec's, are not this spec's.
+    others = [f"{ROOT / 'other-pricing.md'}: cannot be read: denied", "cannot run checks: no docker"]
+    found = report(errors=[error, *others])
 
-    (diagnostic,) = view.report_diagnostics(found, SPEC)
+    (diagnostic,) = view.report_diagnostics(found, SPEC, SPEC_PATH)
 
-    assert (diagnostic.message, diagnostic.severity) == (f"{SPEC}: record error", types.DiagnosticSeverity.Error)
+    assert (diagnostic.message, diagnostic.severity) == (error, types.DiagnosticSeverity.Error)
 
 
 def test_report_diagnostics_no_report_yet_shows_nothing():
-    diagnostics = view.report_diagnostics(None, SPEC)
+    diagnostics = view.report_diagnostics(None, SPEC, SPEC_PATH)
 
     assert diagnostics == []
 
@@ -82,13 +90,22 @@ def test_edit_diagnostics_clause_edit_warns_and_names_what_it_holds_now():
     assert diagnostic.message == "c1: this edit will need re-accepting; it is example-verified now and loses that evidence"
 
 
-@pytest.mark.parametrize("headline", ["unchecked", "failing", "ambiguous"])
-def test_edit_diagnostics_clause_holding_no_evidence_does_not_say_it_loses_some(headline):
+@pytest.mark.parametrize(
+    ("headline", "label"),
+    [
+        ("unchecked", "unchecked"),
+        ("failing", "failing"),
+        ("ambiguous", "ambiguous"),
+        ("source_changed", "source changed"),
+        ("orphaned", "orphaned"),
+    ],
+)
+def test_edit_diagnostics_clause_holding_no_evidence_does_not_say_it_loses_some(headline, label):
     changes = (ClauseEdit("c1", MATCHED, SOURCE_CHANGED, 3),)
 
     (diagnostic,) = view.edit_diagnostics(changes, report(status(headline)), SPEC)
 
-    assert diagnostic.message == f"c1: this edit will need re-accepting; it is {headline} now"
+    assert diagnostic.message == f"c1: this edit will need re-accepting; it is {label} now"
 
 
 def test_edit_diagnostics_deleted_clause_warns_on_the_first_line():
@@ -155,12 +172,13 @@ def test_hover_text_line_without_a_clause_is_none():
     assert text is None
 
 
-def test_status_items_gives_each_clause_line_headline_and_summary():
+def test_spec_statuses_gives_each_clause_line_headline_and_summary_with_the_code_hash():
     found = report(status("example_verified", VERIFIED_LINE), status(clause="c2", spec_line=None))
 
-    items = view.status_items(found, SPEC)
+    params = view.spec_statuses(found, SPEC, URI)
 
-    assert items == [
+    assert (params["uri"], params["codeHash"]) == (URI, CODE_HASH)
+    assert params["statuses"] == [
         {
             "clause": "c1",
             "line": 3,
@@ -176,7 +194,37 @@ def test_status_items_gives_each_clause_line_headline_and_summary():
     ]
 
 
-def test_status_items_no_report_yet_is_empty():
-    items = view.status_items(None, SPEC)
+def test_spec_statuses_no_report_yet_has_no_statuses_or_hash():
+    params = view.spec_statuses(None, SPEC, URI)
 
-    assert items == []
+    assert params == {"uri": URI, "codeHash": None, "statuses": []}
+
+
+@pytest.mark.parametrize(
+    ("line", "expected"),
+    [(1, []), (2, ["c1", "c3"]), (3, [])],
+    ids=["line-before", "block-start", "line-after"],
+)
+def test_clauses_at_gives_the_clauses_whose_block_starts_on_the_line(line, expected):
+    found = report(status(clause="c1"), status(clause="c2", spec_line=None), status(clause="c3"))
+
+    clauses = view.clauses_at(found, SPEC, line)
+
+    assert [found.clause for found in clauses] == expected
+
+
+@pytest.mark.parametrize(
+    ("arguments", "expected"),
+    [
+        (({"spec": SPEC, "clause": "c1"},), view.ReviewFocus(SPEC, "c1")),
+        (({"spec": SPEC},), view.ReviewFocus(SPEC, None)),
+        (({"spec": 3, "clause": ["c1"]},), view.ReviewFocus()),
+        (("c1",), view.ReviewFocus()),
+        ((), view.ReviewFocus()),
+    ],
+    ids=["spec-and-clause", "spec-only", "not-strings", "not-an-object", "none"],
+)
+def test_parse_focus_keeps_only_string_spec_and_clause(arguments, expected):
+    focus = view.parse_focus(arguments)
+
+    assert focus == expected

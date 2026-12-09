@@ -5,7 +5,8 @@
 command = "spec-ledger"
 args = ["lsp"]
 
-# Listing marksman keeps Helix's own Markdown server running beside it.
+# Replacing the list drops Helix's defaults, so they are listed again: those of Helix 25.07.1
+# (https://github.com/helix-editor/helix/blob/25.07.1/languages.toml).
 [[language]]
 name = "markdown"
-language-servers = ["marksman", "spec-ledger"]
+language-servers = ["marksman", "markdown-oxide", "spec-ledger"]

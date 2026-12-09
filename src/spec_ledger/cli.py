@@ -25,6 +25,7 @@ from spec_ledger.judging.report import report_as_json, report_project
 from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.ambiguity.sampler import Sampler
 from spec_ledger.ambiguity.search import CANDIDATES, SearchResult, search_project, searchable
+from spec_ledger.review.links import REVIEW_URL_PREFIX
 from spec_ledger.review.server import make_server
 from spec_ledger.setup import AGENT_LINE, check_choices, config_text, draft_binding, init_project
 from spec_ledger.start import CI_SNIPPET, files_to_commit, mark as mark_step
@@ -316,7 +317,7 @@ def _review(project: Path, port: int) -> int:
         print(error, file=sys.stderr)
         return 1
     with server:
-        print(f"Review page: {server.url}\nOpen it in your browser. Ctrl-C stops it.", flush=True)
+        print(f"{REVIEW_URL_PREFIX}{server.url}\nOpen it in your browser. Ctrl-C stops it.", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:

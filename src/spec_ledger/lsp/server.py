@@ -5,6 +5,7 @@ spec as the editor holds it. It learns about changes on disk from the client's f
 """
 
 import asyncio
+from importlib.metadata import version
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -16,7 +17,7 @@ from spec_ledger.judging.report import Report, report_project
 from spec_ledger.lsp import view
 from spec_ledger.lsp.review_page import ReviewPage
 from spec_ledger.spec.ledger import LedgerError, ledger_path, load_ledger
-from spec_ledger.spec.reader import edit_changes
+from spec_ledger.spec.reader import ClauseEdit, edit_changes
 from spec_ledger.store import STATE_DIR
 
 NAME = "spec-ledger"
@@ -39,7 +40,7 @@ class SpecLedgerServer(LanguageServer):
     """Holds the last report and the review page of the project at the workspace root."""
 
     def __init__(self) -> None:
-        super().__init__(NAME, "v0")
+        super().__init__(NAME, version("spec-ledger"))
         self.report: Report | None = None
         self.review_page: ReviewPage | None = None
         self._refresh: asyncio.Task | None = None
@@ -51,15 +52,7 @@ class SpecLedgerServer(LanguageServer):
 
     def spec_of(self, uri: str) -> str | None:
         """The configured spec at `uri`, as the configuration names it, or None."""
-        root = self.root
-        if root is None or urlsplit(uri).scheme != "file":
-            return None
-        try:
-            relative = Path(unquote(urlsplit(uri).path)).resolve().relative_to(root.resolve()).as_posix()
-            specs = load_config(root).specs
-        except (ValueError, ConfigError, OSError):
-            return None
-        return relative if relative in specs else None
+        return spec_at(self.root, uri)
 
     def schedule_refresh(self, delay: float = REFRESH_DELAY) -> None:
         """Report again after `delay`; a newer call replaces a pending one."""
@@ -87,14 +80,14 @@ class SpecLedgerServer(LanguageServer):
         spec = self.spec_of(uri)
         if spec is None:
             return
-        diagnostics = view.report_diagnostics(self.report, spec)
+        diagnostics = view.report_diagnostics(self.report, spec, self.root / spec)
         diagnostics += view.edit_diagnostics(self._edits(uri, spec), self.report, spec)
         self.text_document_publish_diagnostics(types.PublishDiagnosticsParams(uri=uri, diagnostics=diagnostics))
-        code_hash = self.report.code_hash if self.report else None
-        statuses = view.status_items(self.report, spec)
-        self.protocol.notify(view.STATUSES, {"uri": uri, "codeHash": code_hash, "statuses": statuses})
+        self.protocol.notify(view.STATUSES, view.spec_statuses(self.report, spec, uri))
 
-    def _edits(self, uri: str, spec: str):
+    def _edits(self, uri: str, spec: str) -> tuple[ClauseEdit, ...]:
+        """How the editor's text of the spec changes its clauses against the saved file; none when the
+        ledger or the saved file cannot be read."""
         root = self.root
         try:
             clauses = load_ledger(ledger_path(root, spec)).clauses
@@ -102,6 +95,18 @@ class SpecLedgerServer(LanguageServer):
         except (LedgerError, OSError, UnicodeDecodeError):
             return ()
         return edit_changes(clauses, saved, self.workspace.get_text_document(uri).source)
+
+
+def spec_at(root: Path | None, uri: str) -> str | None:
+    """The spec at `uri` as the configuration in `root` names it, or None when `uri` is no configured spec."""
+    if root is None or urlsplit(uri).scheme != "file":
+        return None
+    try:
+        relative = Path(unquote(urlsplit(uri).path)).resolve().relative_to(root.resolve()).as_posix()
+        specs = load_config(root).specs
+    except (ValueError, ConfigError, OSError):
+        return None
+    return relative if relative in specs else None
 
 
 server = SpecLedgerServer()
@@ -162,21 +167,20 @@ def code_action(ls: SpecLedgerServer, params: types.CodeActionParams) -> list[ty
     if spec is None:
         return []
     clauses = {str(diagnostic.data) for diagnostic in params.context.diagnostics if diagnostic.data}
-    line = params.range.start.line
-    clauses |= {s.clause for s in view.clause_statuses(ls.report, spec) if s.spec_line and s.spec_line - 1 == line}
+    clauses |= {status.clause for status in view.clauses_at(ls.report, spec, params.range.start.line)}
     return [view.review_action(spec, clause) for clause in sorted(clauses)]
 
 
 @server.command(view.OPEN_REVIEW)
-def open_review(ls: SpecLedgerServer, *arguments) -> None:
-    focus = arguments[0] if arguments and isinstance(arguments[0], dict) else {}
+def open_review(ls: SpecLedgerServer, *arguments: object) -> None:
+    focus = view.parse_focus(arguments)
     root = ls.root
     if root is None:
         return
     if ls.review_page is None:
         ls.review_page = ReviewPage(root)
     try:
-        url = ls.review_page.url_for(focus.get("spec"), focus.get("clause"))
+        url = ls.review_page.url_for(focus.spec, focus.clause)
     except OSError as error:
         ls.window_show_message(types.ShowMessageParams(type=types.MessageType.Error, message=str(error)))
         return

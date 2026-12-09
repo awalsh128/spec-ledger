@@ -219,15 +219,16 @@ jobs:
       - name: Test
         run: npm run test
 
+      # The bundle ships these, so any advisory fails.
       - name: Audit runtime dependencies
-        run: npm audit --audit-level=high --omit=dev
+        run: npm audit --omit=dev
 
       - name: Package
         run: |
           npm run bundle
           npm run package
 
-      # Only the bundle, manifest, docs, licence and icons may ship.
+      # Only files meant for users may ship.
       - name: Check the package contents
         run: npm run check:contents
 
@@ -242,6 +243,13 @@ jobs:
         working-directory: .
         run: uv sync --frozen --all-extras
 
+      # Saves downloading the lowest supported VS Code on every run; a newer stable is still fetched.
+      - name: Cache VS Code builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: editors/vscode/.vscode-test
+          key: vscode-test-${{ runner.os }}-1.91.0
+
       - name: Integration tests in VS Code (lowest supported and stable)
         env:
           SPEC_LEDGER_SERVER: ${{ github.workspace }}/.venv/bin/spec-ledger
@@ -254,7 +262,7 @@ jobs:
     permissions:
       contents: read # Checkout only
     env:
-      # The lowest Neovim the config supports and the latest, each with its release checksum.
+      # The lowest Neovim the config supports and a recent release, each with its release checksum.
       NEOVIM_RELEASES: >-
         v0.11.7=38a7c6317f94503841096c00e8fde05ef04b9472fc9d7d62b6e033cecd6f7991
         v0.13.0=c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
@@ -299,7 +307,8 @@ jobs:
           for release in $NEOVIM_RELEASES; do
             version="${release%%=*}"
             echo "Neovim $version and Emacs $(emacs --version | head -1)"
-            NVIM="$RUNNER_TEMP/nvim-$version/nvim-linux-x86_64/bin/nvim" EMACS="$(command -v emacs)" \
+            SPEC_LEDGER_NVIM="$RUNNER_TEMP/nvim-$version/nvim-linux-x86_64/bin/nvim" \
+            SPEC_LEDGER_EMACS="$(command -v emacs)" \
               uv run pytest tests/test_editor_configs.py -rs 2>&1 | tee "$RUNNER_TEMP/editors-$version.log"
             if grep -q "SKIPPED" "$RUNNER_TEMP/editors-$version.log"; then
               echo "::error::An editor smoke test was skipped."
@@ -330,9 +339,11 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      # Also checks the committed wrapper JAR against Gradle's published checksums.
+      # The committed wrapper JAR runs in CI, so it must match a Gradle release.
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
 
       - name: Test and build the plugin
         run: ./gradlew test buildPlugin
@@ -364,9 +375,17 @@ jobs:
         with:
           persist-credentials: false
 
-      # rustup reads the toolchain, target and components from rust-toolchain.toml.
-      - name: Install the Rust toolchain
+      - name: Install the Rust toolchain from rust-toolchain.toml
         run: rustup toolchain install
+
+      - name: Cache Cargo downloads and builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            editors/zed/target
+          key: zed-${{ runner.os }}-${{ hashFiles('editors/zed/Cargo.lock', 'editors/zed/rust-toolchain.toml') }}
 
       - name: Check formatting
         run: cargo fmt --check

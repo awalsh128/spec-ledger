@@ -61,7 +61,12 @@ async function runSuite(suite) {
       console.log(`  ✗ ${test.name}\n${error.stack ?? error}`);
     }
     for (const hook of suite.afterEach) {
-      await withTimeout(`${test.name}: after`, hook);
+      try {
+        await withTimeout(`${test.name}: after`, hook);
+      } catch (error) {
+        failures += 1;
+        console.log(`  ✗ after ${test.name}\n${error.stack ?? error}`);
+      }
     }
   }
   return failures;

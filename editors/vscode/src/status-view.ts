@@ -67,10 +67,10 @@ export class StatusView implements vscode.Disposable {
 
   private drawGutter(editor: vscode.TextEditor): void {
     const spec = this.bySpec.get(editor.document.uri.toString());
-    const marks = spec ? gutterMarks(spec) : [];
+    const marks = spec ? gutterMarks(spec, editor.document.lineCount) : [];
     for (const [icon, decoration] of this.decorations) {
       const options = marks
-        .filter((mark) => mark.icon === icon && mark.line < editor.document.lineCount)
+        .filter((mark) => mark.icon === icon)
         .map((mark) => ({
           range: new vscode.Range(mark.line, 0, mark.line, 0),
           hoverMessage: new vscode.MarkdownString().appendText(mark.hover),

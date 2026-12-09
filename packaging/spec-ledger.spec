@@ -7,7 +7,7 @@ from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 SOURCE = Path(SPECPATH).parent / "src"
 
 analysis = Analysis(
-    [str(Path(SPECPATH) / "launch.py")],
+    [str(SOURCE / "spec_ledger" / "__main__.py")],
     pathex=[str(SOURCE)],
     # docker_runner copies this script into each run by path, so it ships as a source file.
     datas=[(str(SOURCE / "spec_ledger" / "runners" / "container_runner.py"), "spec_ledger/runners")]

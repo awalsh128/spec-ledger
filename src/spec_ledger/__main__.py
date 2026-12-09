@@ -1,4 +1,4 @@
-"""The frozen binary's entry: the same `main` the `spec-ledger` script runs."""
+"""`python -m spec_ledger`, and the entry the frozen binary is built from: the CLI's `main`."""
 
 import sys
 

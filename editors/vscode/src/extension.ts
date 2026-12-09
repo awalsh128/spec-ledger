@@ -11,6 +11,7 @@ import { STATUSES_NOTIFICATION, parseSpecStatuses } from "./presentation.js";
 import { findServer, isFound, machine, runCommand, serverVersion, type ServerNotFound } from "./server.js";
 import { OPEN_REVIEW_PAGE, StatusView } from "./status-view.js";
 
+const DISPLAY_NAME = "spec-ledger";
 const CONFIG_FILE = "spec-ledger.yaml";
 const CONFIG_SECTION = "specLedger";
 const SERVER_PATH_SETTING = `${CONFIG_SECTION}.server.path`;
@@ -25,17 +26,23 @@ interface Shared {
 }
 
 const clients = new Map<string, LanguageClient>();
+// The restart in progress; a new one waits for it, so two never start servers for the same folder.
+let restarting: Promise<void> = Promise.resolve();
 
 /** Starts a server for each folder with a configuration, and again when folders or the setting change. */
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
-  const name = (context.extension.packageJSON as { displayName: string }).displayName;
-  const log = new ExtensionLogger({ name, configSection: CONFIG_SECTION });
+  const log = new ExtensionLogger({ name: DISPLAY_NAME, configSection: CONFIG_SECTION });
   const view = new StatusView(context);
   const shared: Shared = { log, view };
+  const configWatcher = vscode.workspace.createFileSystemWatcher(`**/${CONFIG_FILE}`, false, true, false);
   context.subscriptions.push(
     log,
     view,
     vscode.commands.registerCommand("specLedger.restartServer", () => restartAll(shared)),
+    configWatcher,
+    // A configuration created or removed after the window opened starts or stops a server.
+    configWatcher.onDidCreate(() => restartAll(shared)),
+    configWatcher.onDidDelete(() => restartAll(shared)),
     vscode.commands.registerCommand(OPEN_REVIEW_PAGE, () => openReviewPage(log)),
     vscode.commands.registerCommand("specLedger.showOutput", () => {
       log.outputChannel.show();
@@ -52,13 +59,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 /** Stops every server. */
 export async function deactivate(): Promise<void> {
+  await restarting;
   await stopAll();
 }
 
-async function restartAll(shared: Shared): Promise<void> {
-  await stopAll();
-  shared.view.clear();
-  await startAll(shared);
+function restartAll(shared: Shared): Promise<void> {
+  restarting = restarting.then(async () => {
+    await stopAll(shared.log);
+    shared.view.clear();
+    await startAll(shared);
+  });
+  return restarting;
 }
 
 async function startAll(shared: Shared): Promise<void> {
@@ -78,10 +89,16 @@ async function openReviewPage(log: ExtensionLogger): Promise<void> {
   }
 }
 
-async function stopAll(): Promise<void> {
+/** Stops every server; one that fails to stop is logged and does not keep the others running. */
+async function stopAll(log?: ExtensionLogger): Promise<void> {
   const running = [...clients.values()];
   clients.clear();
-  await Promise.all(running.map((client) => client.stop()));
+  const stopped = await Promise.allSettled(running.map((client) => client.stop()));
+  for (const result of stopped) {
+    if (result.status === "rejected") {
+      log?.warn(`A spec-ledger server did not stop cleanly: ${String(result.reason)}`);
+    }
+  }
 }
 
 async function hasConfig(folder: vscode.WorkspaceFolder): Promise<boolean> {
@@ -119,7 +136,13 @@ async function startClient(folder: vscode.WorkspaceFolder, shared: Shared): Prom
     options: { cwd: folder.uri.fsPath },
   };
   const clientOptions: LanguageClientOptions = {
-    documentSelector: [{ scheme: "file", language: "markdown", pattern: `${folder.uri.fsPath}/**/*.md` }],
+    documentSelector: [
+      {
+        scheme: "file",
+        language: "markdown",
+        pattern: { baseUri: folder.uri.toString(), pattern: "**/*.md" },
+      },
+    ],
     workspaceFolder: folder,
     outputChannel: log.outputChannel,
   };
@@ -129,20 +152,22 @@ async function startClient(folder: vscode.WorkspaceFolder, shared: Shared): Prom
     serverOptions,
     clientOptions,
   );
+  // Registered before the start, which opens the documents already open and so draws their first statuses.
+  client.onNotification(STATUSES_NOTIFICATION, (params: unknown) => {
+    const spec = parseSpecStatuses(params);
+    if (spec === undefined) {
+      log.warn(`Ignored a ${STATUSES_NOTIFICATION} notification of an unknown shape`);
+      return;
+    }
+    view.update(spec);
+  });
   clients.set(folder.uri.toString(), client);
   try {
     await client.start();
-    client.onNotification(STATUSES_NOTIFICATION, (params: unknown) => {
-      const spec = parseSpecStatuses(params);
-      if (spec === undefined) {
-        log.warn(`Ignored a ${STATUSES_NOTIFICATION} notification of an unknown shape`);
-        return;
-      }
-      view.update(spec);
-    });
   } catch (error) {
     clients.delete(folder.uri.toString());
     log.error(`The spec-ledger server for ${folder.name} did not start: ${String(error)}`);
+    await client.stop().catch(() => undefined);
   }
 }
 

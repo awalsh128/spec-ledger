@@ -98,10 +98,10 @@ export function iconFor(headline: string): Icon {
 }
 
 /** Returns a gutter mark for each clause shown on a line. */
-export function gutterMarks(spec: SpecStatuses): GutterMark[] {
+export function gutterMarks(spec: SpecStatuses, lineCount: number): GutterMark[] {
   const marks: GutterMark[] = [];
   for (const status of spec.statuses) {
-    if (status.line === null) {
+    if (status.line === null || status.line > lineCount) {
       continue;
     }
     marks.push({

@@ -19,6 +19,9 @@ const VERIFIED: ClauseStatus = {
   summary: "example-verified: 2 of 2 examples at aaaaaaaaaaaa",
 };
 
+// Lines in the open document; a clause past them is from a longer saved file.
+const LINE_COUNT = 5;
+
 function spec(statuses: readonly ClauseStatus[], codeHash: string | null = CODE_HASH): SpecStatuses {
   return { uri: URI, codeHash, statuses };
 }
@@ -34,6 +37,14 @@ describe("parseSpecStatuses", () => {
       codeHash: CODE_HASH,
       statuses: [VERIFIED, { ...VERIFIED, clause: "c2", line: null }],
     };
+
+    const parsed = parseSpecStatuses(sent);
+
+    expect(parsed).toEqual(sent);
+  });
+
+  it("accepts a clause on line 1", () => {
+    const sent = { uri: URI, codeHash: CODE_HASH, statuses: [{ ...VERIFIED, line: 1 }] };
 
     const parsed = parseSpecStatuses(sent);
 
@@ -79,7 +90,7 @@ describe("iconFor", () => {
 
 describe("gutterMarks", () => {
   it("marks each clause's line from 0 with a hover naming the clause and its summary", () => {
-    const marks = gutterMarks(spec([VERIFIED]));
+    const marks = gutterMarks(spec([VERIFIED]), LINE_COUNT);
 
     expect(marks).toEqual([
       { line: 2, icon: "verified", hover: "c1 · example-verified: 2 of 2 examples at aaaaaaaaaaaa" },
@@ -87,9 +98,19 @@ describe("gutterMarks", () => {
   });
 
   it("leaves out a clause with no line", () => {
-    const marks = gutterMarks(spec([status("orphaned", "c2", null)]));
+    const marks = gutterMarks(spec([status("orphaned", "c2", null)]), LINE_COUNT);
 
     expect(marks).toEqual([]);
+  });
+
+  it.each([
+    ["before the last line", LINE_COUNT - 1, [LINE_COUNT - 2]],
+    ["on the last line", LINE_COUNT, [LINE_COUNT - 1]],
+    ["past the end of the document", LINE_COUNT + 1, []],
+  ])("keeps a clause %s only while the document has that line", (_case, line, expected) => {
+    const marks = gutterMarks(spec([status("failing", "c1", line)]), LINE_COUNT);
+
+    expect(marks.map((mark) => mark.line)).toEqual(expected);
   });
 });
 

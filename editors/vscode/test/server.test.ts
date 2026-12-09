@@ -2,7 +2,7 @@ import { posix, win32 } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
-import { findServer, isFound, type Machine } from "../src/server.js";
+import { findServer, isFound, runCommand, serverVersion, type Machine } from "../src/server.js";
 
 const ROOT = "/work/project";
 const BIN = "/usr/local/bin";
@@ -80,5 +80,76 @@ describe("findServer", () => {
     const found = findServer("", ROOT, host);
 
     expect(found).toEqual({ reason: "not-on-path", detail: "spec-ledger" });
+  });
+});
+
+describe("serverVersion", () => {
+  const COMMAND = "/usr/local/bin/spec-ledger";
+
+  function ran(stdout: string, failure?: string) {
+    const calls: (readonly string[])[] = [];
+    const run = (command: string, args: readonly string[]) => {
+      calls.push([command, ...args]);
+      return Promise.resolve({ stdout, failure });
+    };
+    return { run, calls };
+  }
+
+  it("returns the version the command prints", async () => {
+    const { run, calls } = ran("0.4.0\n");
+
+    const reported = await serverVersion(COMMAND, run);
+
+    expect(reported).toEqual({ version: "0.4.0" });
+    expect(calls).toEqual([[COMMAND, "--version"]]);
+  });
+
+  it("accepts a pre-release version", async () => {
+    const { run } = ran("1.3.0rc1\n");
+
+    const reported = await serverVersion(COMMAND, run);
+
+    expect(reported).toEqual({ version: "1.3.0rc1" });
+  });
+
+  it("reports a command that could not run", async () => {
+    const { run } = ran("", "spawn /usr/local/bin/spec-ledger ENOENT");
+
+    const reported = await serverVersion(COMMAND, run);
+
+    expect(reported).toEqual({ problem: "spawn /usr/local/bin/spec-ledger ENOENT" });
+  });
+
+  it("reports output that is not a version, as from a release without --version", async () => {
+    const { run } = ran("usage: spec-ledger [-h] {read,check}\n");
+
+    const reported = await serverVersion(COMMAND, run);
+
+    expect(reported).toEqual({
+      problem: 'it printed "usage: spec-ledger [-h] {read,check}" instead of a version',
+    });
+  });
+});
+
+describe("runCommand", () => {
+  it("collects what a command prints", async () => {
+    const output = await runCommand(process.execPath, ["-e", "process.stdout.write('1.2.3')"]);
+
+    expect(output).toEqual({ stdout: "1.2.3", failure: undefined });
+  });
+
+  it("reports a command that exits with an error, with its last error line", async () => {
+    const output = await runCommand(process.execPath, [
+      "-e",
+      "console.error('first\\nlast'); process.exit(2)",
+    ]);
+
+    expect(output.failure).toMatch(/: last$/);
+  });
+
+  it("reports a command that does not exist", async () => {
+    const output = await runCommand("/nonexistent/spec-ledger", ["--version"]);
+
+    expect(output.failure).toMatch(/ENOENT/);
   });
 });

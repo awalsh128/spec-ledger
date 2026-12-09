@@ -1,5 +1,7 @@
 """The command line, and the milestones' end-to-end scenarios."""
 
+from importlib.metadata import version
+
 import pytest
 from support import BINDING, DEMO_EXAMPLE, INVARIANT, NeverStartsFirst, Project, double, needs_docker, right
 
@@ -346,3 +348,11 @@ def test_main_check_docker_cannot_start_prints_why_and_exits_non_zero(tmp_path, 
 
     assert exit_code == 1
     assert "error: cannot run checks: Docker is not available" in capsys.readouterr().out
+
+
+def test_main_version_prints_only_the_package_version(capsys):
+    with pytest.raises(SystemExit) as exited:
+        main(["--version"])
+
+    assert exited.value.code == 0
+    assert capsys.readouterr().out == f"{version('spec-ledger')}\n"

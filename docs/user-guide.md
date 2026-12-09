@@ -467,7 +467,7 @@ spec-ledger search       # find where candidate implementations disagree
 | Command | Does | Docker |
 | --- | --- | --- |
 | `check [--strict]` | Runs accepted examples and invariants against your code, stores evidence, updates failures files. Prints this run's results, not statuses | Yes |
-| `report [--fresh]` | Prints one status line per clause, plus removed clauses awaiting confirmation and errors. `--fresh` runs the checks first and counts only that run | To show a pass as current |
+| `report [--fresh] [--json]` | Prints one status line per clause, plus removed clauses awaiting confirmation and errors. `--fresh` runs the checks first and counts only that run. `--json` prints one object instead: the code hash, the count of clauses by status, and for each clause its spec, id, line in the spec, status and reason; the exit code is the same | To show a pass as current |
 | `search [--candidates N] [--yes]` | Samples candidate implementations and shows where they disagree. Asks before starting; `--yes` skips the question. Default 8 candidates for each bound function | Yes, plus Claude Code in a container |
 | `review [--port N]` | Serves the page on this machine: Ledger, Clauses, Questions | For a current Ledger and the Questions view |
 | `read`, `bind`, `init`, `binding-hash` | As above | No |

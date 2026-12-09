@@ -1,6 +1,7 @@
 """The trust status of every clause, computed on each read and never stored."""
 
 import subprocess
+from collections import Counter
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, replace
@@ -51,6 +52,7 @@ class ClauseStatus:
     line: str
     flags: tuple[str, ...] = ()
     questions: tuple[Question, ...] = ()  # what the last search found, settled ones included
+    spec_line: int | None = None  # 1-based line of the block the clause stands for; None when there is none
 
 
 @dataclass(frozen=True)
@@ -62,6 +64,7 @@ class Report:
     removed: tuple[Failure, ...]  # failures whose clause is gone, awaiting confirmation
     errors: tuple[str, ...]  # files that cannot be read, and records that are invalid
     exit_code: int
+    code_hash: str | None = None  # of the code the statuses were checked against; None without a run copy
 
 
 def report_project(
@@ -100,7 +103,8 @@ def report_project(
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
             if context.read_error:
                 errors.append(context.read_error)
-            statuses = map(context.status, context.ledger.clauses, context.anchor_states)
+            anchors = zip(context.ledger.clauses, context.anchor_states, context.anchor_lines)
+            statuses = [context.status(clause, state, line) for clause, state, line in anchors]
             clauses.extend(statuses)
             ids = {clause.id for clause in context.ledger.clauses}
             live |= {(failures_path(root, spec).resolve(), clause_id) for clause_id in ids}
@@ -110,13 +114,31 @@ def report_project(
         problem = _cannot_start(opened, cheap=not (fresh or ran_checks)) if needs_runner else None
         if problem:
             errors.append(f"cannot run checks: {problem}")
+        code_hash = opened.code_hash if opened else None
 
     clauses.extend(_without_records(root, config.specs))
     clauses.sort(key=lambda each: config.specs.index(each.spec))
     removed = _removed_failures(root, live, errors)
     failing = any(each.headline == "failing" for each in clauses)
     exit_code = int(bool(failing or still_failing or removed or errors))
-    return Report(tuple(clauses), tuple(removed), tuple(errors), exit_code)
+    return Report(tuple(clauses), tuple(removed), tuple(errors), exit_code, code_hash)
+
+
+def report_as_json(report: Report) -> dict:
+    """The report as one JSON object: the code hash, the count of clauses by status, and one entry per
+    clause. An entry's `reason` is its status line without the leading label."""
+    counts = Counter(status.headline for status in report.clauses)
+    clauses = [
+        {
+            "spec": status.spec,
+            "clause": status.clause,
+            "line": status.spec_line,
+            "status": status.headline,
+            "reason": status.line.partition(": ")[2],
+        }
+        for status in report.clauses
+    ]
+    return {"code_hash": report.code_hash, "counts": dict(counts), "clauses": clauses}
 
 
 def _would_run(ledger: Ledger, clause: Clause) -> bool:
@@ -236,6 +258,7 @@ class _SpecContext:
     runner: Runner | None
     stored: dict[tuple[str, str, str], Evidence]
     anchor_states: list[str]
+    anchor_lines: list[int | None]  # the line of the block each clause now stands for, in the same order
     failures: dict[tuple[str, str], Failure]  # by clause and kind
     record_errors: tuple[str, ...]
     flags: tuple[str, ...]
@@ -251,16 +274,19 @@ class _SpecContext:
             errors.append(str(error))
         read_error = ""
         try:
-            states = [state for state, _ in match_clauses(root, spec, ledger.clauses)]
+            matches = match_clauses(root, spec, ledger.clauses)
         except (OSError, UnicodeDecodeError) as error:
             # Every clause reads orphaned, which is not the same as the spec saying nothing of it (Q-199).
-            states = [ORPHANED] * len(ledger.clauses)
+            matches = [(ORPHANED, None)] * len(ledger.clauses)
             read_error = f"{root / spec}: cannot be read: {error}"
+        states = [state for state, _ in matches]
+        lines = [block.line if block else None for _, block in matches]
         records = [root / spec, ledger_path(root, spec), failures_path(root, spec), root / CONFIG_NAME]
         flags = _git_flags(root, records)
-        return cls(root, spec, ledger, runner, stored, states, failures, tuple(errors), flags, read_error)
+        errors_found = tuple(errors)
+        return cls(root, spec, ledger, runner, stored, states, lines, failures, errors_found, flags, read_error)
 
-    def status(self, clause: Clause, anchor_state: str) -> ClauseStatus:
+    def status(self, clause: Clause, anchor_state: str, spec_line: int | None) -> ClauseStatus:
         examples = accepted_examples(self.ledger, {clause.id})
         invariants = [i for i in self.ledger.invariants if i.clause == clause.id]
         found = self.stored.get((self.spec, clause.id, EXAMPLES))
@@ -317,7 +343,7 @@ class _SpecContext:
             line = f"ambiguous: {open_questions} open question(s); beneath it, {line}"
             name = "ambiguous"
         line = f"{line}; search: {self._search_line(binding, search)}"
-        return ClauseStatus(self.spec, clause.id, name, line, self.flags, questions)
+        return ClauseStatus(self.spec, clause.id, name, line, self.flags, questions, spec_line)
 
     def _search_line(self, binding, search) -> str:
         if search is None:

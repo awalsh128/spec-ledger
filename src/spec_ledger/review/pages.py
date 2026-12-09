@@ -27,6 +27,7 @@ from spec_ledger.spec.ledger import (
     load_ledger,
 )
 from spec_ledger.review.bindings import draft_fields, suggest_functions
+from spec_ledger.review.links import clause_anchor
 from spec_ledger.review.examples import SubmitOnce, example_form
 from spec_ledger.review.proposals import proposed
 from spec_ledger.setup import AGENT_LINE, check_choices
@@ -39,7 +40,10 @@ from spec_ledger.runners.runner import Runner
 from spec_ledger.spec.values import written_text
 
 VIEWS = {"/setup": "Set up", "/": "Ledger", "/clauses": "Clauses", "/questions": "Questions"}
-STYLE = "body{font:15px system-ui;max-width:60em;margin:1em auto}section{border-top:1px solid #999;padding:.5em 0}"
+STYLE = (
+    "body{font:15px system-ui;max-width:60em;margin:1em auto}section{border-top:1px solid #999;padding:.5em 0}"
+    "section:target{outline:2px solid #2f6fdd;outline-offset:4px}"
+)
 
 
 # Where each setup step is done: the view and what to press there.
@@ -156,7 +160,8 @@ class Page:
         return "".join(parts)
 
     def _clause_status(self, status: ClauseStatus, ledger: Ledger | None) -> str:
-        parts = [f"<section><h2>{escape(status.spec)} {escape(status.clause)}</h2>"]
+        anchor = clause_anchor(status.spec, status.clause)
+        parts = [f'<section id="{anchor}"><h2>{escape(status.spec)} {escape(status.clause)}</h2>']
         parts.append(f"<p>{escape(status.line)} {escape(', '.join(status.flags))}</p>")
         for d in ledger.decisions if ledger else ():
             if d.clause == status.clause:

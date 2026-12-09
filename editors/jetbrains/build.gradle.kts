@@ -29,7 +29,7 @@ dependencies {
         bundledPlugin("org.intellij.plugins.markdown")
         plugin("com.redhat.devtools.lsp4ij:0.30.3")
     }
-    testImplementation("org.junit.jupiter:junit-jupiter:5.13.4")
+    testImplementation("org.junit.jupiter:junit-jupiter:6.1.3")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 

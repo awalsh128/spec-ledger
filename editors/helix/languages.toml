@@ -1,0 +1,11 @@
+# spec-ledger's language server for Helix. Merge these lines into ~/.config/helix/languages.toml, or a
+# project's .helix/languages.toml.
+
+[language-server.spec-ledger]
+command = "spec-ledger"
+args = ["lsp"]
+
+# Listing marksman keeps Helix's own Markdown server running beside it.
+[[language]]
+name = "markdown"
+language-servers = ["marksman", "spec-ledger"]

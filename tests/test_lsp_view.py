@@ -82,6 +82,15 @@ def test_edit_diagnostics_clause_edit_warns_and_names_what_it_holds_now():
     assert diagnostic.message == "c1: this edit will need re-accepting; it is example-verified now and loses that evidence"
 
 
+@pytest.mark.parametrize("headline", ["unchecked", "failing", "ambiguous"])
+def test_edit_diagnostics_clause_holding_no_evidence_does_not_say_it_loses_some(headline):
+    changes = (ClauseEdit("c1", MATCHED, SOURCE_CHANGED, 3),)
+
+    (diagnostic,) = view.edit_diagnostics(changes, report(status(headline)), SPEC)
+
+    assert diagnostic.message == f"c1: this edit will need re-accepting; it is {headline} now"
+
+
 def test_edit_diagnostics_deleted_clause_warns_on_the_first_line():
     changes = (ClauseEdit("c1", MATCHED, ORPHANED, None),)
 

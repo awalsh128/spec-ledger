@@ -488,7 +488,18 @@ it with the `lsp` extra: `uv tool install --from . 'spec-ledger[lsp]'`. For each
 It only reads. It never runs a check, builds an image, or writes a spec, ledger, failures file or state file;
 accepting and answering stay on the review page.
 
-For VS Code and editors built on it (Cursor, Windsurf, Kiro), the client is in [`editors/vscode`](../editors/vscode). It is not published yet: build it with `npm ci && npm run bundle && npm run package` there and install the `.vsix` with **Extensions: Install from VSIX...**. Set-up for other editors follows.
+For VS Code and editors built on it (Cursor, Windsurf, Kiro), the client is in [`editors/vscode`](../editors/vscode). It is not published yet: build it with `npm ci && npm run bundle && npm run package` there and install the `.vsix` with **Extensions: Install from VSIX...**.
+
+Other editors need only a config file, kept in the repository so these docs cannot drift from what is tested:
+
+| Editor | Config | Tested in CI |
+| --- | --- | --- |
+| Neovim 0.11 or later | [`editors/neovim`](../editors/neovim) | Yes, headless, lowest supported and latest release |
+| Emacs 29 or later (eglot) | [`editors/emacs`](../editors/emacs) | Yes, batch mode |
+| Helix | [`editors/helix`](../editors/helix) | No; check with `hx --health markdown` |
+| Sublime Text (LSP package) | [`editors/sublime`](../editors/sublime) | No; check with **LSP: Troubleshoot Server** |
+
+Each folder's README says how to load the file and which features that editor shows.
 
 ### 🔍 Search, questions and answers
 

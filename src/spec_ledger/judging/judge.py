@@ -207,7 +207,12 @@ def read_reply(line: str, case_id: str, binding: Binding, runner: Runner) -> Run
     if not isinstance(reply, dict) or reply.get("id") != case_id:
         return Run(ERROR, None, "reply does not answer the case sent")
 
-    wrong_source = _loaded_from_elsewhere(reply.get("modules"), binding, runner)
+    modules = reply.get("modules")
+    entry = binding.call.partition(":")[0]
+    # An entry module that failed to import was never loaded from anywhere, so the crash detail says more
+    # than its missing path. A crash is an ERROR either way: nothing it returned is judged.
+    never_loaded = reply.get("outcome") == "crash" and not (isinstance(modules, dict) and entry in modules)
+    wrong_source = "" if never_loaded else _loaded_from_elsewhere(modules, binding, runner)
     if wrong_source:
         return Run(ERROR, None, wrong_source)
 

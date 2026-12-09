@@ -307,6 +307,47 @@ jobs:
             fi
           done
 
+  # Builds the JetBrains plugin, runs its tests and checks it with the plugin verifier against the oldest
+  # and newest IDE it supports. Nothing is published.
+  jetbrains:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read # Checkout only
+    defaults:
+      run:
+        working-directory: editors/jetbrains
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      # Also checks the committed wrapper JAR against Gradle's published checksums.
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+
+      - name: Test and build the plugin
+        run: ./gradlew test buildPlugin
+
+      - name: Verify the plugin against the oldest and newest IDE
+        run: ./gradlew verifyPlugin
+
+      - name: Upload the plugin
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spec-ledger-jetbrains
+          path: editors/jetbrains/build/distributions/*.zip
+          retention-days: 14
+          if-no-files-found: error
+
   # Freezes the CLI and language server per platform with PyInstaller and tests the binary. Artifacts only:
   # nothing is released or signed here.
   binary:

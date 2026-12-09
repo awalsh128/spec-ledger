@@ -12,6 +12,7 @@ from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.ambiguity.questions import Question, store_search
 from spec_ledger.spec.reader import read_spec
+from spec_ledger.review.links import clause_anchor
 from spec_ledger.review.proposals import proposed
 from spec_ledger.review.server import FORM_LIMIT, make_server
 
@@ -106,6 +107,13 @@ def test_page_view_escapes_text_from_files_and_loads_nothing_from_outside(page, 
     assert "&lt;never&gt;" in body
     assert "<never>" not in body
     assert "http://" not in body and "https://" not in body
+
+
+def test_ledger_view_clause_section_has_the_anchor_editors_link_to(page):
+    status, body = page("/")
+
+    assert status == 200
+    assert f'<section id="{clause_anchor("shipping.md", "c1")}">' in body
 
 
 def test_page_response_forbids_outside_content(project):

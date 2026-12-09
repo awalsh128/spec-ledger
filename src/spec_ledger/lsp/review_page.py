@@ -4,7 +4,8 @@ import atexit
 import subprocess
 import sys
 from pathlib import Path
-from urllib.parse import urlencode
+
+from spec_ledger.review.links import clause_anchor
 
 LAUNCH = "import sys; from spec_ledger.cli import main; sys.exit(main(sys.argv[1:]))"
 URL_PREFIX = "Review page: "
@@ -20,10 +21,9 @@ class ReviewPage:
         atexit.register(self.stop)
 
     def url_for(self, spec: str | None = None, clause: str | None = None) -> str:
-        """The page's address, with the clause to show when given. Raises OSError when it cannot start."""
+        """The page's address, scrolled to the clause when one is given. Raises OSError when it cannot start."""
         url = self._started()
-        focus = {name: value for name, value in (("spec", spec), ("clause", clause)) if value}
-        return f"{url}&{urlencode(focus)}" if focus else url
+        return f"{url}#{clause_anchor(spec, clause)}" if spec and clause else url
 
     def stop(self) -> None:
         if self._process is None:

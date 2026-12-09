@@ -10,7 +10,9 @@ from typing import TypedDict
 
 from lsprotocol import types
 
+from spec_ledger.judging.failures import failures_path
 from spec_ledger.judging.report import ClauseStatus, Report
+from spec_ledger.spec.ledger import ledger_path
 from spec_ledger.spec.reader import MATCHED, ClauseEdit
 
 OPEN_REVIEW = "spec-ledger.openReview"
@@ -75,10 +77,9 @@ def clauses_at(report: Report | None, spec: str, line: int) -> list[ClauseStatus
     return [status for status in clause_statuses(report, spec) if status.spec_line and _from_zero(status.spec_line) == line]
 
 
-def report_diagnostics(report: Report | None, spec: str, spec_path: Path) -> list[types.Diagnostic]:
-    """One diagnostic for each clause whose status needs attention, and one for each error about the spec
-    file at `spec_path`, which such errors start with. An orphaned clause has no block, so it is shown on the
-    first line."""
+def report_diagnostics(report: Report | None, spec: str, root: Path) -> list[types.Diagnostic]:
+    """One diagnostic for each clause whose status needs attention, and one for each error about the spec.
+    An orphaned clause has no block, so it is shown on the first line."""
     if report is None:
         return []
     diagnostics = []
@@ -88,10 +89,18 @@ def report_diagnostics(report: Report | None, spec: str, spec_path: Path) -> lis
             continue
         line = _from_zero(status.spec_line)
         diagnostics.append(_diagnostic(line, severity, f"{status.clause}: {status.line}", status.clause))
+    prefixes = _error_prefixes(spec, root)
     for error in report.errors:
-        if error.startswith(f"{spec_path}:"):
+        if error.startswith(prefixes):
             diagnostics.append(_diagnostic(0, types.DiagnosticSeverity.Error, error, None))
     return diagnostics
+
+
+def _error_prefixes(spec: str, root: Path) -> tuple[str, ...]:
+    """How the report's errors about the spec begin: its name for record errors, else the path of the spec,
+    its ledger or its failures file."""
+    paths = (root / spec, ledger_path(root, spec), failures_path(root, spec))
+    return (f"{spec}: ", *(f"{path}:" for path in paths))
 
 
 def edit_diagnostics(changes: tuple[ClauseEdit, ...], report: Report | None, spec: str) -> list[types.Diagnostic]:

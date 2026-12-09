@@ -101,13 +101,15 @@ clauses:
       errors: []
       confirmed: a54897bf5584f32cd07f91d564ef8e2b32fd21e873a725a42da9c715bca08ff4
   - id: c5
-    text: 'A clause containing `[NEEDS CLARIFICATION: …]` carries the marker text, and the marker changes no status.'
+    text: 'A clause whose prose contains `[NEEDS CLARIFICATION: …]` carries the marker text, and the marker changes no status.
+
+      A marker quoted in a code span or a code block flags nothing.'
     anchor:
       file: spec.md
       headings:
         - spec-ledger's own spec (pilot)
         - Reading a spec into clauses
-      hash: 570b257a1460292055ae31477d27e88aa14ebc22f0144728c6c73c9278ebcd90
+      hash: 3c1ac6822b97a8eaafc391ec82df774ca76de44caa1f84acf7c8802d4f7145a5
   - id: c6
     text: "In an OpenSpec file, a list under a `Scenario:` heading whose every item starts with GIVEN, WHEN, THEN, AND or\nBUT is one clause, its steps joined, with the statement under the nearest `Requirement:` heading as context."
     anchor:

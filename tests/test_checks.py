@@ -3,6 +3,8 @@
 import datetime
 import json
 import random
+import subprocess
+import sys
 import textwrap
 
 import pytest
@@ -11,6 +13,7 @@ from support import BINDING, INVARIANT, FunctionRunner, Project, double, needs_d
 from spec_ledger.judging.checks import binding_hash, check_clause, check_project
 from spec_ledger.judging.failures import load_failures
 from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.runners import container_runner
 from spec_ledger.runners.runner import CannotStart, RunnerOutput
 
 
@@ -277,3 +280,41 @@ def test_check_project_given_a_seeded_random_source_repeats_its_property_cases(t
         project.check(runner, rng=random.Random(7))
 
     assert (runners[0].batches, runners[0].seeds) == (runners[1].batches, runners[1].seeds)
+
+
+class LocalHarnessRunner:
+    """Runs the real container script with this machine's Python, over a source root on disk."""
+
+    source_modules = ("maths",)
+    code_hash = "1" * 64
+
+    def __init__(self, root):
+        self.run_root = str(root)
+
+    def environment_hash(self):
+        return "local"
+
+    def run(self, requests, seeds):
+        settings = {"roots": [self.run_root], "source_modules": list(self.source_modules),
+                    "case_seconds": 5, "random_seed": seeds.random}  # fmt: skip
+        finished = subprocess.run(
+            [sys.executable, "-I", container_runner.__file__, json.dumps(settings)],
+            input="".join(f"{request}\n" for request in requests),
+            capture_output=True, text=True, timeout=60,
+        )  # fmt: skip
+        started, *replies = finished.stdout.splitlines()
+        assert json.loads(started) == {"started": True}
+        return RunnerOutput(tuple(replies), None)
+
+
+def test_check_clause_module_that_fails_to_import_names_the_module_and_the_error(tmp_path):
+    # Regression: PR 57 finding 2, where the reason was "the reply does not say where maths was loaded from".
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "maths.py").write_text("raise ValueError('no config found')\n", encoding="utf-8")
+    ledger = write_ledger(tmp_path)
+
+    check = check_clause(ledger, "c1", LocalHarnessRunner(source))
+
+    assert check.result == "error"
+    assert "import of maths failed: ValueError: no config found" in check.reason

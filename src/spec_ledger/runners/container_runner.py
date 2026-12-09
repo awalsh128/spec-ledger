@@ -131,6 +131,11 @@ def run_case(function, inputs, case_seconds):
         return {"outcome": "unserializable", "detail": str(error)}
 
 
+def import_failed(entry, error):
+    """The reply fields for a module that raised while it was imported, naming the module and the error."""
+    return {"outcome": "crash", "detail": f"import of {entry} failed: {type(error).__name__}: {error}"}
+
+
 def stop_case(signal_number, frame):
     """The alarm signal's handler."""
     raise CaseTimeout
@@ -162,9 +167,9 @@ def main():
             if error.name == entry:
                 reply({"cannot_start": f"function not found: no module {entry}"})
                 return
-            result = {"outcome": "crash", "detail": f"import failed: {error}"}
+            result = import_failed(entry, error)
         except BaseException as error:
-            result = {"outcome": "crash", "detail": f"import failed: {type(error).__name__}"}
+            result = import_failed(entry, error)
         else:
             function = getattr(module, function_name, None)
             if not callable(function):

@@ -21,6 +21,8 @@ lsp = [
 
 [dependency-groups]
 dev = ["pytest>=8"]
+# Freezes the CLI and language server into one folder per platform (packaging/).
+binary = ["pyinstaller==6.22.3"]
 
 [build-system]
 requires = ["uv_build>=0.13,<0.14"]

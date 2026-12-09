@@ -11,6 +11,13 @@ LAUNCH = "import sys; from spec_ledger.cli import main; sys.exit(main(sys.argv[1
 URL_PREFIX = "Review page: "
 
 
+def cli_command() -> list[str]:
+    """The command that runs this spec-ledger's CLI: the binary itself when frozen, else its Python."""
+    if getattr(sys, "frozen", False):
+        return [sys.executable]
+    return [sys.executable, "-c", LAUNCH]
+
+
 class ReviewPage:
     """Starts the page on first use and keeps it until `stop`. The page writes only on the person's clicks."""
 
@@ -39,7 +46,7 @@ class ReviewPage:
     def _started(self) -> str:
         if self._process is not None and self._process.poll() is None and self._url:
             return self._url
-        command = [sys.executable, "-c", LAUNCH, "review", str(self.root)]
+        command = [*cli_command(), "review", str(self.root)]
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         # The first line names the address, token included.
         first = process.stdout.readline() if process.stdout else ""

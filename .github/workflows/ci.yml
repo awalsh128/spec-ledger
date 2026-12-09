@@ -42,7 +42,7 @@ jobs:
       - name: Export the locked dependencies
         run: |
           uv export --frozen --all-extras --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/runtime.txt"
-          uv export --frozen --only-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/dev.txt"
+          uv export --frozen --only-group dev --only-group binary --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/dev.txt"
 
       # Runtime dependencies ship to users, so any advisory fails the build.
       - name: Audit runtime dependencies
@@ -306,6 +306,78 @@ jobs:
               exit 1
             fi
           done
+
+  # Freezes the CLI and language server per platform with PyInstaller and tests the binary. Artifacts only:
+  # nothing is released or signed here.
+  binary:
+    name: binary (${{ matrix.target }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    permissions:
+      contents: read # Checkout only
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { target: linux-x64, runner: ubuntu-24.04 }
+          - { target: linux-arm64, runner: ubuntu-24.04-arm }
+          - { target: darwin-arm64, runner: macos-15 }
+          - { target: darwin-x64, runner: macos-15-intel }
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install spec-ledger with the lsp extra and PyInstaller
+        run: uv sync --frozen --extra lsp --group binary
+
+      - name: Build the binary
+        run: uv run --frozen --extra lsp --group binary pyinstaller --noconfirm --clean packaging/spec-ledger.spec
+
+      # A skipped test here means the binary was not found, which must fail the job.
+      - name: Test the binary
+        env:
+          SPEC_LEDGER_BINARY: ${{ github.workspace }}/dist/spec-ledger/spec-ledger
+        run: |
+          set -euo pipefail
+          uv run --frozen --extra lsp --group binary pytest tests/test_binary.py -rs 2>&1 | tee "$RUNNER_TEMP/binary.log"
+          if grep -q "SKIPPED" "$RUNNER_TEMP/binary.log"; then
+            echo "::error::A binary test was skipped."
+            exit 1
+          fi
+
+      # A tarball keeps the executable bits that an artifact's zip would drop.
+      - name: Pack the binary
+        run: tar -czf "spec-ledger-${{ matrix.target }}.tar.gz" -C dist spec-ledger
+
+      - name: Upload the binary
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: spec-ledger-${{ matrix.target }}
+          path: spec-ledger-${{ matrix.target }}.tar.gz
+          retention-days: 14
+          if-no-files-found: error
+
+  # One check to require for every platform's binary.
+  binaries:
+    if: always()
+    needs: binary
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require every binary
+        env:
+          RESULT: ${{ needs.binary.result }}
+        run: test "$RESULT" = success
 
   # Runs the action where check must fail, so its annotations and job summary show on every run.
   action-on-a-failing-project:

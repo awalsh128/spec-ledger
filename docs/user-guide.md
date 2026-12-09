@@ -501,6 +501,8 @@ Other editors need only a config file, kept in the repository so these docs cann
 
 Each folder's README says how to load the file and which features that editor shows.
 
+CI also builds a self-contained binary of spec-ledger for Linux and macOS on every change, kept as a workflow artifact; there is no release yet. [`packaging/`](../packaging) says how to build one and point an editor at it.
+
 ### 🔍 Search, questions and answers
 
 > [!IMPORTANT]

@@ -81,7 +81,12 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     start.add_argument("--json", action="store_true", help="print the steps as JSON (no page; needs --yes to write the configuration)")
     start.add_argument("--port", type=int, default=0)
 
+    commands.add_parser("lsp", help="serve the language server for editors, over stdin and stdout")
+
     arguments = parser.parse_args(argv)
+
+    if arguments.command == "lsp":
+        return _lsp()
 
     if arguments.command == "start":
         return _start(arguments, runner, sampler)
@@ -290,6 +295,15 @@ def _report(project: Path, fresh: bool, as_json: bool, runner: Runner | None) ->
     for error in report.errors:
         print(f"error: {error}")
     return report.exit_code
+
+
+def _lsp() -> int:
+    try:
+        from spec_ledger.lsp.server import serve
+    except ImportError as error:
+        print(f"the language server needs the lsp extra ({error}): uv tool install --from . 'spec-ledger[lsp]'", file=sys.stderr)
+        return 1
+    return serve()
 
 
 def _review(project: Path, port: int) -> int:

@@ -1,0 +1,146 @@
+"""What the language server shows for a report: diagnostics, status lines above clauses and hovers."""
+
+import pytest
+from lsprotocol import types
+
+from spec_ledger.ambiguity.questions import Question
+from spec_ledger.judging.report import ClauseStatus, Report
+from spec_ledger.lsp import view
+from spec_ledger.spec.reader import MATCHED, ORPHANED, SOURCE_CHANGED, ClauseEdit
+
+SPEC = "pricing.md"
+CODE_HASH = "a" * 64
+# A verified line names the hash it was checked at, which is the current code hash.
+VERIFIED_LINE = f"example-verified: 2 of 2 examples at {CODE_HASH[:12]}; search: not searched"
+UNCHECKED_LINE = "unchecked: not checked: no binding; search: not searched"
+
+
+def status(headline="unchecked", line=UNCHECKED_LINE, clause="c1", spec_line=3, questions=(), flags=()):
+    return ClauseStatus(SPEC, clause, headline, line, flags, questions, spec_line)
+
+
+def report(*statuses, errors=()):
+    return Report(tuple(statuses), (), tuple(errors), 0, CODE_HASH)
+
+
+@pytest.mark.parametrize(
+    ("headline", "severity"),
+    [
+        ("failing", types.DiagnosticSeverity.Error),
+        ("source_changed", types.DiagnosticSeverity.Warning),
+        ("ambiguous", types.DiagnosticSeverity.Information),
+    ],
+)
+def test_report_diagnostics_status_needing_attention_is_shown_on_the_clause_line(headline, severity):
+    found = report(status(headline, f"{headline}: something"))
+
+    (diagnostic,) = view.report_diagnostics(found, SPEC)
+
+    assert diagnostic.severity == severity
+    assert diagnostic.range.start.line == 2
+    assert diagnostic.message == f"c1: {headline}: something"
+
+
+@pytest.mark.parametrize("headline", ["unchecked", "example_verified", "property_checked", "human_confirmed"])
+def test_report_diagnostics_settled_or_unchecked_status_is_not_shown(headline):
+    found = report(status(headline))
+
+    diagnostics = view.report_diagnostics(found, SPEC)
+
+    assert diagnostics == []
+
+
+def test_report_diagnostics_orphaned_clause_is_shown_on_the_first_line():
+    found = report(status("orphaned", "orphaned: not checked", spec_line=None))
+
+    (diagnostic,) = view.report_diagnostics(found, SPEC)
+
+    assert (diagnostic.range.start.line, diagnostic.severity) == (0, types.DiagnosticSeverity.Warning)
+
+
+def test_report_diagnostics_error_naming_the_spec_is_an_error_on_the_first_line():
+    found = report(errors=[f"{SPEC}: record error", "other.md: cannot be read"])
+
+    (diagnostic,) = view.report_diagnostics(found, SPEC)
+
+    assert (diagnostic.message, diagnostic.severity) == (f"{SPEC}: record error", types.DiagnosticSeverity.Error)
+
+
+def test_report_diagnostics_no_report_yet_shows_nothing():
+    diagnostics = view.report_diagnostics(None, SPEC)
+
+    assert diagnostics == []
+
+
+def test_edit_diagnostics_clause_edit_warns_and_names_what_it_holds_now():
+    changes = (ClauseEdit("c1", MATCHED, SOURCE_CHANGED, 3),)
+
+    (diagnostic,) = view.edit_diagnostics(changes, report(status("example_verified", VERIFIED_LINE)), SPEC)
+
+    assert diagnostic.severity == types.DiagnosticSeverity.Warning
+    assert diagnostic.range.start.line == 2
+    assert diagnostic.message == "c1: this edit will need re-accepting; it is example-verified now and loses that evidence"
+
+
+def test_edit_diagnostics_deleted_clause_warns_on_the_first_line():
+    changes = (ClauseEdit("c1", MATCHED, ORPHANED, None),)
+
+    (diagnostic,) = view.edit_diagnostics(changes, None, SPEC)
+
+    assert diagnostic.range.start.line == 0
+    assert diagnostic.message == "c1: this edit will need re-accepting"
+
+
+def test_edit_diagnostics_edit_restoring_the_accepted_text_shows_nothing():
+    changes = (ClauseEdit("c1", SOURCE_CHANGED, MATCHED, 3),)
+
+    diagnostics = view.edit_diagnostics(changes, None, SPEC)
+
+    assert diagnostics == []
+
+
+def test_code_lenses_verified_clause_names_its_tier_and_hash_once_and_opens_the_review_page():
+    found = report(status("example_verified", VERIFIED_LINE))
+
+    (lens,) = view.code_lenses(found, SPEC)
+
+    assert lens.range.start.line == 2
+    assert lens.command.title == f"c1 · example-verified: 2 of 2 examples at {CODE_HASH[:12]}"
+    assert (lens.command.command, lens.command.arguments) == (view.OPEN_REVIEW, [{"spec": SPEC, "clause": "c1"}])
+
+
+def test_code_lenses_status_without_a_hash_adds_the_report_code_hash():
+    found = report(status())
+
+    (lens,) = view.code_lenses(found, SPEC)
+
+    assert lens.command.title == f"c1 · unchecked: not checked: no binding (code {CODE_HASH[:12]})"
+
+
+def test_code_lenses_clause_with_no_block_or_placeholder_line_gets_no_lens():
+    found = report(status(spec_line=None), status(clause="-", spec_line=None))
+
+    lenses = view.code_lenses(found, SPEC)
+
+    assert lenses == []
+
+
+def test_hover_text_lists_flags_and_open_questions_but_not_settled_ones():
+    questions = (
+        Question({"n": 1}, ({"out": 1}, {"out": 2})),
+        Question({"n": 2}, ({"out": 3},), settled=True),
+    )
+    found = report(status(questions=questions, flags=("records not committed",)))
+
+    text = view.hover_text(found, SPEC, 2)
+
+    assert text == (
+        f"**c1**: {UNCHECKED_LINE}\n\n- records not committed\n\n"
+        "- open question for {'n': 1}: {'out': 1} / {'out': 2}"
+    )
+
+
+def test_hover_text_line_without_a_clause_is_none():
+    text = view.hover_text(report(status()), SPEC, 0)
+
+    assert text is None

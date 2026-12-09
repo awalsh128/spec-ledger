@@ -103,6 +103,17 @@ class Reading:
 MATCHED, SOURCE_CHANGED, ORPHANED = "matched", "source_changed", "orphaned"
 
 
+@dataclass(frozen=True)
+class ClauseEdit:
+    """How an unsaved edit would change one clause's anchor state. `line` is the 1-based line in the edited
+    text of the block the clause would stand for; None when it would stand for none."""
+
+    clause: str
+    saved: str
+    edited: str
+    line: int | None
+
+
 def spec_unreadable(root: Path, spec: str, allow_missing: bool = True) -> str | None:
     """Why the spec cannot be read, as a message that starts with its path; None when it can.
 
@@ -140,6 +151,19 @@ def match_reading(clauses: Sequence[Clause], reading: Reading) -> list:
 def match_clauses(root: Path, spec: str, clauses: Sequence[Clause]) -> list:
     """`match_reading` against the spec's file. Raises OSError or UnicodeDecodeError."""
     return match_reading(clauses, read_spec((root / spec).read_text(encoding="utf-8")))
+
+
+def edit_changes(clauses: Sequence[Clause], saved: str, edited: str) -> tuple[ClauseEdit, ...]:
+    """The clauses whose anchor state differs between the spec as saved and as edited, in ledger order. It
+    uses the same matching a report makes once the edit is saved, so an editor can warn while typing."""
+    before = match_reading(clauses, read_spec(saved))
+    after = match_reading(clauses, read_spec(edited))
+    changes = []
+    for clause, (saved_state, _), (edited_state, block) in zip(clauses, before, after):
+        if saved_state == edited_state:
+            continue
+        changes.append(ClauseEdit(clause.id, saved_state, edited_state, block.line if block else None))
+    return tuple(changes)
 
 
 def anchor_states(anchors: list[tuple[tuple[str, ...], str]], reading: Reading) -> list[str]:

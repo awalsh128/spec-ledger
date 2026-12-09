@@ -24,17 +24,24 @@ MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
+IMAGE_REPOSITORY = "spec-ledger-deps"  # the name `check` tags its dependency images with
 
 
 class DockerRunner:
-    """Takes the run copy and builds the image once, on first use."""
+    """Takes the run copy and builds the image once, on first use.
+
+    With `build` False the runner never builds: it only looks up the image an earlier building runner
+    tagged for the same dependency files, and raises CannotStart when there is none. A report uses that, so
+    a status never starts a `docker build` (D-183).
+    """
 
     run_root = f"{RUN_DIR}/source"
 
-    def __init__(self, project: Path, config: Config, output_limit: int = OUTPUT_LIMIT):
+    def __init__(self, project: Path, config: Config, output_limit: int = OUTPUT_LIMIT, build: bool = True):
         self.project = project.resolve()
         self.config = config
         self.output_limit = output_limit
+        self.build = build
         self.source_modules: tuple[str, ...] = ()
         self._image: str | None = None
         self._image_failure: CannotStart | None = None
@@ -174,7 +181,7 @@ class DockerRunner:
             raise self._image_failure
         if self._image is None:
             try:
-                self._image = self._build_image()
+                self._image = self._build_image() if self.build else self._find_image()
             except CannotStart as error:
                 self._image_failure = error
                 raise
@@ -197,13 +204,32 @@ class DockerRunner:
             "COPY requirements.txt /deps.txt\nRUN pip install -r /deps.txt\n",
             encoding="utf-8",
         )
+        command = ["docker", "build", "--quiet", "--tag", self._image_tag(), str(context)]
         try:
-            build = subprocess.run(["docker", "build", "--quiet", str(context)], capture_output=True)
+            build = subprocess.run(command, capture_output=True)
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if build.returncode != 0:
             raise CannotStart(f"the image did not build: {_last_line(build.stderr)}")
         return build.stdout.decode().strip()
+
+    def _find_image(self) -> str:
+        """The image a building runner tagged for these dependency files; never builds or pulls one."""
+        if not dependency_lines(self.project):
+            return BASE_IMAGE
+        tag = self._image_tag()
+        try:
+            found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True)
+        except OSError as error:
+            raise CannotStart(f"Docker cannot be run: {error}") from error
+        if found.returncode != 0:
+            raise CannotStart("no check image is built for the current dependency files; run check")
+        return tag
+
+    def _image_tag(self) -> str:
+        """Names the image by the base image and the dependency files it was built from."""
+        digest = hashlib.sha256(json.dumps([BASE_IMAGE, self._dependency_hash]).encode()).hexdigest()
+        return f"{IMAGE_REPOSITORY}:{digest}"
 
 
 def _hash_dependencies(project: Path) -> str:

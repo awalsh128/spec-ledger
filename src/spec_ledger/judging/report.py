@@ -96,7 +96,8 @@ def report_project(
     live: set[tuple[Path, str]] = set()
     still_failing = False
     needs_runner = False
-    with _opened(root, config, runner) as opened:
+    # Only a run of the checks may build the image; a plain report looks it up (D-183).
+    with _opened(root, config, runner, build=fresh or ran_checks) as opened:
         for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
             needs_runner |= any(_would_run(context.ledger, clause) for clause in context.ledger.clauses)
             # Counted whatever headline the clauses get, and when there are none.
@@ -195,10 +196,11 @@ def _label(name: str) -> str:
 
 
 @contextmanager
-def _opened(root: Path, config: Config, runner: Runner | None) -> Iterator[Runner | None]:
-    """The runner that says what is current, or None when no run copy can be made."""
+def _opened(root: Path, config: Config, runner: Runner | None, build: bool) -> Iterator[Runner | None]:
+    """The runner that says what is current, or None when no run copy can be made. Unless `build`, the real
+    one only looks up the image `check` built, and never builds one."""
     try:
-        with nullcontext(runner) if runner else DockerRunner(root, config) as opened:
+        with nullcontext(runner) if runner else DockerRunner(root, config, build=build) as opened:
             yield opened
     except CannotStart:
         yield None

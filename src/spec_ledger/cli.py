@@ -20,7 +20,7 @@ from spec_ledger.doctor import Check, MachineProbe, checks_as_json, format_check
 from spec_ledger.events import command_origin, log_event
 from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.spec.reader import ProposedClause, Reading, read_spec
-from spec_ledger.judging.report import report_project
+from spec_ledger.judging.report import report_as_json, report_project
 from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.ambiguity.sampler import Sampler
 from spec_ledger.ambiguity.search import CANDIDATES, SearchResult, search_project, searchable
@@ -46,6 +46,7 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     report = commands.add_parser("report", help="print the trust status of every clause")
     report.add_argument("project", nargs="?", type=Path, default=Path("."))
     report.add_argument("--fresh", action="store_true", help="run the checks again instead of trusting stored evidence")
+    report.add_argument("--json", action="store_true", help="print the report as JSON, with the same exit code")
 
     search = commands.add_parser("search", help="sample candidates and show where they disagree")
     search.add_argument("project", nargs="?", type=Path, default=Path("."))
@@ -89,7 +90,7 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     if arguments.command == "check":
         return _check(arguments.project, arguments.strict, runner)
     if arguments.command == "report":
-        return _report(arguments.project, arguments.fresh, runner)
+        return _report(arguments.project, arguments.fresh, arguments.json, runner)
     if arguments.command == "search":
         return _search(arguments.project, arguments.candidates, arguments.yes, sampler)
     if arguments.command == "review":
@@ -271,12 +272,15 @@ def _not_checked(check: ClauseCheck) -> bool:
     return check.result != PASS or bool(check.unchecked_fields)
 
 
-def _report(project: Path, fresh: bool, runner: Runner | None) -> int:
+def _report(project: Path, fresh: bool, as_json: bool, runner: Runner | None) -> int:
     try:
         report = report_project(project, runner, fresh=fresh)
     except ConfigError as error:
         print(error, file=sys.stderr)
         return 1
+    if as_json:
+        print(json.dumps(report_as_json(report)))
+        return report.exit_code
     for status in report.clauses:
         flags = f" [{', '.join(status.flags)}]" if status.flags else ""
         print(f"{status.spec} {status.clause}: {status.line}{flags}")

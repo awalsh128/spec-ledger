@@ -29,3 +29,11 @@ def test_clause_anchor_paths_that_differ_only_in_escaped_characters_give_differe
     anchors = {clause_anchor(spec, "c1") for spec in specs}
 
     assert len(anchors) == len(specs)
+
+
+def test_clause_anchor_hyphens_in_the_spec_or_clause_do_not_move_where_they_join():
+    pairs = [("a.md--b", "c"), ("a.md", "b--c")]
+
+    anchors = {clause_anchor(spec, clause) for spec, clause in pairs}
+
+    assert len(anchors) == len(pairs)

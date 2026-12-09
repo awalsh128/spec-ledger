@@ -6,9 +6,12 @@ the page's writers.
 
 import re
 
-# Letters, digits, dots and hyphens stay; any other character, the underscore included, becomes _<hex>_,
-# so two different spec paths never give the same anchor.
-_UNSAFE = re.compile(r"[^A-Za-z0-9.-]")
+# The line `spec-ledger review` prints first; an editor reads the page's address from it.
+REVIEW_URL_PREFIX = "Review page: "
+
+# Letters, digits and dots stay; any other character, underscores and hyphens included, becomes _<hex>_.
+# Two different specs or clauses then never give the same anchor, and "--" only ever joins the two.
+_UNSAFE = re.compile(r"[^A-Za-z0-9.]")
 
 
 def clause_anchor(spec: str, clause: str) -> str:

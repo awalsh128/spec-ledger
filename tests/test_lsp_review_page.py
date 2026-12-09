@@ -1,7 +1,9 @@
 """The review page the language server opens."""
 
+import subprocess
 import sys
 import urllib.request
+from importlib.metadata import version
 from urllib.parse import urldefrag
 
 import pytest
@@ -40,12 +42,12 @@ def test_url_for_twice_reuses_the_running_page(review_page):
     assert first == second
 
 
-def test_cli_command_from_python_runs_the_cli_through_that_python(monkeypatch):
+def test_cli_command_from_python_runs_this_spec_ledger(monkeypatch):
     monkeypatch.delattr(sys, "frozen", raising=False)
 
-    command = cli_command()
+    finished = subprocess.run([*cli_command(), "--version"], capture_output=True, text=True, timeout=60)
 
-    assert command[:2] == [sys.executable, "-c"]
+    assert finished.stdout.strip() == version("spec-ledger")
 
 
 def test_cli_command_in_a_frozen_binary_runs_the_binary_itself(monkeypatch):
@@ -54,3 +56,19 @@ def test_cli_command_in_a_frozen_binary_runs_the_binary_itself(monkeypatch):
     command = cli_command()
 
     assert command == [sys.executable]
+
+
+def test_url_for_page_that_prints_no_address_raises_os_error_saying_so(tmp_path):
+    page = ReviewPage(tmp_path, cli=[sys.executable, "-c", "print('boom')"])
+
+    with pytest.raises(OSError, match="the review page did not start: boom"):
+        page.url_for()
+
+
+def test_stop_then_url_for_starts_a_new_page(review_page):
+    first = review_page.url_for()
+
+    review_page.stop()
+    second = review_page.url_for()
+
+    assert second != first

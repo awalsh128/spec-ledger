@@ -4,6 +4,10 @@ Every status shown names its evidence tier and the code hash it was checked agai
 does; nothing here decides a status.
 """
 
+from dataclasses import dataclass
+from pathlib import Path
+from typing import TypedDict
+
 from lsprotocol import types
 
 from spec_ledger.judging.report import ClauseStatus, Report
@@ -19,8 +23,44 @@ SEVERITIES = {
     "ambiguous": types.DiagnosticSeverity.Information,
 }
 SHORT_HASH = 12
+SEARCH_PART = "; search:"  # where a report status line moves on from the evidence to the search
 # The statuses that rest on evidence an edit to the clause's text would drop until it is accepted again.
 EVIDENCED = {"example_verified", "property_checked", "human_confirmed"}
+
+
+class StatusItem(TypedDict):
+    """One clause in a `specLedger/statuses` notification."""
+
+    clause: str
+    line: int | None  # the clause's first line, from 1; None when it has no block
+    headline: str
+    summary: str  # the status line's evidence part, naming the code hash
+
+
+class SpecStatuses(TypedDict):
+    """The `specLedger/statuses` notification's parameters: a spec's clause statuses, for gutter icons."""
+
+    uri: str
+    codeHash: str | None
+    statuses: list[StatusItem]
+
+
+@dataclass(frozen=True)
+class ReviewFocus:
+    """The clause the review page should open at, from a command's arguments; None opens the page's top."""
+
+    spec: str | None = None
+    clause: str | None = None
+
+
+def parse_focus(arguments: tuple[object, ...]) -> ReviewFocus:
+    """The `spec-ledger.openReview` arguments as the client sent them: a first argument with string `spec`
+    and `clause` entries. Anything else, or a missing entry, counts as none."""
+    first = arguments[0] if arguments else None
+    if not isinstance(first, dict):
+        return ReviewFocus()
+    spec, clause = first.get("spec"), first.get("clause")
+    return ReviewFocus(spec if isinstance(spec, str) else None, clause if isinstance(clause, str) else None)
 
 
 def clause_statuses(report: Report | None, spec: str) -> list[ClauseStatus]:
@@ -30,9 +70,15 @@ def clause_statuses(report: Report | None, spec: str) -> list[ClauseStatus]:
     return [status for status in report.clauses if status.spec == spec and status.clause != "-"]
 
 
-def report_diagnostics(report: Report | None, spec: str) -> list[types.Diagnostic]:
-    """One diagnostic for each clause whose status needs attention, and one for each error naming the spec.
-    An orphaned clause has no block, so it is shown on the first line."""
+def clauses_at(report: Report | None, spec: str, line: int) -> list[ClauseStatus]:
+    """The spec's clauses whose block starts on `line` (from 0)."""
+    return [status for status in clause_statuses(report, spec) if status.spec_line and _from_zero(status.spec_line) == line]
+
+
+def report_diagnostics(report: Report | None, spec: str, spec_path: Path) -> list[types.Diagnostic]:
+    """One diagnostic for each clause whose status needs attention, and one for each error about the spec
+    file at `spec_path`, which such errors start with. An orphaned clause has no block, so it is shown on the
+    first line."""
     if report is None:
         return []
     diagnostics = []
@@ -40,10 +86,10 @@ def report_diagnostics(report: Report | None, spec: str) -> list[types.Diagnosti
         severity = SEVERITIES.get(status.headline)
         if severity is None:
             continue
-        line = (status.spec_line or 1) - 1
+        line = _from_zero(status.spec_line)
         diagnostics.append(_diagnostic(line, severity, f"{status.clause}: {status.line}", status.clause))
     for error in report.errors:
-        if spec in error:
+        if error.startswith(f"{spec_path}:"):
             diagnostics.append(_diagnostic(0, types.DiagnosticSeverity.Error, error, None))
     return diagnostics
 
@@ -62,7 +108,7 @@ def edit_diagnostics(changes: tuple[ClauseEdit, ...], report: Report | None, spe
         elif status:
             now = f"; it is {_label(status.headline)} now"
         message = f"{change.clause}: this edit will need re-accepting{now}"
-        line = (change.line or 1) - 1
+        line = _from_zero(change.line)
         diagnostics.append(_diagnostic(line, types.DiagnosticSeverity.Warning, message, change.clause))
     return diagnostics
 
@@ -73,7 +119,7 @@ def code_lenses(report: Report | None, spec: str) -> list[types.CodeLens]:
     for status in clause_statuses(report, spec):
         if status.spec_line is None:
             continue
-        line = status.spec_line - 1
+        line = _from_zero(status.spec_line)
         command = types.Command(
             title=_lens_title(status, report.code_hash if report else None),
             command=OPEN_REVIEW,
@@ -83,26 +129,25 @@ def code_lenses(report: Report | None, spec: str) -> list[types.CodeLens]:
     return lenses
 
 
-def status_items(report: Report | None, spec: str) -> list[dict]:
-    """The `specLedger/statuses` entries for a spec: each clause's line (from 1, or None), headline and the
+def spec_statuses(report: Report | None, spec: str, uri: str) -> SpecStatuses:
+    """The `specLedger/statuses` notification for the spec at `uri`: each clause's line, headline and the
     summary its status line shows, so a client can mark the gutter without deciding anything itself."""
     code_hash = report.code_hash if report else None
-    return [
-        {
-            "clause": status.clause,
-            "line": status.spec_line,
-            "headline": status.headline,
-            "summary": _summary(status, code_hash),
-        }
+    statuses: list[StatusItem] = [
+        StatusItem(
+            clause=status.clause,
+            line=status.spec_line,
+            headline=status.headline,
+            summary=_summary(status, code_hash),
+        )
         for status in clause_statuses(report, spec)
     ]
+    return SpecStatuses(uri=uri, codeHash=code_hash, statuses=statuses)
 
 
 def hover_text(report: Report | None, spec: str, line: int) -> str | None:
     """Markdown for the clause whose block starts on `line` (from 0), or None."""
-    for status in clause_statuses(report, spec):
-        if status.spec_line is None or status.spec_line - 1 != line:
-            continue
+    for status in clauses_at(report, spec, line):
         parts = [f"**{status.clause}**: {status.line}"]
         parts.extend(f"- {flag}" for flag in status.flags)
         open_questions = [question for question in status.questions if not question.settled]
@@ -114,6 +159,7 @@ def hover_text(report: Report | None, spec: str, line: int) -> str | None:
 
 
 def review_action(spec: str, clause: str) -> types.CodeAction:
+    """A code action that opens the clause on the review page."""
     command = types.Command(
         title=f"Open {clause} on the review page", command=OPEN_REVIEW, arguments=[{"spec": spec, "clause": clause}]
     )
@@ -126,10 +172,15 @@ def _lens_title(status: ClauseStatus, code_hash: str | None) -> str:
 
 def _summary(status: ClauseStatus, code_hash: str | None) -> str:
     """The status line up to the search, naming the code hash when the line does not."""
-    summary = status.line.split("; search:")[0]
+    summary = status.line.split(SEARCH_PART)[0]
     if code_hash and code_hash[:SHORT_HASH] not in summary:
         summary = f"{summary} (code {code_hash[:SHORT_HASH]})"
     return summary
+
+
+def _from_zero(line: int | None) -> int:
+    """A line from 1 as the editor counts it, from 0; no line is the first."""
+    return (line or 1) - 1
 
 
 def _label(headline: str) -> str:

@@ -29,7 +29,6 @@ export interface ServerNotFound {
 /** What the lookup reads from the machine; the real one is `machine()`. */
 export interface Machine {
   readonly path: string | undefined;
-  readonly pathExtensions: string | undefined; // Windows `PATHEXT`
   readonly platform: NodeJS.Platform;
   isExecutable(file: string): boolean;
 }
@@ -68,7 +67,7 @@ export function isFound(result: ServerCommand | ServerNotFound): result is Serve
 /** How long `spec-ledger --version` may take before the server is called broken. */
 export const VERSION_TIMEOUT_MS = 10_000;
 
-// What `spec-ledger --version` prints: a PEP 440 version, such as 1.3.0, 1.3.0rc1 or 1.3.0+local.
+// What `spec-ledger --version` prints: a version with three numbers, such as 1.3.0, 1.3.0rc1 or 1.3.0+local.
 const VERSION = /^\d+\.\d+\.\d+[0-9A-Za-z.+-]*$/;
 
 /** What running a command gave back; `failure` says why it could not run or finish. */
@@ -121,7 +120,6 @@ export function runCommand(command: string, args: readonly string[]): Promise<Co
 export function machine(): Machine {
   return {
     path: process.env["PATH"],
-    pathExtensions: process.env["PATHEXT"],
     platform: process.platform,
     isExecutable,
   };
@@ -130,9 +128,9 @@ export function machine(): Machine {
 function onPath(name: string, host: Machine): string | undefined {
   const paths = host.platform === "win32" ? win32 : posix;
   const directories = (host.path ?? "").split(paths.delimiter).filter((directory) => directory !== "");
-  // Windows finds `spec-ledger.exe` or `.cmd` from the bare name; other systems use the name as is.
-  const suffixes =
-    host.platform === "win32" ? ["", ...(host.pathExtensions ?? ".EXE;.CMD;.BAT").split(";")] : [""];
+  // On Windows the install is `spec-ledger.exe`. A `.cmd` or `.bat` is skipped: Node runs neither without a
+  // shell (CVE-2024-27980), so the server could not start from one.
+  const suffixes = host.platform === "win32" ? ["", ".exe"] : [""];
   for (const directory of directories) {
     for (const suffix of suffixes) {
       const candidate = paths.join(directory, name + suffix);

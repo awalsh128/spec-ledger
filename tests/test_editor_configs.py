@@ -2,7 +2,7 @@
 
 Each test starts the real editor headless with the file a user would load, opens a spec in a copy of a small
 project, edits a clause and expects the server's re-accepting warning. The editor binaries come from the
-NVIM and EMACS environment variables, else the PATH; a missing editor skips its test, and CI fails a skip.
+SPEC_LEDGER_NVIM and SPEC_LEDGER_EMACS environment variables, else the PATH; a missing editor skips its test, and CI fails a skip.
 """
 
 import os
@@ -55,7 +55,7 @@ def environment(tmp_path):
 
 
 def test_neovim_config_attaches_the_server_and_shows_the_re_accepting_warning(project, environment):
-    nvim = editor("NVIM", "nvim")
+    nvim = editor("SPEC_LEDGER_NVIM", "nvim")
     command = [nvim, "--headless", "-u", str(NEOVIM_CONFIG), "pricing.md", "-c", f"luafile {SMOKE / 'nvim_smoke.lua'}"]
 
     finished = subprocess.run(command, cwd=project, env=environment, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
@@ -65,7 +65,7 @@ def test_neovim_config_attaches_the_server_and_shows_the_re_accepting_warning(pr
 
 
 def test_emacs_config_starts_eglot_and_shows_the_re_accepting_warning(project, environment):
-    emacs = editor("EMACS", "emacs")
+    emacs = editor("SPEC_LEDGER_EMACS", "emacs")
     command = [
         emacs, "--batch", "--no-site-file",
         "-l", str(EMACS_CONFIG),

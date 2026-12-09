@@ -11,7 +11,6 @@ function fakeMachine(executables: readonly string[], overrides: Partial<Machine>
   const present = new Set(executables);
   return {
     path: `/usr/bin:${BIN}`,
-    pathExtensions: undefined,
     platform: "linux",
     isExecutable: (file) => present.has(file),
     ...overrides,
@@ -59,16 +58,26 @@ describe("findServer", () => {
     expect(isFound(found) && found.command).toBe("/usr/bin/spec-ledger");
   });
 
-  it("tries the PATHEXT suffixes on Windows", () => {
-    const host = fakeMachine([win32.join("C:\\tools", "spec-ledger.CMD")], {
+  it("finds spec-ledger.exe on Windows", () => {
+    const host = fakeMachine([win32.join("C:\\tools", "spec-ledger.exe")], {
       path: "C:\\tools",
       platform: "win32",
-      pathExtensions: ".EXE;.CMD",
     });
 
     const found = findServer("", ROOT, host);
 
-    expect(isFound(found) && found.command).toBe(win32.join("C:\\tools", "spec-ledger.CMD"));
+    expect(isFound(found) && found.command).toBe(win32.join("C:\\tools", "spec-ledger.exe"));
+  });
+
+  it("skips a spec-ledger.cmd on Windows, which Node cannot run without a shell", () => {
+    const host = fakeMachine([win32.join("C:\\tools", "spec-ledger.cmd")], {
+      path: "C:\\tools",
+      platform: "win32",
+    });
+
+    const found = findServer("", ROOT, host);
+
+    expect(isFound(found)).toBe(false);
   });
 
   it.each([
@@ -110,6 +119,22 @@ describe("serverVersion", () => {
     const reported = await serverVersion(COMMAND, run);
 
     expect(reported).toEqual({ version: "1.3.0rc1" });
+  });
+
+  it("accepts a version with a local label", async () => {
+    const { run } = ran("1.3.0+local\n");
+
+    const reported = await serverVersion(COMMAND, run);
+
+    expect(reported).toEqual({ version: "1.3.0+local" });
+  });
+
+  it("rejects a version with two numbers", async () => {
+    const { run } = ran("1.3\n");
+
+    const reported = await serverVersion(COMMAND, run);
+
+    expect(reported).toEqual({ problem: 'it printed "1.3" instead of a version' });
   });
 
   it("reports a command that could not run", async () => {

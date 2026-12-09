@@ -248,7 +248,7 @@ Everything in this section is a recommendation or inference, written before the 
 2. Run Kiro's analysis once on those three specs as a reference, not as a timed arm. This adds to the side-by-side's scope, and sends the specs to another provider, so it needs the owner's approval and the spec owners' consent.
 3. If clarify is chosen, fix these before testing: whether it may be run again after 5 questions (a single capped run would favour the tool), which ambiguities on the scoring list are in scope, how setup time is counted, and the same one-sentence recording rule in both arms.
 4. If prose review stays, report clarify's results beside it and limit the claim to prose review.
-5. In the interviews, note whether participants already use either feature; "as they review specs today" may already include one. Ask only about what they do, as the [interview guide](interview-guide.md) requires.
+5. In the interviews, note whether participants already use either feature; "as they review specs today" may already include one. Ask only about what they do, as the interview guide (kept outside the repository) requires.
 
 [R] The side-by-side should test the differences that survive this research: whether running implementations finds ambiguities that checklist review and formal comparison miss, and whether a literal input with competing outputs is settled faster or more reliably than a worded question.
 

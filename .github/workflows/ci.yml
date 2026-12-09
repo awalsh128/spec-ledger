@@ -184,7 +184,7 @@ jobs:
   # Builds and packages the VS Code client; nothing is published.
   vscode:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     permissions:
       contents: read # Checkout only
     defaults:
@@ -227,9 +227,25 @@ jobs:
           npm run bundle
           npm run package
 
-      # Only the bundle, manifest, docs, licence and icon may ship.
+      # Only the bundle, manifest, docs, licence and icons may ship.
       - name: Check the package contents
         run: npm run check:contents
+
+      # The integration suite runs the extension against the real server from this checkout.
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install spec-ledger with the lsp extra
+        working-directory: .
+        run: uv sync --frozen --all-extras
+
+      - name: Integration tests in VS Code (lowest supported and stable)
+        env:
+          SPEC_LEDGER_SERVER: ${{ github.workspace }}/.venv/bin/spec-ledger
+        run: xvfb-run -a npm run test:integration
 
   # Runs the action where check must fail, so its annotations and job summary show on every run.
   action-on-a-failing-project:

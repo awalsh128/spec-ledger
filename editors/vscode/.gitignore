@@ -5,3 +5,4 @@ dist/
 # Copied from the repository root when packaging.
 LICENSE
 NOTICE
+.vscode-test/

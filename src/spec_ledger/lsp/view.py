@@ -10,6 +10,7 @@ from spec_ledger.judging.report import ClauseStatus, Report
 from spec_ledger.spec.reader import MATCHED, ClauseEdit
 
 OPEN_REVIEW = "spec-ledger.openReview"
+STATUSES = "specLedger/statuses"  # notification: a spec's clause statuses, for gutter icons
 SOURCE = "spec-ledger"
 SEVERITIES = {
     "failing": types.DiagnosticSeverity.Error,
@@ -76,6 +77,21 @@ def code_lenses(report: Report | None, spec: str) -> list[types.CodeLens]:
     return lenses
 
 
+def status_items(report: Report | None, spec: str) -> list[dict]:
+    """The `specLedger/statuses` entries for a spec: each clause's line (from 1, or None), headline and the
+    summary its status line shows, so a client can mark the gutter without deciding anything itself."""
+    code_hash = report.code_hash if report else None
+    return [
+        {
+            "clause": status.clause,
+            "line": status.spec_line,
+            "headline": status.headline,
+            "summary": _summary(status, code_hash),
+        }
+        for status in clause_statuses(report, spec)
+    ]
+
+
 def hover_text(report: Report | None, spec: str, line: int) -> str | None:
     """Markdown for the clause whose block starts on `line` (from 0), or None."""
     for status in clause_statuses(report, spec):
@@ -99,10 +115,15 @@ def review_action(spec: str, clause: str) -> types.CodeAction:
 
 
 def _lens_title(status: ClauseStatus, code_hash: str | None) -> str:
+    return f"{status.clause} · {_summary(status, code_hash)}"
+
+
+def _summary(status: ClauseStatus, code_hash: str | None) -> str:
+    """The status line up to the search, naming the code hash when the line does not."""
     summary = status.line.split("; search:")[0]
     if code_hash and code_hash[:SHORT_HASH] not in summary:
         summary = f"{summary} (code {code_hash[:SHORT_HASH]})"
-    return f"{status.clause} · {summary}"
+    return summary
 
 
 def _label(headline: str) -> str:

@@ -9,6 +9,24 @@ yours.
 It starts `spec-ledger lsp` in each workspace folder that holds a `spec-ledger.yaml`. The server only reads:
 it never runs a check or writes a spec or record.
 
+## Gutter icons and status bar
+
+Each clause gets a gutter icon for its status; hover it for the status line, which names the evidence and the
+code hash. No icon is a checkmark: a status always says what it rests on.
+
+| Icon           | Status                                  |
+| -------------- | --------------------------------------- |
+| filled circle  | example-verified                        |
+| filled diamond | property-checked                        |
+| hollow circle  | human-confirmed                         |
+| dotted circle  | unchecked                               |
+| red cross      | failing                                 |
+| warning        | source changed, or orphaned             |
+| question mark  | ambiguous: a search left open questions |
+
+The status bar counts the open spec's clauses by status, those needing attention first; its tooltip names the
+code hash, and clicking it opens the review page (**spec-ledger: Open Review Page**).
+
 ## Requirements
 
 - `spec-ledger` with the `lsp` extra, on the `PATH` or set in `specLedger.server.path`:

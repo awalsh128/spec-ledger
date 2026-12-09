@@ -82,13 +82,17 @@ class SpecLedgerServer(LanguageServer):
         self.workspace_code_lens_refresh(None)
 
     def publish(self, uri: str) -> None:
-        """The report's diagnostics for the spec at `uri`, with the warnings of its unsaved edits."""
+        """The report's diagnostics for the spec at `uri`, with the warnings of its unsaved edits, and its clause
+        statuses for clients that mark the gutter."""
         spec = self.spec_of(uri)
         if spec is None:
             return
         diagnostics = view.report_diagnostics(self.report, spec)
         diagnostics += view.edit_diagnostics(self._edits(uri, spec), self.report, spec)
         self.text_document_publish_diagnostics(types.PublishDiagnosticsParams(uri=uri, diagnostics=diagnostics))
+        code_hash = self.report.code_hash if self.report else None
+        statuses = view.status_items(self.report, spec)
+        self.protocol.notify(view.STATUSES, {"uri": uri, "codeHash": code_hash, "statuses": statuses})
 
     def _edits(self, uri: str, spec: str):
         root = self.root

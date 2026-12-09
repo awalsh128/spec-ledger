@@ -1,4 +1,4 @@
-# Only the bundle, the manifest, README, LICENSE, NOTICE, CHANGELOG and the icon ship.
+# Only the bundle, the manifest, README, LICENSE, NOTICE, CHANGELOG, the icon and the gutter icons ship.
 **
 !dist/extension.cjs
 !package.json
@@ -7,3 +7,4 @@
 !NOTICE
 !CHANGELOG.md
 !images/icon.png
+!images/gutter/*.svg

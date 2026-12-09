@@ -1,0 +1,80 @@
+{
+  "name": "spec-ledger",
+  "displayName": "spec-ledger",
+  "description": "Shows each spec clause's trust status, failing and changed clauses, and open questions from spec-ledger.",
+  "version": "0.0.0",
+  "publisher": "awalsh128",
+  "private": true,
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/awalsh128/spec-ledger.git",
+    "directory": "editors/vscode"
+  },
+  "icon": "images/icon.png",
+  "engines": {
+    "vscode": "^1.91.0"
+  },
+  "categories": [
+    "Linters",
+    "Other"
+  ],
+  "main": "./dist/extension.cjs",
+  "activationEvents": [
+    "workspaceContains:spec-ledger.yaml"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "specLedger.restartServer",
+        "title": "Restart Language Server",
+        "category": "spec-ledger"
+      },
+      {
+        "command": "specLedger.showOutput",
+        "title": "Show Output",
+        "category": "spec-ledger"
+      }
+    ],
+    "configuration": {
+      "title": "spec-ledger",
+      "properties": {
+        "specLedger.server.path": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "Path to the `spec-ledger` command that serves `spec-ledger lsp`. Empty finds `spec-ledger` on the `PATH`."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run --coverage",
+    "bundle": "node esbuild.mjs",
+    "build": "npm run -s typecheck && npm run -s bundle",
+    "prepackage": "cp ../../LICENSE ../../NOTICE .",
+    "package": "vsce package --no-dependencies --out spec-ledger.vsix",
+    "check:contents": "node scripts/check-contents.mjs"
+  },
+  "dependencies": {
+    "@awalsh128/winston-vscode": "2.0.0",
+    "vscode-languageclient": "12.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "@types/vscode": "~1.91.0",
+    "@vitest/coverage-v8": "^5.1.2",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
+    "eslint": "^10.16.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
+  },
+  "type": "module"
+}

@@ -1,0 +1,25 @@
+# spec-ledger for VS Code
+
+Shows what [spec-ledger](https://github.com/awalsh128/spec-ledger) knows about each clause of a Markdown spec,
+in the editor: a status line above each clause naming its status and the code hash, failing, changed and
+orphaned clauses as problems, open questions on hover, and a warning while you type that an edit will need
+re-accepting. Clicking a status opens the clause on the review page, where accepting and answering stay
+yours.
+
+It starts `spec-ledger lsp` in each workspace folder that holds a `spec-ledger.yaml`. The server only reads:
+it never runs a check or writes a spec or record.
+
+## Requirements
+
+- `spec-ledger` with the `lsp` extra, on the `PATH` or set in `specLedger.server.path`:
+  `uv tool install --from . 'spec-ledger[lsp]'` in a clone of the repository.
+- Docker, for statuses that say whether stored evidence is current.
+
+## Settings
+
+| Setting                  | Default | Does                                                                   |
+| ------------------------ | ------- | ---------------------------------------------------------------------- |
+| `specLedger.server.path` | empty   | The `spec-ledger` command to run; empty finds `spec-ledger` on `PATH`. |
+
+The log is in the **spec-ledger** output channel (**spec-ledger: Show Output**); set its level with
+**Developer: Set Log Level...**.

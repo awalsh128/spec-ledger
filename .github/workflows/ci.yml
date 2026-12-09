@@ -247,6 +247,66 @@ jobs:
           SPEC_LEDGER_SERVER: ${{ github.workspace }}/.venv/bin/spec-ledger
         run: xvfb-run -a npm run test:integration
 
+  # Loads the Neovim and Emacs configs under editors/ in the real editors, headless, against the server.
+  editors:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # Checkout only
+    env:
+      # The lowest Neovim the config supports and the latest, each with its release checksum.
+      NEOVIM_RELEASES: >-
+        v0.11.7=38a7c6317f94503841096c00e8fde05ef04b9472fc9d7d62b6e033cecd6f7991
+        v0.13.0=c5729f72f4e1928b5a986237f6b9e0751471724734389c3d6110dab857a805a0
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install spec-ledger with the lsp extra
+        run: uv sync --frozen --all-extras
+
+      - name: Install Emacs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends emacs-nox
+
+      - name: Install Neovim releases
+        run: |
+          set -euo pipefail
+          for release in $NEOVIM_RELEASES; do
+            version="${release%%=*}"
+            digest="${release#*=}"
+            archive="$RUNNER_TEMP/nvim-$version.tar.gz"
+            curl -fsSL -o "$archive" "https://github.com/neovim/neovim/releases/download/$version/nvim-linux-x86_64.tar.gz"
+            echo "$digest  $archive" | sha256sum -c -
+            mkdir -p "$RUNNER_TEMP/nvim-$version"
+            tar xzf "$archive" -C "$RUNNER_TEMP/nvim-$version"
+          done
+
+      # A skipped test here means an editor is missing, which must fail the job.
+      - name: Run the editor smoke tests
+        run: |
+          set -euo pipefail
+          for release in $NEOVIM_RELEASES; do
+            version="${release%%=*}"
+            echo "Neovim $version and Emacs $(emacs --version | head -1)"
+            NVIM="$RUNNER_TEMP/nvim-$version/nvim-linux-x86_64/bin/nvim" EMACS="$(command -v emacs)" \
+              uv run pytest tests/test_editor_configs.py -rs 2>&1 | tee "$RUNNER_TEMP/editors-$version.log"
+            if grep -q "SKIPPED" "$RUNNER_TEMP/editors-$version.log"; then
+              echo "::error::An editor smoke test was skipped."
+              exit 1
+            fi
+          done
+
   # Runs the action where check must fail, so its annotations and job summary show on every run.
   action-on-a-failing-project:
     runs-on: ubuntu-24.04

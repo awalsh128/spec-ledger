@@ -19,6 +19,8 @@ SEVERITIES = {
     "ambiguous": types.DiagnosticSeverity.Information,
 }
 SHORT_HASH = 12
+# The statuses that rest on evidence an edit to the clause's text would drop until it is accepted again.
+EVIDENCED = {"example_verified", "property_checked", "human_confirmed"}
 
 
 def clause_statuses(report: Report | None, spec: str) -> list[ClauseStatus]:
@@ -47,14 +49,18 @@ def report_diagnostics(report: Report | None, spec: str) -> list[types.Diagnosti
 
 
 def edit_diagnostics(changes: tuple[ClauseEdit, ...], report: Report | None, spec: str) -> list[types.Diagnostic]:
-    """A warning for each clause the unsaved edit would change, saying what it holds now."""
+    """A warning for each clause the unsaved edit would change, saying what evidence it would lose."""
     held = {status.clause: status for status in clause_statuses(report, spec)}
     diagnostics = []
     for change in changes:
         if change.edited == MATCHED:
             continue  # the edit gives the clause its accepted text back
         status = held.get(change.clause)
-        now = f"; it is {_label(status.headline)} now and loses that evidence" if status else ""
+        now = ""
+        if status and status.headline in EVIDENCED:
+            now = f"; it is {_label(status.headline)} now and loses that evidence"
+        elif status:
+            now = f"; it is {_label(status.headline)} now"
         message = f"{change.clause}: this edit will need re-accepting{now}"
         line = (change.line or 1) - 1
         diagnostics.append(_diagnostic(line, types.DiagnosticSeverity.Warning, message, change.clause))

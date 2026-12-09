@@ -1,0 +1,11 @@
+// spec-ledger's language server for Sublime Text with the LSP package. Merge the "clients" entry into
+// Preferences > Package Settings > LSP > Settings.
+{
+  "clients": {
+    "spec-ledger": {
+      "enabled": true,
+      "command": ["spec-ledger", "lsp"],
+      "selector": "text.html.markdown",
+    },
+  },
+}

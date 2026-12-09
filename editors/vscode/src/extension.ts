@@ -7,12 +7,22 @@ import { ExtensionLogger } from "@awalsh128/winston-vscode";
 import * as vscode from "vscode";
 import { LanguageClient, type LanguageClientOptions, type ServerOptions } from "vscode-languageclient/node";
 
+import { STATUSES_NOTIFICATION, parseSpecStatuses } from "./presentation.js";
 import { findServer, isFound, machine, runCommand, serverVersion, type ServerNotFound } from "./server.js";
+import { OPEN_REVIEW_PAGE, StatusView } from "./status-view.js";
 
 const CONFIG_FILE = "spec-ledger.yaml";
 const CONFIG_SECTION = "specLedger";
 const SERVER_PATH_SETTING = `${CONFIG_SECTION}.server.path`;
 const INSTALL_URL = "https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-install";
+// The server's command; vscode-languageclient registers it when the server starts.
+const SERVER_OPEN_REVIEW = "spec-ledger.openReview";
+
+/** What every server shares: the log and the view of its statuses. */
+interface Shared {
+  readonly log: ExtensionLogger;
+  readonly view: StatusView;
+}
 
 const clients = new Map<string, LanguageClient>();
 
@@ -20,20 +30,24 @@ const clients = new Map<string, LanguageClient>();
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const name = (context.extension.packageJSON as { displayName: string }).displayName;
   const log = new ExtensionLogger({ name, configSection: CONFIG_SECTION });
+  const view = new StatusView(context);
+  const shared: Shared = { log, view };
   context.subscriptions.push(
     log,
-    vscode.commands.registerCommand("specLedger.restartServer", () => restartAll(log)),
+    view,
+    vscode.commands.registerCommand("specLedger.restartServer", () => restartAll(shared)),
+    vscode.commands.registerCommand(OPEN_REVIEW_PAGE, () => openReviewPage(log)),
     vscode.commands.registerCommand("specLedger.showOutput", () => {
       log.outputChannel.show();
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => restartAll(log)),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => restartAll(shared)),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(SERVER_PATH_SETTING)) {
-        void restartAll(log);
+        void restartAll(shared);
       }
     }),
   );
-  await startAll(log);
+  await startAll(shared);
 }
 
 /** Stops every server. */
@@ -41,16 +55,26 @@ export async function deactivate(): Promise<void> {
   await stopAll();
 }
 
-async function restartAll(log: ExtensionLogger): Promise<void> {
+async function restartAll(shared: Shared): Promise<void> {
   await stopAll();
-  await startAll(log);
+  shared.view.clear();
+  await startAll(shared);
 }
 
-async function startAll(log: ExtensionLogger): Promise<void> {
+async function startAll(shared: Shared): Promise<void> {
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
     if (await hasConfig(folder)) {
-      await startClient(folder, log);
+      await startClient(folder, shared);
     }
+  }
+}
+
+async function openReviewPage(log: ExtensionLogger): Promise<void> {
+  try {
+    await vscode.commands.executeCommand(SERVER_OPEN_REVIEW, {});
+  } catch (error) {
+    log.error(`The review page could not be opened: ${String(error)}`);
+    void vscode.window.showErrorMessage("spec-ledger: the review page could not be opened; see the output.");
   }
 }
 
@@ -69,7 +93,8 @@ async function hasConfig(folder: vscode.WorkspaceFolder): Promise<boolean> {
   }
 }
 
-async function startClient(folder: vscode.WorkspaceFolder, log: ExtensionLogger): Promise<void> {
+async function startClient(folder: vscode.WorkspaceFolder, shared: Shared): Promise<void> {
+  const { log, view } = shared;
   const configured = vscode.workspace.getConfiguration(CONFIG_SECTION, folder).get<string>("server.path", "");
   const found = findServer(configured, folder.uri.fsPath, machine());
   if (!isFound(found)) {
@@ -107,6 +132,14 @@ async function startClient(folder: vscode.WorkspaceFolder, log: ExtensionLogger)
   clients.set(folder.uri.toString(), client);
   try {
     await client.start();
+    client.onNotification(STATUSES_NOTIFICATION, (params: unknown) => {
+      const spec = parseSpecStatuses(params);
+      if (spec === undefined) {
+        log.warn(`Ignored a ${STATUSES_NOTIFICATION} notification of an unknown shape`);
+        return;
+      }
+      view.update(spec);
+    });
   } catch (error) {
     clients.delete(folder.uri.toString());
     log.error(`The spec-ledger server for ${folder.name} did not start: ${String(error)}`);

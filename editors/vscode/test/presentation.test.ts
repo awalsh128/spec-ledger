@@ -1,0 +1,133 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  gutterMarks,
+  iconFor,
+  label,
+  parseSpecStatuses,
+  statusBarView,
+  type ClauseStatus,
+  type SpecStatuses,
+} from "../src/presentation.js";
+
+const URI = "file:///work/project/pricing.md";
+const CODE_HASH = "a".repeat(64);
+const VERIFIED: ClauseStatus = {
+  clause: "c1",
+  line: 3,
+  headline: "example_verified",
+  summary: "example-verified: 2 of 2 examples at aaaaaaaaaaaa",
+};
+
+function spec(statuses: readonly ClauseStatus[], codeHash: string | null = CODE_HASH): SpecStatuses {
+  return { uri: URI, codeHash, statuses };
+}
+
+function status(headline: string, clause = "c1", line: number | null = 3): ClauseStatus {
+  return { clause, line, headline, summary: `${label(headline)}: something` };
+}
+
+describe("parseSpecStatuses", () => {
+  it("returns the notification the server sends", () => {
+    const sent = {
+      uri: URI,
+      codeHash: CODE_HASH,
+      statuses: [VERIFIED, { ...VERIFIED, clause: "c2", line: null }],
+    };
+
+    const parsed = parseSpecStatuses(sent);
+
+    expect(parsed).toEqual(sent);
+  });
+
+  it.each([
+    ["not an object", "statuses"],
+    ["no uri", { codeHash: null, statuses: [] }],
+    ["a code hash that is not text", { uri: URI, codeHash: 1, statuses: [] }],
+    ["statuses that are not a list", { uri: URI, codeHash: null, statuses: {} }],
+    ["a line below 1", { uri: URI, codeHash: null, statuses: [{ ...VERIFIED, line: 0 }] }],
+    [
+      "a line that is not a whole number",
+      { uri: URI, codeHash: null, statuses: [{ ...VERIFIED, line: 2.5 }] },
+    ],
+    [
+      "a status without a summary",
+      { uri: URI, codeHash: null, statuses: [{ clause: "c1", line: 3, headline: "x" }] },
+    ],
+  ])("returns undefined for %s", (_case, sent) => {
+    const parsed = parseSpecStatuses(sent);
+
+    expect(parsed).toBeUndefined();
+  });
+});
+
+describe("iconFor", () => {
+  it.each([
+    ["example_verified", "verified"],
+    ["property_checked", "property"],
+    ["human_confirmed", "confirmed"],
+    ["unchecked", "unchecked"],
+    ["failing", "failing"],
+    ["source_changed", "changed"],
+    ["orphaned", "changed"],
+    ["ambiguous", "ambiguous"],
+    ["a_status_added_later", "unchecked"],
+  ])("returns the %s icon as %s", (headline, icon) => {
+    expect(iconFor(headline)).toBe(icon);
+  });
+});
+
+describe("gutterMarks", () => {
+  it("marks each clause's line from 0 with a hover naming the clause and its summary", () => {
+    const marks = gutterMarks(spec([VERIFIED]));
+
+    expect(marks).toEqual([
+      { line: 2, icon: "verified", hover: "c1 · example-verified: 2 of 2 examples at aaaaaaaaaaaa" },
+    ]);
+  });
+
+  it("leaves out a clause with no line", () => {
+    const marks = gutterMarks(spec([status("orphaned", "c2", null)]));
+
+    expect(marks).toEqual([]);
+  });
+});
+
+describe("statusBarView", () => {
+  it("counts clauses by status, those needing attention first", () => {
+    const statuses = [
+      status("example_verified", "c1"),
+      status("failing", "c2"),
+      status("example_verified", "c3"),
+      status("source_changed", "c4"),
+    ];
+
+    const view = statusBarView(spec(statuses));
+
+    expect(view.text).toBe("spec-ledger: 1 failing · 1 source changed · 2 example-verified");
+  });
+
+  it("names the short code hash in the tooltip", () => {
+    const view = statusBarView(spec([VERIFIED]));
+
+    expect(view.tooltip).toBe("Statuses checked against code aaaaaaaaaaaa. Click to open the review page.");
+  });
+
+  it("says so when there is no code hash", () => {
+    const view = statusBarView(spec([VERIFIED], null));
+
+    expect(view.tooltip).toContain("no code hash");
+  });
+
+  it("says so when the spec has no clauses", () => {
+    const view = statusBarView(spec([]));
+
+    expect(view.text).toBe("spec-ledger: no clauses");
+  });
+
+  it("puts a status the client does not know after the known ones", () => {
+    const view = statusBarView(spec([status("a_status_added_later", "c1"), status("failing", "c2")]));
+
+    expect(view.text).toBe("spec-ledger: 1 failing · 1 a-status-added-later");
+  });
+});

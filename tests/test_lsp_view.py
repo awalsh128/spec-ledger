@@ -144,3 +144,30 @@ def test_hover_text_line_without_a_clause_is_none():
     text = view.hover_text(report(status()), SPEC, 0)
 
     assert text is None
+
+
+def test_status_items_gives_each_clause_line_headline_and_summary():
+    found = report(status("example_verified", VERIFIED_LINE), status(clause="c2", spec_line=None))
+
+    items = view.status_items(found, SPEC)
+
+    assert items == [
+        {
+            "clause": "c1",
+            "line": 3,
+            "headline": "example_verified",
+            "summary": f"example-verified: 2 of 2 examples at {CODE_HASH[:12]}",
+        },
+        {
+            "clause": "c2",
+            "line": None,
+            "headline": "unchecked",
+            "summary": f"unchecked: not checked: no binding (code {CODE_HASH[:12]})",
+        },
+    ]
+
+
+def test_status_items_no_report_yet_is_empty():
+    items = view.status_items(None, SPEC)
+
+    assert items == []

@@ -1,0 +1,10 @@
+version: 1
+clauses:
+  - id: c1
+    text: Gold members get 10% off.
+    anchor:
+      {
+        file: pricing.md,
+        headings: [Pricing],
+        hash: 1db75e7b3c531c6df7795877fc82bfe72ff1eaa96d8e69b256a7a693c42e15cc,
+      }

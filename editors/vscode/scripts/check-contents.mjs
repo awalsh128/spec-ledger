@@ -9,6 +9,9 @@ const ALLOWED = new Set([
   "NOTICE",
   "CHANGELOG.md",
   "images/icon.png",
+  ...["verified", "property", "confirmed", "unchecked", "failing", "changed", "ambiguous"].map(
+    (icon) => `images/gutter/${icon}.svg`,
+  ),
 ]);
 
 const listed = execFileSync("npx", ["vsce", "ls", "--no-dependencies"], { encoding: "utf8" })

@@ -1,5 +1,6 @@
 /** Finds the `spec-ledger` command that serves the language server. Free of the VS Code API, so it is tested alone. */
 
+import { execFile } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
 import { posix, win32 } from "node:path";
 
@@ -62,6 +63,58 @@ export function findServer(
 /** Returns whether the lookup found a command. */
 export function isFound(result: ServerCommand | ServerNotFound): result is ServerCommand {
   return "command" in result;
+}
+
+/** How long `spec-ledger --version` may take before the server is called broken. */
+export const VERSION_TIMEOUT_MS = 10_000;
+
+// What `spec-ledger --version` prints: a PEP 440 version, such as 1.3.0, 1.3.0rc1 or 1.3.0+local.
+const VERSION = /^\d+\.\d+\.\d+[0-9A-Za-z.+-]*$/;
+
+/** What running a command gave back; `failure` says why it could not run or finish. */
+export interface CommandOutput {
+  readonly stdout: string;
+  readonly failure: string | undefined;
+}
+
+/** Runs a command and collects its output; the real one is `runCommand`. */
+export type RunCommand = (command: string, args: readonly string[]) => Promise<CommandOutput>;
+
+/** The server's version, or why it did not report one. */
+export type ServerVersion = { readonly version: string } | { readonly problem: string };
+
+/**
+ * Asks the command for its version with `--version`. A command that cannot run, fails, or prints anything
+ * but a version is a problem: it is missing, broken, or too old to serve the editor.
+ */
+export async function serverVersion(command: string, run: RunCommand): Promise<ServerVersion> {
+  const output = await run(command, ["--version"]);
+  if (output.failure !== undefined) {
+    return { problem: output.failure };
+  }
+  const printed = output.stdout.trim();
+  if (!VERSION.test(printed)) {
+    return { problem: `it printed ${JSON.stringify(printed.slice(0, 80))} instead of a version` };
+  }
+  return { version: printed };
+}
+
+/** Runs a command without a shell, with `VERSION_TIMEOUT_MS` to finish. */
+export function runCommand(command: string, args: readonly string[]): Promise<CommandOutput> {
+  return new Promise((resolve) => {
+    execFile(
+      command,
+      [...args],
+      { timeout: VERSION_TIMEOUT_MS, windowsHide: true },
+      (error, stdout, stderr) => {
+        const lastLine = stderr.trim().split("\n").at(-1) ?? "";
+        const failure = error
+          ? [error.message.split("\n")[0], lastLine].filter(Boolean).join(": ")
+          : undefined;
+        resolve({ stdout, failure });
+      },
+    );
+  });
 }
 
 /** Returns the lookup's view of this machine. */

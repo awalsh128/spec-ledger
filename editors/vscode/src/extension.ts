@@ -7,7 +7,7 @@ import { ExtensionLogger } from "@awalsh128/winston-vscode";
 import * as vscode from "vscode";
 import { LanguageClient, type LanguageClientOptions, type ServerOptions } from "vscode-languageclient/node";
 
-import { findServer, isFound, machine, type ServerNotFound } from "./server.js";
+import { findServer, isFound, machine, runCommand, serverVersion, type ServerNotFound } from "./server.js";
 
 const CONFIG_FILE = "spec-ledger.yaml";
 const CONFIG_SECTION = "specLedger";
@@ -78,7 +78,16 @@ async function startClient(folder: vscode.WorkspaceFolder, log: ExtensionLogger)
     return;
   }
 
-  log.info(`Starting ${found.command} ${found.args.join(" ")} for ${folder.name} (from the ${found.source})`);
+  const reported = await serverVersion(found.command, runCommand);
+  if ("problem" in reported) {
+    log.warn(`${found.command} did not report a version for ${folder.name}: ${reported.problem}`);
+    void tellNoVersion(found.command, reported.problem);
+    return;
+  }
+
+  log.info(
+    `Starting ${found.command} ${found.args.join(" ")} (version ${reported.version}) for ${folder.name} (from the ${found.source})`,
+  );
   const serverOptions: ServerOptions = {
     command: found.command,
     args: [...found.args],
@@ -109,6 +118,17 @@ async function tellNotFound(found: ServerNotFound): Promise<void> {
     found.reason === "setting-not-executable"
       ? `spec-ledger: ${SERVER_PATH_SETTING} is not a command that can be run: ${found.detail}`
       : "spec-ledger was not found on the PATH. Install it with the lsp extra, or set its path.";
+  await offerFixes(message);
+}
+
+async function tellNoVersion(command: string, problem: string): Promise<void> {
+  const message =
+    `spec-ledger at ${command} did not report its version (${problem}). ` +
+    "It may be missing, broken or too old for the editor: install it again with the lsp extra, or set its path.";
+  await offerFixes(message);
+}
+
+async function offerFixes(message: string): Promise<void> {
   const choice = await vscode.window.showErrorMessage(message, "Set Path", "Install Steps");
   if (choice === "Set Path") {
     await vscode.commands.executeCommand("workbench.action.openSettings", SERVER_PATH_SETTING);

@@ -27,10 +27,6 @@ The owner makes product, scope and architecture decisions for the project. (Thes
 
 If the owner defers a decision, open a GitHub issue titled `Decision: <question>` with the options, a recommendation, a default and a deadline, and add it to the open questions table in `docs/proposal.md`. A default is what happens if nothing is decided by the deadline; until the owner accepts it, documents describe it as proposed.
 
-## Confidentiality
-
-The repository is private until the owner publishes it. Until then, requests to anything outside it (web search, page fetches, any external service) name only the public tool, paper or technique being looked up, and nothing from the proposal or the design is posted elsewhere.
-
 ## Research
 
 Delegate web research to the `researcher` agent in `.claude/agents/researcher.md`. Name the track in the brief: business, product or technical.

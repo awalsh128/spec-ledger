@@ -347,6 +347,8 @@ Several clauses may share one binding: one clause holds it and the others name t
 
 Types are a closed set: boolean, integer, decimal with a stated number of places, float with a stated precision, string, enumeration, date, date-time with offset, list, record and optional. Anything else is unsupported in Phase 1, and the clause stays unchecked with that reason.
 
+**Known gap: tuple outputs and dataclass inputs.** A pure function that returns a tuple, or takes a dataclass, cannot be bound yet. The runner refuses a tuple as unserializable, and a record input arrives as a `dict`, not the dataclass the function expects. The self-check pilot (PR 57, finding 3) met both in spec-ledger itself: `read_spec` returns tuples and `status.headline` takes a `Facts` dataclass. Today such a function needs a wrapper that returns a mapping or builds the dataclass. Whether the closed type set grows to cover them is not decided.
+
 Anything the function depends on must be an input: a rule about "now" needs the time as an input. The container blocks the network and host files. Repeated runs use different random and hash seeds, each recorded, and property cases run in two orders (Q-57); results that differ give "flaky". This does not detect a function that reads the clock or its own scratch files, randomness that ignores those seeds, such as the operating system's, or an order effect that neither order shows. The status line says so.
 
 ### Values

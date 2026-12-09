@@ -1,0 +1,269 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  ActionsLogger,
+  type AnnotationProperties,
+  CheckRunTransport,
+  type ChecksOctokit,
+  type Core,
+} from "@awalsh128/winston-github-actions";
+import {
+  type ActionInputs,
+  type CommandResult,
+  type CommandRunner,
+  type RunContext,
+  runAction,
+} from "../src/action.js";
+
+const REPORT = readFileSync(new URL("fixtures/report.json", import.meta.url), "utf8");
+const CONTEXT: RunContext = {
+  workspace: "/work/repo",
+  actionRoot: "/actions/spec-ledger",
+  actionRepository: "owner/spec-ledger",
+};
+const INPUTS: ActionInputs = { workingDirectory: "project", strict: false, ref: "" };
+const UV = "/tools/uv";
+const BIN = "/home/runner/.local/bin";
+const SPEC_LEDGER = `${BIN}/spec-ledger`;
+const OK: CommandResult = { exitCode: 0, stdout: "", stderr: "" };
+
+/** One logged workflow command, as the fake `@actions/core` saw it. */
+interface CoreCall {
+  readonly kind: "info" | "debug" | "warning" | "error" | "startGroup" | "endGroup";
+  readonly message: string;
+  readonly properties?: AnnotationProperties;
+}
+
+/** Records what the logger sends to `@actions/core`. */
+function fakeCore(): Core & { calls: CoreCall[] } {
+  const calls: CoreCall[] = [];
+  return {
+    calls,
+    info: (message) => calls.push({ kind: "info", message }),
+    debug: (message) => calls.push({ kind: "debug", message }),
+    warning: (message, properties) => calls.push({ kind: "warning", message: String(message), properties }),
+    error: (message, properties) => calls.push({ kind: "error", message: String(message), properties }),
+    isDebug: () => false,
+    startGroup: (name) => calls.push({ kind: "startGroup", message: name }),
+    endGroup: () => calls.push({ kind: "endGroup", message: "" }),
+    setSecret: () => undefined,
+  };
+}
+
+/** Answers each command by its first arguments; records every call. */
+class FakeCommands implements CommandRunner {
+  readonly calls: { command: string; args: readonly string[]; cwd: string }[] = [];
+
+  constructor(private readonly answers: Record<string, CommandResult>) {}
+
+  run(command: string, args: readonly string[], options: { cwd: string }): Promise<CommandResult> {
+    this.calls.push({ command, args, cwd: options.cwd });
+    const key = [command === UV ? "uv" : "spec-ledger", ...args].join(" ");
+    return Promise.resolve(this.answers[key] ?? OK);
+  }
+}
+
+function commandsWith(answers: Record<string, CommandResult> = {}): FakeCommands {
+  return new FakeCommands({
+    "uv tool dir --bin": { ...OK, stdout: `${BIN}\n` },
+    "spec-ledger report --fresh --json": { exitCode: 1, stdout: REPORT, stderr: "" },
+    ...answers,
+  });
+}
+
+/** A Checks API that records each request, or rejects them all with `failure`. */
+function fakeOctokit(failure?: Error): ChecksOctokit & { annotations: number } {
+  const octokit = {
+    annotations: 0,
+    rest: {
+      checks: {
+        create: (params: { output: { annotations: unknown[] } }) => {
+          if (failure) {
+            return Promise.reject(failure);
+          }
+          octokit.annotations += params.output.annotations.length;
+          return Promise.resolve({ data: { id: 1 } });
+        },
+        update: () => Promise.resolve({}),
+      },
+    },
+  };
+  return octokit;
+}
+
+function reportWith(count: number, status: string): string {
+  const clauses = Array.from({ length: count }, (_, index) => ({
+    spec: "pricing.md",
+    clause: `c${index}`,
+    line: index + 1,
+    status,
+    reason: "recorded fail",
+  }));
+  return JSON.stringify({ code_hash: null, counts: { [status]: count }, clauses });
+}
+
+async function run(
+  commands: FakeCommands,
+  options: { inputs?: Partial<ActionInputs>; octokit?: ChecksOctokit } = {},
+) {
+  const core = fakeCore();
+  const logger = new ActionsLogger({ core, env: {} });
+  const { octokit } = options;
+  const openCheckRun = octokit
+    ? () => new CheckRunTransport({ octokit, target: { owner: "o", repo: "r", sha: "abc" } })
+    : undefined;
+  const result = await runAction({ ...INPUTS, ...options.inputs }, CONTEXT, {
+    logger,
+    commands,
+    setupUv: () => Promise.resolve(UV),
+    openCheckRun,
+  });
+  return { result, calls: core.calls };
+}
+
+describe("runAction", () => {
+  it("annotates a failing clause as an error at its spec line, relative to the workspace", async () => {
+    const { calls } = await run(commandsWith());
+
+    expect(calls).toContainEqual({
+      kind: "error",
+      message: "c1: failing: recorded fail (e1) at 111111111111; search: not searched",
+      properties: { file: "project/pricing.md", startLine: 3 },
+    });
+  });
+
+  it("annotates a clause whose spec text changed as a warning", async () => {
+    const { calls } = await run(commandsWith());
+
+    expect(calls).toContainEqual(
+      expect.objectContaining({ kind: "warning", properties: { file: "project/pricing.md", startLine: 7 } }),
+    );
+  });
+
+  it("annotates neither verified nor unchecked clauses", async () => {
+    const { calls } = await run(commandsWith());
+
+    const annotated = calls.filter((call) => call.properties !== undefined);
+    expect(annotated.map((call) => call.properties?.startLine)).toEqual([3, 7]);
+  });
+
+  it("opens one log group for each step", async () => {
+    const { calls } = await run(commandsWith());
+
+    const groups = calls.filter((call) => call.kind === "startGroup").map((call) => call.message);
+    expect(groups).toEqual(["Set up uv", "Install spec-ledger", "spec-ledger check", "spec-ledger report"]);
+  });
+
+  it.each([
+    { name: "passes", exitCode: 0, failure: undefined },
+    { name: "fails", exitCode: 1, failure: "spec-ledger check exited with 1." },
+  ])("fails the step only when check $name", async ({ exitCode, failure }) => {
+    const commands = commandsWith({ "spec-ledger check .": { ...OK, exitCode } });
+
+    const { result } = await run(commands);
+
+    expect(result.failure).toBe(failure);
+  });
+
+  it.each([
+    { strict: false, args: ["check", "."] },
+    { strict: true, args: ["check", ".", "--strict"] },
+  ])("runs check in the project folder with strict $strict", async ({ strict, args }) => {
+    const commands = commandsWith();
+
+    await run(commands, { inputs: { strict } });
+
+    expect(commands.calls).toContainEqual({ command: SPEC_LEDGER, args, cwd: "/work/repo/project" });
+  });
+
+  it.each([
+    { ref: "", source: "/actions/spec-ledger" },
+    { ref: "v1", source: "git+https://github.com/owner/spec-ledger@v1" },
+  ])("installs spec-ledger from $source when ref is '$ref'", async ({ ref, source }) => {
+    const commands = commandsWith();
+
+    await run(commands, { inputs: { ref } });
+
+    expect(commands.calls[0]?.args).toEqual(["tool", "install", "--force", source]);
+  });
+
+  it("throws when spec-ledger cannot be installed", async () => {
+    const commands = commandsWith({
+      [`uv tool install --force ${CONTEXT.actionRoot}`]: { exitCode: 2, stdout: "", stderr: "no pyproject" },
+    });
+
+    await expect(run(commands)).rejects.toThrow("exited with 2: no pyproject");
+  });
+
+  it("throws with the report's error when it prints no JSON", async () => {
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout: "", stderr: "no spec-ledger.yaml" },
+    });
+
+    await expect(run(commands)).rejects.toThrow("report exited with 1: no spec-ledger.yaml");
+  });
+
+  it("explains a failing report without a failing clause with the text report's problem lines", async () => {
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout: reportWith(1, "unchecked"), stderr: "" },
+      "spec-ledger report --fresh": {
+        ...OK,
+        exitCode: 1,
+        stdout: "a.md c0: unchecked\nerror: a.ledger.yaml: bad\n",
+      },
+    });
+
+    const { result, calls } = await run(commands);
+
+    expect(calls).toContainEqual({
+      kind: "error",
+      message: "error: a.ledger.yaml: bad",
+      properties: undefined,
+    });
+    expect(result.summary).toContain("- error: a.ledger.yaml: bad");
+  });
+
+  it("says the report failed when the text report names no problem", async () => {
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout: reportWith(1, "unchecked"), stderr: "" },
+    });
+
+    const { calls } = await run(commands);
+
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        kind: "error",
+        message: "spec-ledger report exited with 1 without a failing clause.",
+      }),
+    );
+  });
+
+  it.each([
+    { count: 10, reported: 0 },
+    { count: 11, reported: 11 },
+  ])("reports $count annotations as a check run with $reported", async ({ count, reported }) => {
+    const octokit = fakeOctokit();
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout: reportWith(count, "failing"), stderr: "" },
+    });
+
+    await run(commands, { octokit });
+
+    expect(octokit.annotations).toBe(reported);
+  });
+
+  it("warns and carries on when the check run cannot be created", async () => {
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout: reportWith(11, "failing"), stderr: "" },
+    });
+
+    const { calls } = await run(commands, { octokit: fakeOctokit(new Error("Resource not accessible")) });
+
+    expect(calls).toContainEqual(
+      expect.objectContaining({
+        kind: "warning",
+        message: "Could not report the annotations as a check run: Resource not accessible",
+      }),
+    );
+  });
+});

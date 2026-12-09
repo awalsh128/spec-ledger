@@ -76,6 +76,7 @@ spec-ledger start                      # doctor, detected config, then a guided 
 ```
 
 `start --yes --json` runs the same setup without questions, for agents and CI.
+In GitHub Actions, the [action](action/action.yml) runs `check` and `report` and annotates the spec line of each failing clause; see [Using it in CI](docs/user-guide.md#-using-it-in-ci).
 
 To have a coding agent do the setup, point it at the [agent setup guide](docs/agent-setup.md); [llms.txt](llms.txt) indexes
 the docs for agents.

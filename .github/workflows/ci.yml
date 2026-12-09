@@ -86,6 +86,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read # Checkout only
+      checks: write # The action reports more than 10 annotations as a check run
 
     steps:
       - name: Checkout code
@@ -116,12 +117,99 @@ jobs:
 
       # The pilot spec of spec-ledger itself (docs/spec.md). Not strict: unaccepted or unbound clauses
       # report unchecked and pass; a failing clause fails the build.
-      - name: Report the trust status of spec-ledger's own spec
-        run: uv run spec-ledger report --fresh
+      - name: Check spec-ledger's own spec
+        uses: ./action
 
       - name: Fail if container tests were skipped
         run: |
           if grep -h "SKIPPED.*Docker" "$RUNNER_TEMP/suite.log" "$RUNNER_TEMP/oracle.log"; then
             echo "::error::Container tests were skipped for lack of Docker."
+            exit 1
+          fi
+
+  action:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # Checkout only
+    defaults:
+      run:
+        working-directory: action
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: action/.node_ver
+          cache: npm
+          cache-dependency-path: action/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Check formatting
+        run: npm run format:check
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm run test
+
+      - name: Check type coverage
+        run: npm run type-coverage
+
+      - name: Audit runtime dependencies
+        run: npm audit --audit-level=high --omit=dev
+
+      # Workflows run the committed bundle, so it must be what the source builds.
+      - name: Fail if the committed bundle is stale
+        run: |
+          set -euo pipefail
+          npm run build
+          if [ -n "$(git status --porcelain -- dist)" ]; then
+            echo "::error::action/dist is out of date. Run npm run build in action/ and commit the result."
+            git status --porcelain -- dist
+            exit 1
+          fi
+
+  # Runs the action where check must fail, so its annotations and job summary show on every run.
+  action-on-a-failing-project:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read # Checkout only
+      checks: write # The action reports more than 10 annotations as a check run
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Pull the container image
+        run: docker pull python:3.12-slim
+
+      - name: Run the action on a project with a failing clause
+        id: failing
+        continue-on-error: true
+        uses: ./action
+        with:
+          working-directory: action/test/fixtures/failing-project
+
+      - name: Fail unless the action failed
+        env:
+          OUTCOME: ${{ steps.failing.outcome }}
+        run: |
+          if [ "$OUTCOME" != "failure" ]; then
+            echo "::error::The action passed on a project whose check fails (outcome: $OUTCOME)."
             exit 1
           fi

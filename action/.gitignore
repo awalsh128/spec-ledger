@@ -1,0 +1,7 @@
+node_modules/
+coverage/
+dist/src/
+dist/**/*.map
+# Written when the fixture project is checked in place.
+test/fixtures/failing-project/*.failures.yaml
+test/fixtures/failing-project/.spec-ledger/

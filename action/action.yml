@@ -1,0 +1,28 @@
+name: "spec-ledger"
+description: "Runs spec-ledger check and report on a project, annotates the spec line of each failing clause and writes a job summary."
+author: awalsh128
+branding:
+  icon: "check-square"
+  color: "blue"
+
+inputs:
+  working-directory:
+    description: "The project folder, holding spec-ledger.yaml, relative to the workspace."
+    required: false
+    default: "."
+  strict:
+    description: "Pass --strict to spec-ledger check, so it also fails unless every accepted clause and output field was checked. One of: true, false."
+    required: false
+    default: "false"
+  ref:
+    description: "A git ref of the action's repository to install spec-ledger from. Empty installs the copy of spec-ledger the action runs from."
+    required: false
+    default: ""
+  github-token:
+    description: "Token used to report more than 10 annotations as a check run; it needs checks: write. Empty reports only the 10 errors and 10 warnings a step shows."
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: "node24"
+  main: "dist/action/index.js"

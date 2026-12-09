@@ -553,26 +553,47 @@ The two verified rows say where the records came from and that authorship is not
 
 ## 🤖 Using it in CI
 
-> [!WARNING]
-> Nothing in the repository runs spec-ledger on your project in CI yet; [.github/workflows/ci.yml](../.github/workflows/ci.yml) tests spec-ledger itself. What follows is built from commands that were run locally, not from a tested workflow.
->
-> spec-ledger does check its own spec: CI runs `uv run spec-ledger report --fresh`, not strict, on the pilot spec [docs/spec.md](spec.md) and its ledger. Only that step is tested; the `check --strict` gate below is not.
+The repository ships a GitHub Action in [action/](../action/action.yml). It sets up uv, installs spec-ledger, runs `spec-ledger check` and then `spec-ledger report --fresh --json` (so evidence committed to a branch cannot count as a pass), and:
+
+- puts each step in its own log group;
+- adds an error annotation on the spec line of each `failing` clause, and a warning on each `source changed` clause;
+- writes a job summary: the code hash the statuses were checked against, the count of clauses by status, and every clause that is not verified;
+- reports the annotations as a check run as well when there are more than 10, the most a step shows (the token needs `checks: write`);
+- fails when `check` fails. When `report` fails with no failing clause (a record that cannot be read, a removed clause awaiting confirmation), its error lines become error annotations and go in the summary.
+
+| Input | Default | Does |
+| --- | --- | --- |
+| `working-directory` | `.` | The project folder, holding `spec-ledger.yaml`, relative to the workspace |
+| `strict` | `false` | Passes `--strict` to `check` |
+| `ref` | empty | A git ref of the action's repository to install spec-ledger from; empty installs the copy the action runs from |
+| `github-token` | `github.token` | Reports more than 10 annotations as a check run; empty skips the check run |
+
+This repository's own CI runs the action, as below, on its pilot spec [docs/spec.md](spec.md), and on [a fixture project](../action/test/fixtures/failing-project) whose `check` must fail, to keep the annotations and the summary tested:
+
+```yaml
+permissions:
+  contents: read
+  checks: write # only for more than 10 annotations
+
+steps:
+  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+    with:
+      persist-credentials: false
+  - run: docker pull python:3.12-slim
+  - uses: ./action
+    with:
+      working-directory: .
+      strict: false
+```
+
+From another repository, the same step is `uses: awalsh128/spec-ledger/action@<commit>`, which has not been run (our judgment: the repository is private, so another repository's workflow cannot fetch it).
 
 - 🐳 **Docker down fails the run.** With the Docker daemon unreachable (tested with `DOCKER_HOST` set to a missing socket), `check` and `report` print `cannot run checks: ...`, show each clause as `unchecked`, and exit 1, so a gate on either command's exit code does not pass without having checked anything. `check` and `report --fresh` also exit 1 when the daemon answers but the image cannot be built (tested with a `docker` whose build fails). A plain `report` only asks the daemon, so in that case it still exits 0 with the clauses `unchecked`; for a clause with stored evidence it may also try the build to say whether the evidence is current. Gate on `check` or `report --fresh`, not on a plain `report`. A project where no clause has a confirmed, runnable binding and something to run needs no Docker and is unaffected.
 - 📭 **A project with no ledgers exits 0.** `report` prints an unchecked line for each spec with no ledger, or a ledger with no accepted clause, and exits 0, so a gate on `report` passes with nothing checked. Use `check --strict`, which exits 1 when there is no clause to check.
 - 🔒 **`check --strict`** also fails for a clause with no binding or an unchecked output field, which you may have on purpose while adopting the tool. Use it as the gate once every clause you keep is bound; until then gate on `check` alone.
-- The runner needs Docker, `uv`, Python 3.12 and a clone of spec-ledger. The first run builds an image and needs the network; your code then runs with none. The repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as a failure; copy that idea.
+- The runner needs Docker. The action uses the `uv` on the PATH, or downloads a pinned uv release and checks its SHA-256. The first run builds an image and needs the network; your code then runs with none. The repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as a failure; copy that idea.
 - Commit the failures files. A fresh clone with no failures file reads as no failures ([design, open points](design.md#open-until-the-build-needs-them)), and a failure you never committed can be removed unnoticed.
 - A fresh clone has no `.spec-ledger/`, so open questions and stored evidence are gone: `check` first, then `report`. Only the search line shows that a search is missing, and `report` does not fail on it.
-
-> [!CAUTION]
-> A sketch, not tested as a workflow:
-
-```yaml
-- run: uv tool install --from ./tools/spec-ledger spec-ledger    # a clone of this repository
-- run: docker pull python:3.12-slim
-- run: spec-ledger check --strict
-```
 
 ## 🚧 Limits
 

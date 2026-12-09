@@ -1,0 +1,97 @@
+/** The output of `spec-ledger report`: the JSON form parsed into types, and the problem lines of the text form. */
+
+/** One clause's trust status, as `spec-ledger report --json` prints it. */
+export interface ClauseEntry {
+  /** The spec's path, relative to the project. */
+  readonly spec: string;
+  /** The clause id, or `-` for a spec with no accepted clause. */
+  readonly clause: string;
+  /** The 1-based line in the spec of the block the clause stands for; undefined when there is none. */
+  readonly line: number | undefined;
+  /** The headline status, such as `failing` or `example_verified`. */
+  readonly status: string;
+  /** The status line without its label. */
+  readonly reason: string;
+}
+
+/** The whole report. */
+export interface Report {
+  /** The hash of the code the statuses were checked against; undefined when no run copy could be made. */
+  readonly codeHash: string | undefined;
+  /** The number of clauses with each status. */
+  readonly counts: ReadonlyMap<string, number>;
+  readonly clauses: readonly ClauseEntry[];
+}
+
+/** The statuses that say the code was checked and passed. */
+export const VERIFIED_STATUSES: ReadonlySet<string> = new Set(["example_verified", "property_checked"]);
+
+export const FAILING = "failing";
+export const SOURCE_CHANGED = "source_changed";
+
+// Lines of the text report that make its exit code non-zero without a failing clause.
+const PROBLEM_PREFIXES = ["error: ", "removed clause "];
+
+/**
+ * Parses the output of `spec-ledger report --json`.
+ *
+ * @throws Error naming the first field that is missing or of the wrong type.
+ */
+export function parseReport(text: string): Report {
+  const parsed: unknown = JSON.parse(text);
+  if (!isRecord(parsed)) {
+    throw new Error("The report is not a JSON object.");
+  }
+  const counts = new Map<string, number>();
+  for (const [status, count] of Object.entries(field(parsed, "counts", isRecord))) {
+    if (typeof count !== "number") {
+      throw new Error(`The report's count of "${status}" is not a number.`);
+    }
+    counts.set(status, count);
+  }
+  const clauses = field(parsed, "clauses", (v): v is unknown[] => Array.isArray(v)).map(parseClause);
+  const codeHash = field(parsed, "code_hash", isStringOrNull) ?? undefined;
+  return { codeHash, counts, clauses };
+}
+
+/**
+ * Returns the lines of the text report that explain a non-zero exit without a failing clause: records or
+ * files that cannot be read, and failures of removed clauses awaiting confirmation.
+ */
+export function problemLines(text: string): string[] {
+  return text.split("\n").filter((line) => PROBLEM_PREFIXES.some((prefix) => line.startsWith(prefix)));
+}
+
+function parseClause(value: unknown, index: number): ClauseEntry {
+  if (!isRecord(value)) {
+    throw new Error(`The report's clause ${index} is not an object.`);
+  }
+  const line = field(value, "line", (v): v is number | null => v === null || typeof v === "number");
+  return {
+    spec: field(value, "spec", isString),
+    clause: field(value, "clause", isString),
+    line: line ?? undefined,
+    status: field(value, "status", isString),
+    reason: field(value, "reason", isString),
+  };
+}
+
+function field<T>(record: Record<string, unknown>, name: string, guard: (value: unknown) => value is T): T {
+  const value = record[name];
+  if (!guard(value)) {
+    throw new Error(`The report's "${name}" is missing or of the wrong type.`);
+  }
+  return value;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isString(value: unknown): value is string {
+  return typeof value === "string";
+}
+
+function isStringOrNull(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}

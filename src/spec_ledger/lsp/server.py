@@ -80,7 +80,7 @@ class SpecLedgerServer(LanguageServer):
         spec = self.spec_of(uri)
         if spec is None:
             return
-        diagnostics = view.report_diagnostics(self.report, spec, self.root / spec)
+        diagnostics = view.report_diagnostics(self.report, spec, self.root)
         diagnostics += view.edit_diagnostics(self._edits(uri, spec), self.report, spec)
         self.text_document_publish_diagnostics(types.PublishDiagnosticsParams(uri=uri, diagnostics=diagnostics))
         self.protocol.notify(view.STATUSES, view.spec_statuses(self.report, spec, uri))

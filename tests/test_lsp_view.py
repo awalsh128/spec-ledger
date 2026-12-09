@@ -39,7 +39,7 @@ def report(*statuses, errors=()):
 def test_report_diagnostics_status_needing_attention_is_shown_on_the_clause_line(headline, severity):
     found = report(status(headline, f"{headline}: something"))
 
-    (diagnostic,) = view.report_diagnostics(found, SPEC, SPEC_PATH)
+    (diagnostic,) = view.report_diagnostics(found, SPEC, ROOT)
 
     assert diagnostic.severity == severity
     assert diagnostic.range.start.line == 2
@@ -50,7 +50,7 @@ def test_report_diagnostics_status_needing_attention_is_shown_on_the_clause_line
 def test_report_diagnostics_settled_or_unchecked_status_is_not_shown(headline):
     found = report(status(headline))
 
-    diagnostics = view.report_diagnostics(found, SPEC, SPEC_PATH)
+    diagnostics = view.report_diagnostics(found, SPEC, ROOT)
 
     assert diagnostics == []
 
@@ -58,24 +58,37 @@ def test_report_diagnostics_settled_or_unchecked_status_is_not_shown(headline):
 def test_report_diagnostics_orphaned_clause_is_shown_on_the_first_line():
     found = report(status("orphaned", "orphaned: not checked", spec_line=None))
 
-    (diagnostic,) = view.report_diagnostics(found, SPEC, SPEC_PATH)
+    (diagnostic,) = view.report_diagnostics(found, SPEC, ROOT)
 
     assert (diagnostic.range.start.line, diagnostic.severity) == (0, types.DiagnosticSeverity.Warning)
 
 
-def test_report_diagnostics_error_about_the_spec_file_is_an_error_on_the_first_line():
-    error = f"{SPEC_PATH}: cannot be read: denied"
-    # Errors about other files, one whose name ends in this spec's, are not this spec's.
-    others = [f"{ROOT / 'other-pricing.md'}: cannot be read: denied", "cannot run checks: no docker"]
+@pytest.mark.parametrize(
+    "error",
+    [
+        f"{SPEC}: c1: id used 2 times",
+        f"{SPEC_PATH}: cannot be read: denied",
+        f"{ROOT / 'pricing.ledger.yaml'}: not valid YAML: line 3",
+        f"{ROOT / 'pricing.failures.yaml'}: not valid YAML: line 1",
+    ],
+    ids=["record-error", "spec-file", "ledger-file", "failures-file"],
+)
+def test_report_diagnostics_error_about_the_spec_is_an_error_on_the_first_line(error):
+    # Errors about other files, and ones whose names only end in this spec's, are not this spec's.
+    others = [
+        f"other-{SPEC}: c1: id used 2 times",
+        f"{ROOT / 'other-pricing.md'}: cannot be read: denied",
+        "cannot run checks: no docker",
+    ]
     found = report(errors=[error, *others])
 
-    (diagnostic,) = view.report_diagnostics(found, SPEC, SPEC_PATH)
+    (diagnostic,) = view.report_diagnostics(found, SPEC, ROOT)
 
     assert (diagnostic.message, diagnostic.severity) == (error, types.DiagnosticSeverity.Error)
 
 
 def test_report_diagnostics_no_report_yet_shows_nothing():
-    diagnostics = view.report_diagnostics(None, SPEC, SPEC_PATH)
+    diagnostics = view.report_diagnostics(None, SPEC, ROOT)
 
     assert diagnostics == []
 

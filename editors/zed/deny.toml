@@ -1,0 +1,4 @@
+# cargo-deny's settings for CI's advisory audit of the extension's crates, which are compiled into it.
+# Advisories use cargo-deny's defaults; a yanked version fails too.
+[advisories]
+yanked = "deny"

@@ -55,6 +55,15 @@ intellijPlatform {
     }
 }
 
+// CI's dependency audit runs with -PauditLocks and --write-locks: Gradle then writes gradle.lockfile, listing
+// every resolved dependency, for the scanner to read. The lockfile is not committed.
+if (providers.gradleProperty("auditLocks").isPresent) {
+    val audited = setOf("compileClasspath", "runtimeClasspath", "testCompileClasspath", "testRuntimeClasspath")
+    configurations.matching { it.name in audited }.configureEach {
+        resolutionStrategy.activateDependencyLocking()
+    }
+}
+
 tasks.test {
     useJUnitPlatform()
 }

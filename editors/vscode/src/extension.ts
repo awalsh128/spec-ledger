@@ -72,11 +72,28 @@ function restartAll(shared: Shared): Promise<void> {
   return restarting;
 }
 
+/**
+ * Starts a server for the first folder with a configuration. Only one runs: each server registers the
+ * same review command, which VS Code allows once per window. The others are named in a notice.
+ */
 async function startAll(shared: Shared): Promise<void> {
+  const configured: vscode.WorkspaceFolder[] = [];
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
     if (await hasConfig(folder)) {
-      await startClient(folder, shared);
+      configured.push(folder);
     }
+  }
+  const [first, ...skipped] = configured;
+  if (first === undefined) {
+    return;
+  }
+  await startClient(first, shared);
+  if (skipped.length > 0) {
+    const names = skipped.map((folder) => folder.name).join(", ");
+    shared.log.warn(`spec-ledger runs for ${first.name} only; skipped ${names}`);
+    void vscode.window.showInformationMessage(
+      `spec-ledger runs for one folder per window: ${first.name}. Not started for ${names}; open it in its own window.`,
+    );
   }
 }
 

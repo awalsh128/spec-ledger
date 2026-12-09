@@ -125,7 +125,9 @@ describe("statusBarView", () => {
 
     const view = statusBarView(spec(statuses));
 
-    expect(view.text).toBe("spec-ledger: 1 failing · 1 source changed · 2 example-verified");
+    expect(view.text).toBe(
+      "spec-ledger: 1 failing · 1 source changed · 2 example-verified (code aaaaaaaaaaaa)",
+    );
   });
 
   it("names the short code hash in the tooltip", () => {
@@ -134,10 +136,11 @@ describe("statusBarView", () => {
     expect(view.tooltip).toBe("Statuses checked against code aaaaaaaaaaaa. Click to open the review page.");
   });
 
-  it("says so when there is no code hash", () => {
+  it("says so in the text and the tooltip when there is no code hash", () => {
     const view = statusBarView(spec([VERIFIED], null));
 
-    expect(view.tooltip).toContain("no code hash");
+    expect(view.text).toBe("spec-ledger: 1 example-verified (no code hash)");
+    expect(view.tooltip).toContain("no code hash: no run copy of the code");
   });
 
   it("says so when the spec has no clauses", () => {
@@ -149,6 +152,6 @@ describe("statusBarView", () => {
   it("puts a status the client does not know after the known ones", () => {
     const view = statusBarView(spec([status("a_status_added_later", "c1"), status("failing", "c2")]));
 
-    expect(view.text).toBe("spec-ledger: 1 failing · 1 a-status-added-later");
+    expect(view.text).toBe("spec-ledger: 1 failing · 1 a-status-added-later (code aaaaaaaaaaaa)");
   });
 });

@@ -1,0 +1,40 @@
+version: 1
+clauses:
+  - id: c1
+    text: Orders of 100 or more ship free.
+    anchor:
+      {
+        file: shipping.md,
+        headings: [Shipping],
+        hash: 2feac2d83f6d7e6cf7add7f4319a8fd9c4184116551027143775a987b73eaf90,
+      }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c2
+    text: Orders under 100 pay a flat fee of 5.
+    anchor:
+      {
+        file: shipping.md,
+        headings: [Shipping],
+        hash: 8eab29e42c03a3a04e34ac3bf9af9cec2e78ce1750979231e7e67d61749d8bcc,
+      }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c3
+    text: Orders over 1000 get a gift.
+    anchor:
+      {
+        file: shipping.md,
+        headings: [Shipping],
+        hash: 1a3e006fac52f1eb56517cf847b3ada8464be14a6d9fe6799feb2fba2181cafd,
+      }
+examples:
+  - { id: e1, clause: c1, given: { total: 150 }, expect: { fee: 0 }, source: human }
+  # Wrong on purpose: the code charges 5, so c2 fails and the action annotates its line.
+  - { id: e2, clause: c2, given: { total: 50 }, expect: { fee: 6 }, source: human }

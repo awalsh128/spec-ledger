@@ -1,11 +1,12 @@
 """The review page the language server opens."""
 
+import sys
 import urllib.request
 from urllib.parse import urldefrag
 
 import pytest
 
-from spec_ledger.lsp.review_page import ReviewPage
+from spec_ledger.lsp.review_page import ReviewPage, cli_command
 from spec_ledger.review.links import clause_anchor
 
 SPEC = "Orders of 100 or more ship free.\n"
@@ -37,3 +38,19 @@ def test_url_for_twice_reuses_the_running_page(review_page):
     second = review_page.url_for()
 
     assert first == second
+
+
+def test_cli_command_from_python_runs_the_cli_through_that_python(monkeypatch):
+    monkeypatch.delattr(sys, "frozen", raising=False)
+
+    command = cli_command()
+
+    assert command[:2] == [sys.executable, "-c"]
+
+
+def test_cli_command_in_a_frozen_binary_runs_the_binary_itself(monkeypatch):
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+
+    command = cli_command()
+
+    assert command == [sys.executable]

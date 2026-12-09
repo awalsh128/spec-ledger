@@ -1,0 +1,33 @@
+<!-- spec-ledger for JetBrains IDEs: LSP4IJ runs `spec-ledger lsp` for Markdown files. -->
+<idea-plugin>
+    <id>io.github.awalsh128.spec-ledger</id>
+    <name>spec-ledger</name>
+    <vendor url="https://github.com/awalsh128/spec-ledger">awalsh128</vendor>
+    <description><![CDATA[
+    Shows each Markdown spec clause's spec-ledger status, with its evidence and code hash, as a code lens and
+    on hover; failing, changed and orphaned clauses as problems; a warning while you type that an edit will
+    need re-accepting; and a quick fix that opens the clause on the review page.
+    <br/><br/>
+    Needs <code>spec-ledger</code> with the <code>lsp</code> extra, on the PATH or set in
+    Settings &gt; Tools &gt; spec-ledger.
+    ]]></description>
+
+    <depends>com.intellij.modules.platform</depends>
+    <depends>org.intellij.plugins.markdown</depends>
+    <depends>com.redhat.devtools.lsp4ij</depends>
+
+    <extensions defaultExtensionNs="com.redhat.devtools.lsp4ij">
+        <server id="spec-ledger" name="spec-ledger"
+                factoryClass="io.github.awalsh128.specledger.SpecLedgerServerFactory">
+            <description><![CDATA[spec-ledger's language server: clause statuses for Markdown specs.]]></description>
+        </server>
+        <languageMapping language="Markdown" serverId="spec-ledger" languageId="markdown"/>
+    </extensions>
+
+    <extensions defaultExtensionNs="com.intellij">
+        <applicationService serviceImplementation="io.github.awalsh128.specledger.SpecLedgerSettings"/>
+        <applicationConfigurable parentId="tools" id="io.github.awalsh128.spec-ledger"
+                                 displayName="spec-ledger"
+                                 instance="io.github.awalsh128.specledger.SpecLedgerConfigurable"/>
+    </extensions>
+</idea-plugin>

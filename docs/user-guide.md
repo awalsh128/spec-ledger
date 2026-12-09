@@ -490,10 +490,11 @@ accepting and answering stay on the review page.
 
 For VS Code and editors built on it (Cursor, Windsurf, Kiro), the client is in [`editors/vscode`](../editors/vscode). It is not published yet: build it with `npm ci && npm run bundle && npm run package` there and install the `.vsix` with **Extensions: Install from VSIX...**.
 
-Other editors need only a config file, kept in the repository so these docs cannot drift from what is tested:
+Other editors use a plugin or a config file, kept in the repository so these docs cannot drift from what is tested:
 
-| Editor | Config | Tested in CI |
+| Editor | Files | Tested in CI |
 | --- | --- | --- |
+| JetBrains IDEs 2024.2 or later (plugin, with LSP4IJ) | [`editors/jetbrains`](../editors/jetbrains) | Build, unit tests and the plugin verifier; behaviour by hand |
 | Neovim 0.11 or later | [`editors/neovim`](../editors/neovim) | Yes, headless, lowest supported and latest release |
 | Emacs 29 or later (eglot) | [`editors/emacs`](../editors/emacs) | Yes, batch mode |
 | Helix | [`editors/helix`](../editors/helix) | No; check with `hx --health markdown` |

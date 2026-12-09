@@ -41,7 +41,7 @@ jobs:
 
       - name: Export the locked dependencies
         run: |
-          uv export --frozen --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/runtime.txt"
+          uv export --frozen --all-extras --no-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/runtime.txt"
           uv export --frozen --only-dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/dev.txt"
 
       # Runtime dependencies ship to users, so any advisory fails the build.
@@ -101,7 +101,7 @@ jobs:
           enable-cache: true
 
       - name: Install dependencies
-        run: uv sync --frozen
+        run: uv sync --frozen --all-extras
 
       # The container tests use this image and skip when Docker is missing, so a missing Docker must fail.
       - name: Pull the container test image

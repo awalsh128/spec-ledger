@@ -470,9 +470,23 @@ spec-ledger search       # find where candidate implementations disagree
 | `report [--fresh] [--json]` | Prints one status line per clause, plus removed clauses awaiting confirmation and errors. `--fresh` runs the checks first and counts only that run. `--json` prints one object instead: the code hash, the count of clauses by status, and for each clause its spec, id, line in the spec, status and reason; the exit code is the same | To show a pass as current |
 | `search [--candidates N] [--yes]` | Samples candidate implementations and shows where they disagree. Asks before starting; `--yes` skips the question. Default 8 candidates for each bound function | Yes, plus Claude Code in a container |
 | `review [--port N]` | Serves the page on this machine: Ledger, Clauses, Questions | For a current Ledger and the Questions view |
+| `lsp` | Serves the language server over stdin and stdout for an editor; see [In your editor](#in-your-editor) | Asks it only, as `report` does |
 | `read`, `bind`, `init`, `binding-hash` | As above | No |
 
 `report` without `--fresh` trusts stored evidence. If code, records or dependencies changed since the last `check`, it says so: `unchecked: out of date, changed: code; was pass at <hash>`. Run `check` or `report --fresh`.
+
+### In your editor
+
+`spec-ledger lsp` shows what `report` knows inside an editor that speaks the Language Server Protocol. Install
+it with the `lsp` extra: `uv tool install --from . 'spec-ledger[lsp]'`. For each open spec it gives:
+
+- a status line above each clause, naming its status and the code hash, which opens the clause on the review
+  page;
+- failing, changed and orphaned clauses, and errors, as problems; open questions on hover;
+- while you type, a warning on a clause whose text you changed: `this edit will need re-accepting`.
+
+It only reads. It never runs a check, builds an image, or writes a spec, ledger, failures file or state file;
+accepting and answering stay on the review page. Editor set-up follows in a later release.
 
 ### 🔍 Search, questions and answers
 

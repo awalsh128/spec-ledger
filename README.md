@@ -109,6 +109,7 @@ Run each command as `spec-ledger <command>` (or `uv run spec-ledger <command>` f
 | `search`       | Sample candidates and show where they disagree                                |
 | `report`       | Print the trust status of every clause                                        |
 | `review`       | Serve the review page on this machine                                         |
+| `lsp`          | Serve the language server for editors (needs the `lsp` extra); it only reads   |
 
 ## Testing
 

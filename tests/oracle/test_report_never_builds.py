@@ -26,7 +26,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from projects import Project, right
+from projects import Project, right, wrong
 
 from spec_ledger.cli import main
 from spec_ledger.config import load_config
@@ -207,6 +207,19 @@ def test_report_dependency_file_changed_since_the_image_was_built_says_run_check
     assert NOT_CURRENT in status.line
     assert RUN_CHECK in status.line
     assert len(docker.heavy_commands()) == built_before_report
+
+
+def test_report_recorded_failure_and_no_image_still_fails_and_exits_non_zero(tmp_path, docker):
+    # D-184: "cannot confirm it is current" never hides a failure (D-14, D-19).
+    project = project_with(tmp_path / "project", REQUIREMENTS)
+    project.check(wrong())
+
+    report = report_project(project.root)
+
+    (status,) = report.clauses
+    assert status.headline == "failing"
+    assert report.exit_code != 0
+    assert docker.heavy_commands() == []
 
 
 def test_report_base_image_not_on_this_machine_builds_or_pulls_nothing(tmp_path, monkeypatch):

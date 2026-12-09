@@ -1,0 +1,9 @@
+# Only the bundle, the manifest, README, LICENSE, NOTICE, CHANGELOG and the icon ship.
+**
+!dist/extension.cjs
+!package.json
+!README.md
+!LICENSE
+!NOTICE
+!CHANGELOG.md
+!images/icon.png

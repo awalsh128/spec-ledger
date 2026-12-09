@@ -1,0 +1,104 @@
+/** Finds the `spec-ledger` command that serves the language server. Free of the VS Code API, so it is tested alone. */
+
+import { accessSync, constants, statSync } from "node:fs";
+import { posix, win32 } from "node:path";
+
+/** The command name looked up on the `PATH`. */
+export const COMMAND_NAME = "spec-ledger";
+
+/** The arguments that start the language server over stdin and stdout. */
+export const SERVER_ARGS: readonly string[] = ["lsp"];
+
+/** Where the command came from, so the log and a failure message can say which choice was used. */
+export type ServerSource = "setting" | "path";
+
+/** A command that starts the language server. */
+export interface ServerCommand {
+  readonly command: string;
+  readonly args: readonly string[];
+  readonly source: ServerSource;
+}
+
+/** Why no command was found. A bad setting is reported as such rather than falling back to the `PATH`. */
+export interface ServerNotFound {
+  readonly reason: "setting-not-executable" | "not-on-path";
+  readonly detail: string;
+}
+
+/** What the lookup reads from the machine; the real one is `machine()`. */
+export interface Machine {
+  readonly path: string | undefined;
+  readonly pathExtensions: string | undefined; // Windows `PATHEXT`
+  readonly platform: NodeJS.Platform;
+  isExecutable(file: string): boolean;
+}
+
+/**
+ * Returns the command to start the server: the `specLedger.server.path` setting when it is set, else
+ * `spec-ledger` on the `PATH`. A relative setting resolves against `workspaceRoot`.
+ */
+export function findServer(
+  configuredPath: string,
+  workspaceRoot: string,
+  host: Machine,
+): ServerCommand | ServerNotFound {
+  const paths = host.platform === "win32" ? win32 : posix;
+  const configured = configuredPath.trim();
+  if (configured) {
+    const file = paths.isAbsolute(configured) ? configured : paths.resolve(workspaceRoot, configured);
+    if (!host.isExecutable(file)) {
+      return { reason: "setting-not-executable", detail: file };
+    }
+    return { command: file, args: SERVER_ARGS, source: "setting" };
+  }
+
+  const found = onPath(COMMAND_NAME, host);
+  if (found === undefined) {
+    return { reason: "not-on-path", detail: COMMAND_NAME };
+  }
+  return { command: found, args: SERVER_ARGS, source: "path" };
+}
+
+/** Returns whether the lookup found a command. */
+export function isFound(result: ServerCommand | ServerNotFound): result is ServerCommand {
+  return "command" in result;
+}
+
+/** Returns the lookup's view of this machine. */
+export function machine(): Machine {
+  return {
+    path: process.env["PATH"],
+    pathExtensions: process.env["PATHEXT"],
+    platform: process.platform,
+    isExecutable,
+  };
+}
+
+function onPath(name: string, host: Machine): string | undefined {
+  const paths = host.platform === "win32" ? win32 : posix;
+  const directories = (host.path ?? "").split(paths.delimiter).filter((directory) => directory !== "");
+  // Windows finds `spec-ledger.exe` or `.cmd` from the bare name; other systems use the name as is.
+  const suffixes =
+    host.platform === "win32" ? ["", ...(host.pathExtensions ?? ".EXE;.CMD;.BAT").split(";")] : [""];
+  for (const directory of directories) {
+    for (const suffix of suffixes) {
+      const candidate = paths.join(directory, name + suffix);
+      if (host.isExecutable(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return undefined;
+}
+
+function isExecutable(file: string): boolean {
+  try {
+    if (!statSync(file).isFile()) {
+      return false;
+    }
+    accessSync(file, constants.X_OK);
+    return true;
+  } catch {
+    return false;
+  }
+}

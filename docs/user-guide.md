@@ -486,7 +486,9 @@ it with the `lsp` extra: `uv tool install --from . 'spec-ledger[lsp]'`. For each
 - while you type, a warning on a clause whose text you changed: `this edit will need re-accepting`.
 
 It only reads. It never runs a check, builds an image, or writes a spec, ledger, failures file or state file;
-accepting and answering stay on the review page. Editor set-up follows in a later release.
+accepting and answering stay on the review page.
+
+For VS Code and editors built on it (Cursor, Windsurf, Kiro), the client is in [`editors/vscode`](../editors/vscode). It is not published yet: build it with `npm ci && npm run bundle && npm run package` there and install the `.vsix` with **Extensions: Install from VSIX...**. Set-up for other editors follows.
 
 ### 🔍 Search, questions and answers
 

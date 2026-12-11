@@ -35,6 +35,8 @@ How to start using spec-ledger, and how to add it to a project that already has 
 | Understand a status or a non-zero exit | [Statuses and exit codes](#-statuses-and-exit-codes) |
 | Gate a pull request on it | [Using it in CI](#-using-it-in-ci) |
 | Clear a recorded failure | [The failures file](#the-failures-file) |
+| Rename or move a spec | [Renaming or moving a spec](#renaming-or-moving-a-spec) |
+| Resolve a merge conflict in a ledger | [Resolving a ledger or failures-file conflict](#resolving-a-ledger-or-failures-file-conflict) |
 | Sign in for the live search | [The live sampler](#the-live-sampler) |
 | See what it cannot do yet | [Limits](#-limits), [Gaps you may hit](#-gaps-you-may-hit) |
 
@@ -552,6 +554,31 @@ A failure stays until it is cleared, even after you change the code, because a q
 > [!IMPORTANT]
 > Deleting a failing check does not clear it. The clause stays `failing` until you confirm on the page's **Ledger** view that it was meant to go. The same applies to a removed or orphaned clause with a recorded failure, and to a binding changed while a failure is recorded. `report` lists these and exits 1 until you confirm.
 
+### Renaming or moving a spec
+
+A spec's ledger and failures file are found by the spec's path: `docs/a.md` reads `docs/a.ledger.yaml` and `docs/a.failures.yaml`. Move all three together, and change the spec's entry in `spec-ledger.yaml` if it names the file rather than a pattern:
+
+```sh
+git mv docs/a.md docs/b.md
+git mv docs/a.ledger.yaml docs/b.ledger.yaml
+git mv docs/a.failures.yaml docs/b.failures.yaml   # when there is one
+```
+
+If you move only the spec, `report` and `check` say so and exit 1, and the review page and the editor show the same error. Each ledger or failures file that belongs to no configured spec is an error. When its clauses are found in a spec that has no ledger of its own, the error names that spec and the `git mv` to run. A configuration entry naming the old file fails to load, and the error names the new file. A failures file left behind is never cleared by the move: the page refuses to confirm its failures away and names where the file goes. The `file` in each clause's anchor keeps the old name; nothing reads it.
+
+> [!IMPORTANT]
+> Removing a spec from the configuration now also needs its ledger and failures file deleted. A ledger or failures file that belongs to no configured spec is an error, and `report` and `check` exit 1 until it is moved or deleted. Remove the entry first, confirm any failure still listed on the page's **Ledger** view, then delete both files.
+
+### Resolving a ledger or failures-file conflict
+
+Two branches that accept clauses, confirm bindings, add examples or answer questions in the same ledger usually conflict, because each appends to the end of the same lists. Resolve it by hand:
+
+1. Keep both sides' records. Delete the conflict markers (`<<<<<<<`, `=======`, `>>>>>>>`). A ledger or failures file with a marker left in is refused with the line number.
+2. Run `spec-ledger report`. Each branch picks the next free id, so both may have added `e2` or `d3`; the report shows `e2: id used 2 times`. Renumber one, and change every reference to it: an example's `source: decision:d3` names a decision.
+3. If both sides changed one clause's binding, keep the one you mean and confirm it again on the page: `confirmed` matches only the binding it was made for. Until then the clause reads `unchecked: not checked: binding changed since it was confirmed`. A plain `report` still exits 0 for it; `check --strict` fails.
+4. In a failures file, keep every entry from both sides. Never delete an entry to resolve a conflict: that clears a failure. Two entries for the same clause and kind are refused; merge them into one by taking the union of `failed`, `deleted` and `flaky`, every `replay` sequence, and the earlier `binding_hash`.
+5. Run `spec-ledger check`, then `report`, before you commit the merge.
+
 ## 🚦 Statuses and exit codes
 
 The headline is the first row that applies ([design: trust status](design.md#trust-status)). Every status names its evidence tier and the code hash it was checked against, or says `not checked`.
@@ -573,9 +600,9 @@ The two verified rows say where the records came from and that authorship is not
 
 | Command | Exits 1 when |
 | --- | --- |
-| `check` | A check failed, was flaky or errored; a failure is recorded and not cleared; a record or config error; a clause has a confirmed binding and an example or invariant to run, and the Docker daemon cannot be reached, or for `check` the image cannot be built (`cannot run checks: ...`) |
+| `check` | A check failed, was flaky or errored; a failure is recorded and not cleared; a record or config error; a ledger or failures file belongs to no configured spec; a clause has a confirmed binding and an example or invariant to run, and the Docker daemon cannot be reached, or for `check` the image cannot be built (`cannot run checks: ...`) |
 | `check --strict` | Any of the above, or there is no clause to check, or any bound clause or output field was not checked and passed. A clause with no binding counts |
-| `report` | A clause is `failing`; a removed or orphaned clause's failure awaits confirmation; a spec cannot be read; a record error; a config error; a clause has a confirmed binding and an example or invariant to run, and the Docker daemon cannot be reached, or for `report --fresh` the image cannot be built (`cannot run checks: ...`) |
+| `report` | A clause is `failing`; a removed or orphaned clause's failure awaits confirmation; a spec cannot be read; a record error; a config error; a ledger or failures file belongs to no configured spec; a clause has a confirmed binding and an example or invariant to run, and the Docker daemon cannot be reached, or for `report --fresh` the image cannot be built (`cannot run checks: ...`) |
 | `search` | Nothing is searchable; you answered no; it could not start; or any search did not complete |
 | `read`, `init`, `bind`, `binding-hash`, `review` | The input cannot be read or the command failed |
 

@@ -18,6 +18,8 @@ DECISION_SOURCE_PREFIX = "decision:"
 PICKED, IN_SPEC, EITHER, NOT_REAL = "picked", "in_spec", "either", "not_real"
 CONFIRMING_OUTCOMES = (PICKED, IN_SPEC)
 DISMISSING_OUTCOMES = (EITHER, NOT_REAL)
+# How git starts the lines around each side of a conflict; "=======" is matched as a whole line.
+CONFLICT_MARKERS = ("<<<<<<< ", "||||||| ", ">>>>>>> ")
 
 
 class LedgerError(Exception):
@@ -121,12 +123,26 @@ def ledger_path(root: Path, spec: str) -> Path:
     return (root / spec).with_suffix(".ledger.yaml")
 
 
+def conflict_marker_problem(text: str) -> str | None:
+    """Where a merge conflict was left unresolved in a records file, or None. Git writes its markers at the
+    start of a line, where YAML could otherwise read some of them as values."""
+    for number, line in enumerate(text.splitlines(), start=1):
+        if line.rstrip() == "=======" or line.startswith(CONFLICT_MARKERS):
+            return f"line {number}: merge conflict marker left in; resolve the conflict by hand (see the user guide)"
+    return None
+
+
 def load_ledger(path: Path) -> Ledger:
-    """Raises LedgerError for a file that cannot be read or has the wrong shape."""
+    """Raises LedgerError for a file that cannot be read, has conflict markers or has the wrong shape."""
     try:
-        document = YAML(typ="base", pure=True).load(path.read_text(encoding="utf-8-sig"))
+        text = path.read_text(encoding="utf-8-sig")
     except (OSError, UnicodeDecodeError) as error:
         raise LedgerError(f"{path}: cannot be read: {error}") from error
+    marker = conflict_marker_problem(text)
+    if marker:
+        raise LedgerError(f"{path}: {marker}")
+    try:
+        document = YAML(typ="base", pure=True).load(text)
     except YAMLError as error:
         raise LedgerError(f"{path}: not valid YAML: {error}") from error
 

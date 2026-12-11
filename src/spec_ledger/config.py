@@ -90,7 +90,11 @@ def _expand_entry(root: Path, entry: str, config_path: Path) -> list[str]:
     if (root / entry).is_file():
         return [Path(entry).as_posix()]
     if not any(mark in entry for mark in "*?["):
-        raise ConfigError(f"{config_path}: specs: no such file: {entry}")
+        # Imported here: the module reads ledgers and specs, which need this one.
+        from spec_ledger.spec.moves import moved_spec_hint
+
+        hint = moved_spec_hint(root, entry)
+        raise ConfigError(f"{config_path}: specs: no such file: {entry}" + (f"; {hint}" if hint else ""))
     if Path(entry).is_absolute():
         raise ConfigError(f"{config_path}: specs: a pattern must be relative: {entry}")
     try:

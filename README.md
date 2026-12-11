@@ -5,8 +5,8 @@
 <h1 align="center">Spec Ledger</h1>
 
 <p align="center">
-  Find where a <a href="https://daringfireball.net/projects/markdown/">Markdown</a> spec is ambiguous and record
-  how each clause is known to hold.
+  Know which parts of your <a href="https://daringfireball.net/projects/markdown/">Markdown</a> spec your code
+  really honours, and where your coding agent guessed.
 </p>
 
 <p align="center">
@@ -18,12 +18,32 @@ Markdown specs. It reads a spec into clauses, samples candidate implementations,
 disagree, and records your answers as examples and decisions. It runs on [Python](https://www.python.org/)
 with [uv](https://docs.astral.sh/uv/), and runs code under test in [Docker](https://docs.docker.com/).
 
-- 📖 Reads Markdown specs and proposes clauses for you to confirm.
-- 🔀 Samples candidate implementations and shows the inputs where they disagree.
-- ✍️ Records each answer as an example or a decision on a review page served on your machine.
-- 🔒 Marks a clause verified only when the deterministic checks pass, naming the evidence tier and code hash.
-- 🩺 Sets up a project with `start`: checks your machine, proposes a configuration from the folder's layout,
-  then guides you through a Set up page.
+## Why Spec Ledger
+
+When a coding agent builds from a Markdown spec, three things can go wrong quietly:
+
+- **It guesses.** "Coupons apply on top of the gold discount" can mean adding the percentages or compounding
+  them. The agent picks one, and the code looks plausible either way.
+- **You can't tell what is verified.** Some clauses have tests, some a property check, many nothing, and
+  nothing records which, or against which version of the code.
+- **Answers get lost.** A question settled in chat lives in a transcript, so the next session can reopen it.
+
+Spec Ledger runs several candidate implementations of a clause and shows you the exact input where they
+disagree, so you settle it by picking an output instead of rewriting prose. Your pick becomes an example that
+runs against your real code, and every clause gets a status (failing, unchecked, example-verified,
+property-checked) naming the code it was checked against. Your editor, the review page and CI all show the
+same status.
+
+Spec Kit's [clarify command](https://github.com/github/spec-kit/blob/main/templates/commands/clarify.md) and
+Kiro's [requirements analysis](https://kiro.dev/docs/specs/analyze-requirements/) ask questions about the text.
+Spec Ledger finds disagreements by running code, and keeps each answer as a check. It reads their spec files,
+so you can use it alongside them.
+
+- 🔀 See the exact input where two reasonable readings of your spec give different answers.
+- ✍️ Settle it with one click; the answer becomes an example run against your code.
+- 🔒 Every clause says how it is known to hold, and against which code; nothing is "verified" on a feeling.
+- ⚠️ Editing a clause warns you, in your editor, that its evidence will need re-accepting.
+- 🚦 Gate pull requests on it with the [GitHub Action](action/action.yml).
 
 <p align="center">
   <a href="https://kiro.dev/docs/specs/"><img src="https://kiro.dev/icon.svg" alt="Kiro" height="22"></a>&nbsp;

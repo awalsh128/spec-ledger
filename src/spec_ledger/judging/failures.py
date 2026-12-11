@@ -11,6 +11,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML, YAMLError
 
+from spec_ledger.spec.ledger import conflict_marker_problem
 from spec_ledger.store import locked, replace_file
 
 FORMAT_VERSION = "1"
@@ -147,7 +148,11 @@ def load_failures(path: Path) -> tuple[Failure, ...]:
     if not path.exists() and not path.is_symlink():
         return ()
     try:
-        document = YAML(typ="base", pure=True).load(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8")
+        marker = conflict_marker_problem(text)
+        if marker:
+            raise ValueError(marker)
+        document = YAML(typ="base", pure=True).load(text)
         if set(document) != {"version", "failures"} or document["version"] != FORMAT_VERSION:
             raise ValueError("expected version 1 and a list of failures")
         # Anything but a list, or two entries for a clause, could hide a failure.

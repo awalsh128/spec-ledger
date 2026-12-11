@@ -4,10 +4,12 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
+from spec_ledger.config import ConfigError, load_config
 from spec_ledger.judging.judge import binding_hash
 from spec_ledger.judging.failures import Failure, failures_path, update_failures
 from spec_ledger.spec.ledger import Binding, Ledger, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import edit_ledger
+from spec_ledger.spec.moves import stray_failures_target
 from spec_ledger.ambiguity.questions import decisions_at_stake
 from spec_ledger.spec.reader import SOURCE_CHANGED, ensure_readable, match_clauses
 from spec_ledger.spec.records import binding_of, clause_by_id, record_errors, stale_examples
@@ -31,8 +33,13 @@ def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None
 
 
 def confirm_removed_clause(root: Path, spec: str, clause: str) -> None:
-    """The person meant a removed or orphaned clause to go, with its failure (Q-33, Q-42)."""
+    """The person meant a removed or orphaned clause to go, with its failure (Q-33, Q-42). Raises ValueError
+    while the failures file is one a rename left behind: the clause did not go, it moved (D-206)."""
     ensure_readable(root, spec, allow_missing=True)
+    if (moved_to := _moved_failures(root, spec)) is not None:
+        left = failures_path(root, spec).relative_to(root).as_posix()
+        target = moved_to.relative_to(root).as_posix()
+        raise ValueError(f"{left} was left behind when its spec moved: git mv {left} {target}")
     path = ledger_path(root, spec)
     if path.exists():
         ledger = load_ledger(path)
@@ -43,6 +50,16 @@ def confirm_removed_clause(root: Path, spec: str, clause: str) -> None:
     update_failures(
         failures_path(root, spec), lambda entries: tuple(e for e in entries if e.clause != clause)
     )
+
+
+def _moved_failures(root: Path, spec: str) -> Path | None:
+    """Where the spec's failures file moved to, or None. A configuration that cannot load names no spec it
+    could have moved to; it is reported where it is read."""
+    try:
+        specs = load_config(root).specs
+    except ConfigError:
+        return None
+    return stray_failures_target(root, spec, specs)
 
 
 def confirm_binding(root: Path, spec: str, clause: str, seen: str | None = None) -> None:

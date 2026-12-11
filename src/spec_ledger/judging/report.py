@@ -32,6 +32,7 @@ from spec_ledger.spec.ledger import (
     load_ledger,
 )
 from spec_ledger.ambiguity.questions import SEARCHED, Question, records_hash, search_for
+from spec_ledger.spec.moves import stray_record_errors
 from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses, spec_unreadable
 from spec_ledger.spec.records import accepted_examples, binding_of, record_errors, stale_examples
 from spec_ledger.runners.runner import CannotStart, Runner
@@ -120,6 +121,7 @@ def report_project(
     clauses.extend(_without_records(root, config.specs))
     clauses.sort(key=lambda each: config.specs.index(each.spec))
     removed = _removed_failures(root, live, errors)
+    errors.extend(stray_record_errors(root, config.specs))
     failing = any(each.headline == "failing" for each in clauses)
     exit_code = int(bool(failing or still_failing or removed or errors))
     return Report(tuple(clauses), tuple(removed), tuple(errors), exit_code, code_hash)
@@ -407,6 +409,10 @@ class _SpecContext:
             return ["not checked: no binding"]
         if not examples and not any(i.clause == clause.id for i in self.ledger.invariants):
             return ["not checked: no accepted example or invariant"]
+        binding = binding_of(self.ledger, clause)
+        if binding.confirmed and binding.confirmed != binding_hash(binding):
+            # Typically a merge or a hand edit; plain `report` keeps its exit code (D-207).
+            return ["not checked: binding changed since it was confirmed; confirm it on the review page"]
         return ["not checked"]
 
     def _failure_parts(self, clause: Clause, failure: Failure) -> list[str]:

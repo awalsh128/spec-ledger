@@ -36,6 +36,7 @@ class KitRunners:
         self._build = build
         self._stack = ExitStack()
         self._runners: dict[str, Runner] = {}
+        self._compiled: dict = {}  # shared by the kits' runners, so a project compiles once per check
 
     def __enter__(self) -> Self:
         python = load_kit(python_kit_directory())
@@ -52,7 +53,7 @@ class KitRunners:
         return self._runners[kit.name]
 
     def _docker(self, kit: Kit) -> DockerRunner:
-        return DockerRunner(self._project, self._config, build=self._build, kit=kit)
+        return DockerRunner(self._project, self._config, build=self._build, kit=kit, compiled=self._compiled)
 
     def _open(self, kit: Kit) -> Runner:
         try:

@@ -7,13 +7,15 @@ from ruamel.yaml import YAML
 
 from spec_ledger.config import CONFIG_NAME, Config, load_config, parse_config
 from spec_ledger.detect import is_folder_inside
-from spec_ledger.kits import Kit, shipped_kits
+from spec_ledger.kits import Kit, module_files, shipped_kits
 from spec_ledger.signatures import DoesNotParse, Signature, functions_in
 
 AGENT_LINE = (
     "Read the ledger file (*.ledger.yaml) beside each spec. "
     "Do not edit a spec, its ledger or its failures file."
 )
+
+
 def init_project(root: Path, specs: list[str], source_roots: list[str]) -> Path:
     """Write the configuration file. Raises ValueError rather than replace one, and ConfigError, writing
     nothing, when the specs do not resolve."""
@@ -51,13 +53,11 @@ def config_text(specs: list[str], source_roots: list[str]) -> str:
 def draft_binding(root: Path, call: str) -> str:
     """A binding read from the function's signature, to paste under a clause and complete."""
     module, _, name = call.partition(":")
-    relative = Path(*module.split("."))
     candidates = (
         (root / source_root / tail, kit)
         for kit in shipped_kits()
         for source_root in load_config(root).source_roots
-        for extension in kit.extensions
-        for tail in (relative.with_suffix(extension), relative / f"__init__{extension}")
+        for tail in module_files(kit, module)
     )
     found = next(((candidate, kit) for candidate, kit in candidates if candidate.is_file()), None)
     if found is None:
@@ -71,7 +71,11 @@ def draft_binding(root: Path, call: str) -> str:
 
 
 def _draft(path: Path, call: str, name: str, signatures: list[Signature], kit: Kit) -> str:
-    function = next((each for each in signatures if each.name == name), None)
+    named = [each for each in signatures if each.name == name]
+    if kit.refuse_overloads and len(named) > 1:
+        # Which one a call means is not in the file, so the person picks the function by another name.
+        raise ValueError(f"{name} is overloaded in {path.name}: {len(named)} functions have that name")
+    function = named[0] if named else None
     if function is None:
         raise ValueError(f"no function {name} in {path.name}")
     inputs = "".join(f"    {each.name}: {_type(each.annotation, kit)}\n" for each in function.parameters)

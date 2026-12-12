@@ -1,0 +1,37 @@
+# The Java kit. Kotlin shares this kit's adapter, compile script and Gradle init script (the kotlin directory
+# links to them). The core reads these fields; the adapter (adapter.java) runs in the container as a single-file
+# program against the compiled classes.
+#
+# build: the image's dependency step, run in the image build with network: the Gradle distribution, the plugins
+# and the runtime dependencies of the project's build files, and the Kotlin compiler when the build applies the
+# Kotlin plugin. Gradle's home is then made writable by the compile user, so `compile` can run offline.
+# compile: runs once per check with no network, against the source roots at their project paths. Its output is
+# the compiled classes and runtime jars, mounted read-only into the check containers.
+# run: the command inside the check container. The core appends one argument: the settings as JSON.
+# image: the JDK image both containers start from, pinned by digest.
+name = "java"
+extensions = [".java"]
+source_roots = []
+build = "if grep -qi kotlin build.gradle* settings.gradle*; then mkdir -p src/main/kotlin && echo 'fun warmup() = 0' > src/main/kotlin/Warmup.kt && sh ./gradlew --no-daemon --console=plain -Pkotlin.compiler.execution.strategy=in-process compileKotlin; fi && sh ./gradlew --no-daemon --console=plain dependencies --configuration runtimeClasspath && rm -rf src build .gradle && chown -R 65534:65534 /opt/spec-ledger/gradle-home"
+compile = "sh /run/spec-ledger/kit/compile.sh"
+compile_cache = "/opt/spec-ledger/gradle-home"
+run = "java -cp /run/spec-ledger/out/classes:/run/spec-ledger/out/libs/* /run/spec-ledger/kit/adapter.java"
+artefact = "/run/spec-ledger/source"
+refuse_overloads = true
+dependency_files = ["build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle", "gradle.properties", "gradlew", "gradle/wrapper/*"]
+image = "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d"
+signatures = "signatures.scm"
+grammar = "tree_sitter_java"
+
+[environment]
+GRADLE_USER_HOME = "/opt/spec-ledger/gradle-home"
+
+# types: how drafting writes each annotation. decimal and float may need places, so they are left as TODO.
+[types]
+int = "{ type: int }"
+long = "{ type: int }"
+boolean = "{ type: bool }"
+String = "{ type: str }"
+BigDecimal = "{ type: decimal, places: TODO }"
+LocalDate = "{ type: date }"
+double = "{ type: float, places: TODO }"

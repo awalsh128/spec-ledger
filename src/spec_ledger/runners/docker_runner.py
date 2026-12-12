@@ -13,12 +13,16 @@ from pathlib import Path
 
 from spec_ledger.config import Config
 from spec_ledger.kits import Kit, load_kit, python_kit_directory
-from spec_ledger.runners.kit_runner import RUN_DIR, kit_run_command
+from spec_ledger.runners.kit_runner import RUN_DIR, kit_compile_command, kit_run_command
 from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 
 BASE_IMAGE = "python:3.12-slim"
 STARTED = '{"started": true}'  # the container script's first line
 OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes of replies kept in memory
+# A compile is not a run of project code: a cold Gradle build on a slow machine takes far longer than a case.
+COMPILE_SECONDS = 600
+# A kit build fetches its dependencies over the network, which fails now and then.
+KIT_BUILD_ATTEMPTS = 3
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
@@ -43,6 +47,7 @@ class DockerRunner:
         output_limit: int = OUTPUT_LIMIT,
         build: bool = True,
         kit: Kit | None = None,
+        compiled: dict | None = None,
     ):
         self.project = project.resolve()
         self.config = config
@@ -50,6 +55,8 @@ class DockerRunner:
         self.build = build
         self.kit = kit if kit is not None else load_kit(python_kit_directory())
         self._kit = self.kit  # the kit as run: its files copied into the workspace by __enter__
+        # Compile outputs by key, shared by the runners of one check so that each project compiles once.
+        self._compiled = compiled if compiled is not None else {}
         self.source_modules: tuple[str, ...] = ()
         self._image: str | None = None
         self._image_failure: CannotStart | None = None
@@ -133,7 +140,9 @@ class DockerRunner:
         """
         image = self._built_image()
         try:
-            found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True)
+            found = subprocess.run(
+                ["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True
+            )
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if found.returncode != 0:
@@ -146,6 +155,7 @@ class DockerRunner:
         the image cannot be built, the container does not start, or a lone reply says the function
         was not found; in that last case the module has already been imported."""
         image = self._built_image()
+        output = self._compiled_output(image) if self.kit.compile else None
         name = f"spec-ledger-{uuid.uuid4().hex}"
         limits = self.config.limits
         roots = [f"{self.run_root}/{number}" for number in range(len(self.config.source_roots))]
@@ -168,6 +178,7 @@ class DockerRunner:
                     "TZ": "UTC",
                     "LC_ALL": "C.UTF-8",
                 },
+                output=output,
             ),
             json.dumps(settings),
         ]
@@ -193,6 +204,38 @@ class DockerRunner:
         if len(replies) == 1:
             _raise_if_cannot_start(replies[0])
         return RunnerOutput(replies, None)
+
+    def _compiled_output(self, image: str) -> Path:
+        """The directory the kit's compile step wrote for this project, compiling first if no runner has."""
+        key = (image, self.code_hash, self.kit.compile)
+        if key not in self._compiled:
+            self._compiled[key] = self._compile(image)
+        return self._compiled[key]
+
+    def _compile(self, image: str) -> Path:
+        """Compiles the source roots in a container with no network. Its output stays in this runner's
+        workspace until the runner closes, so every runner sharing the output closes after it is used."""
+        work = Path(self._workspace.name)
+        tree = work / f"tree-{uuid.uuid4().hex}"
+        for source_root in self.config.source_roots:
+            self._copy_source(self.project / source_root, tree / source_root)
+        for path in (tree, *tree.rglob("*")):
+            path.chmod(0o755 if path.is_dir() else 0o644)
+        output = work / f"out-{uuid.uuid4().hex}"
+        output.mkdir()
+        output.chmod(0o777)  # the compile container's user writes here
+        name = f"spec-ledger-compile-{uuid.uuid4().hex}"
+        command = kit_compile_command(self._kit, image=image, tree=tree, output=output, name=name)
+        try:
+            finished = _run_capped(command, b"", COMPILE_SECONDS, self.output_limit)
+        except OSError as error:
+            raise CannotStart(f"Docker cannot be run: {error}") from error
+        if finished.stopped:
+            subprocess.run(["docker", "rm", "--force", name], capture_output=True)
+            raise CannotStart(f"the code did not compile: {finished.stopped}")
+        if finished.status != 0:
+            raise CannotStart(f"the code did not compile: {_compile_failure(finished)}")
+        return output
 
     def _dependency_patterns(self) -> tuple[str, ...]:
         return self.kit.dependency_files or DEPENDENCY_FILES
@@ -238,23 +281,32 @@ class DockerRunner:
         context = Path(self._workspace.name) / "image"
         context.mkdir()
         for path in files:
-            shutil.copy2(path, context / path.name)
+            # Kept at their project paths: a wrapper's jar sits in a subfolder the build reads from.
+            target = context / path.relative_to(self.project)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, target)
+        environment = "".join(f'ENV {name}="{value}"\n' for name, value in self.kit.environment.items())
         (context / "Dockerfile").write_text(
             f"FROM {self.base_image}\nLABEL spec-ledger.dependencies={self._dependency_hash}\n"
-            f"WORKDIR {RUN_DIR}\nCOPY . {RUN_DIR}/\nRUN {self.kit.build}\n",
+            f"{environment}WORKDIR {RUN_DIR}\nCOPY . {RUN_DIR}/\nRUN {self.kit.build}\n",
             encoding="utf-8",
         )
-        return self._docker_build(context)
+        return self._docker_build(context, attempts=KIT_BUILD_ATTEMPTS)
 
-    def _docker_build(self, context: Path) -> str:
+    def _docker_build(self, context: Path, attempts: int = 1) -> str:
+        """Builds the image, trying again up to `attempts` times. The last failure is the one reported."""
         command = ["docker", "build", "--quiet", "--tag", self._image_tag(), str(context)]
-        try:
-            build = subprocess.run(command, capture_output=True)
-        except OSError as error:
-            raise CannotStart(f"Docker cannot be run: {error}") from error
-        if build.returncode != 0:
-            raise CannotStart(f"the image did not build: {_last_line(build.stderr)}")
-        return build.stdout.decode().strip()
+        failure: CannotStart | None = None
+        for _ in range(attempts):
+            try:
+                build = subprocess.run(command, capture_output=True)
+            except OSError as error:
+                raise CannotStart(f"Docker cannot be run: {error}") from error
+            if build.returncode == 0:
+                return build.stdout.decode().strip()
+            failure = CannotStart(f"the image did not build: {_last_line(build.stderr)}")
+        assert failure is not None
+        raise failure
 
     def _find_image(self) -> str:
         """The image a building runner tagged for these dependency files; never builds or pulls one."""
@@ -262,7 +314,9 @@ class DockerRunner:
             return self.base_image
         tag = self._image_tag()
         try:
-            found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True)
+            found = subprocess.run(
+                ["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True
+            )
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if found.returncode != 0:
@@ -278,6 +332,16 @@ class DockerRunner:
         """Names the image by the base image and the dependency files it was built from."""
         digest = hashlib.sha256(json.dumps([self.base_image, self._dependency_hash]).encode()).hexdigest()
         return f"{IMAGE_REPOSITORY}:{digest}"
+
+
+def _compile_failure(finished: "_Finished") -> str:
+    """The line that says why a compile failed: the first error the build tool or compiler printed, or
+    the last line when it printed none."""
+    lines = (finished.stdout + finished.stderr).decode(errors="replace").splitlines()
+    for index, line in enumerate(lines):
+        if line.startswith(("e: ", "* What went wrong")) or "error:" in line:
+            return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
+    return _last_line(finished.stderr or finished.stdout)
 
 
 def _hash_dependencies(project: Path, patterns: tuple[str, ...] = DEPENDENCY_FILES) -> str:
@@ -296,7 +360,8 @@ def _hash_tree(directory: Path) -> str:
 
 def _hash_files(base: Path, files: set[Path]) -> str:
     entries = [
-        [path.relative_to(base).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()] for path in sorted(files)
+        [path.relative_to(base).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()]
+        for path in sorted(files)
     ]
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
 

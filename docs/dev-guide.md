@@ -113,9 +113,9 @@ Which commands call which modules:
 
 ## 4. Checking code
 
-`check` runs `judging/checks.check_project`. It opens one `DockerRunner` for the project, then for each spec it calls `judge.check_clause` on every clause, adds `properties.check_properties` for clauses with invariants, and writes the results through `evidence` and `failures`.
+`check` runs `judging/checks.check_project`. It opens a `KitRunners` for the project (`runners/kit_runners.py`): the Python kit's `DockerRunner` at once, and each other kit's when a binding first needs it. Then for each spec and clause it takes the runner of the kit that clause's module is written in, calls `judge.check_clause`, adds `properties.check_properties` for clauses with invariants, and writes the results through `evidence` and `failures`. A module with no file in any kit's extension is checked by the Python kit, as before.
 
-**The runner.** `runners/docker_runner.py` copies the configured source roots into a temporary run copy. It skips ledgers, failures files, `.git`, `.venv` and symlinks, and it hashes the copy into `code_hash`. The base image is `python:3.12-slim`. Dependencies come from `pyproject.toml`, `requirements*.txt`, `uv.lock`, `poetry.lock` or `Pipfile.lock`, and build an image tagged `spec-ledger-deps:<digest>`. The project's own code is never baked into an image.
+**The runner.** `runners/docker_runner.py` copies the configured source roots into a temporary run copy. It skips ledgers, failures files, `.git`, `.venv` and symlinks, and it hashes the copy into `code_hash`. The Python kit's base image is `python:3.12-slim`. Its dependencies come from `pyproject.toml`, `requirements*.txt`, `uv.lock`, `poetry.lock` or `Pipfile.lock`, and build an image tagged `spec-ledger-deps:<digest>`. A kit with `dependency_files` (the TypeScript kit: `package.json` and `package-lock.json`) instead starts from its own `image` and runs its `build` command (`npm ci`) in `/run/spec-ledger`, so its packages sit where the code's imports look. The project's own code is never baked into an image.
 
 **The build/check split.** Only a run that may build the image builds it. A status read only looks the image up (decision D-183, `docker_runner.py` docstring).
 
@@ -128,7 +128,7 @@ Which commands call which modules:
 
 **Language kits.** A kit is a directory holding a `kit.toml` and an adapter. `kits/__init__.py` requires six fields and rejects unknown ones: `name`, `extensions`, `source_roots`, `build`, `run`, `artefact`. The Python kit is `kits/python/kit.toml`, whose `run` is `python -I /run/spec-ledger/kit/adapter.py`. Its `adapter.py` is a symlink to `runners/container_runner.py`, so the adapter is the same file the core documents. It is standard library only, so the project need not install the tool.
 
-PR 86 added two optional fields, `signatures` (a tree-sitter query file in the kit, `kits/python/signatures.scm`) and `grammar` (the grammar package it runs against, `tree_sitter_python`). `signatures.py` reads them for `bind` drafts and function suggestions, and the packaged binary bundles both (`packaging/spec-ledger.spec`). Only `name`, `run`, the kit's directory and these two fields are read by the core. `build`, `artefact`, `extensions` and `source_roots` are validated and stored but not used: the dependency install is still done in `docker_runner._build_image`, and extensions and source roots come from the config.
+PR 86 added two optional fields, `signatures` (a tree-sitter query file in the kit, `kits/python/signatures.scm`) and `grammar` (the grammar package it runs against, `tree_sitter_python`). `signatures.py` reads them for `bind` drafts and function suggestions, and the packaged binary bundles both (`packaging/spec-ledger.spec`). The check path adds three optional fields: `image` (the base image, pinned by digest), `types` (how drafts write each annotation) and `dependency_files` (see Container tests and the runner above). The core reads `name`, `extensions`, `run`, `image`, `build` (only for kits with `dependency_files`), the kit's directory and these fields. `artefact` and `source_roots` are validated and stored but not read: source roots come from the config. The Python kit's dependency install still runs in `docker_runner._build_image`.
 
 **The wire.** The core sends one JSON request per line on the container's stdin, `{"id", "call", "inputs"}`. The adapter first writes `{"started": true}`, then one reply per request, `{"id", "outcome", ...}`, plus `"modules"` for where each module was loaded from. The adapter never sees expected values. Outcomes are `value`, `error`, `timeout`, `crash`, `unserializable`, and `cannot_start` when the module or function is missing. Values use a closed set of types (`bool`, `int`, `decimal`, `float`, `str`, `date`, `datetime`, `list`, `dict`, `none`), in both directions.
 
@@ -138,12 +138,12 @@ PR 86 added two optional fields, `signatures` (a tree-sitter query file in the k
 
 **Drafting, PR 86 (merged as `45443ae`).** Drafting a binding and suggesting functions read signatures through the kit's query, not through Python's `ast`. `signatures.functions_in` runs the kit's `signatures.scm` over a file and returns each top-level function's parameters, return annotation and docstring. A file that does not parse raises `DoesNotParse`, a `ValueError`, where the old drafter raised `SyntaxError`. Positional-only parameters (before `/`) are now inputs. `ast` is still used by `spec/invariants.py` and `ambiguity/search.py`, for the invariant language and for search. PR 86's oracle tests (`tests/oracle/test_signature_drafting.py`) are listed in `APPROVED.sha256`.
 
-More languages (TypeScript, JVM, C++) are planned, each as a kit with a hand-written wire codec. Phase 1 targets Python only (AGENTS.md, Scope).
+The TypeScript kit (`kits/typescript`, PR 89) drafts and suggests from `.ts` files, and `check` runs its bindings in its own pinned Node image through a hand-written wire codec (PR 4). JVM and C++ are planned the same way. Phase 1 targets Python only (AGENTS.md, Scope).
 
 **Where the code differs from the design.** These are our judgment from reading the source, not from a run.
 
 - The design's runner protocol says a repeated or unreadable reply is an error for the whole process ([design, Runner protocol](design.md#runner-protocol)). The live judge does that. `protocol.replies_for_batch`, which is not on the live path, keeps the last reply for a repeated id and skips lines that are not JSON.
-- The design's kit idea is "the core runs any kit the same way". Today `DockerRunner.__init__` loads only `python_kit_directory()`, so a second kit also needs the runner to take the kit as an argument.
+- The design's kit idea is "the core runs any kit the same way". `DockerRunner` takes a kit, and the Python dependency path is still hard-coded beside the kit-driven one (`dependency_files`). Moving the Python dependency install into kit data is open.
 
 ## 5. The review page, the language server and the editors
 
@@ -197,7 +197,7 @@ Setup: `uv sync --all-extras` installs the `lsp` extra used by the language serv
 
 1. Create `src/spec_ledger/kits/<name>/kit.toml` with the six required fields, as in `kits/python/kit.toml`. To support `bind` drafts and suggestions, also add a tree-sitter query (`signatures`) and the grammar package that runs it (`grammar`), as the Python kit does with `signatures.scm`.
 2. Write an adapter that is standard library only and speaks the wire in section 4. Start from `runners/container_runner.py`, which holds the value encoding and the reply shape.
-3. Let the runner take the kit. `DockerRunner.__init__` loads only the Python kit today, so pass the kit in, and make the core read the fields it now ignores.
+3. Give the kit its `image` and, if its dependencies build an image, `dependency_files` and `build`. Add its name to `SHIPPED_KITS` in `kits/__init__.py`, which is how drafting, suggestions and `check` find it. `KitRunners` picks the kit by the module's file extension.
 4. Add the language's value codec on the adapter side, and the judge's comparison in `judging/compare.py` if the types differ.
 5. Add unit tests in `tests/` beside `test_docker_runner.py`. Do not edit `tests/oracle/`. Judge and status changes need owner review (AGENTS.md).
 

@@ -2,14 +2,13 @@
 
 import random
 from collections.abc import Callable
-from contextlib import nullcontext
 from dataclasses import asdict, replace
 from datetime import UTC, datetime
 from pathlib import Path
 
 from spec_ledger.judging import evidence
 from spec_ledger.config import load_config
-from spec_ledger.runners.docker_runner import DockerRunner
+from spec_ledger.runners.kit_runners import Fixed, KitRunners, RunnerChoice, call_of
 from spec_ledger.judging.evidence import Evidence, Keys, check_hash, store_evidence
 from spec_ledger.judging.failures import (
     EXAMPLES,
@@ -45,13 +44,14 @@ def check_project(
     clock: Callable[[], datetime] | None = None,
     rng: random.Random | None = None,
 ) -> list[ClauseCheck]:
-    """Check every clause of every spec, then write the evidence and update the failures files."""
+    """Check every clause of every spec, then write the evidence and update the failures files. Each clause
+    runs in the container of the kit its module is written in, unless the caller gave one runner for all."""
     config = load_config(root)
     clock = clock or (lambda: datetime.now(UTC))
     rng = rng or random.SystemRandom()
     started = clock()
     checks = []
-    with nullcontext(runner) if runner else DockerRunner(root, config) as opened:
+    with Fixed(runner) if runner else KitRunners(root, config) as opened:
         for spec in config.specs:
             found = _check_readable_spec(root, spec, opened, started, clock, rng)
             checks.extend(replace(check, spec=spec) for check in found)
@@ -61,13 +61,13 @@ def check_project(
 def _check_readable_spec(
     root: Path,
     spec: str,
-    runner: Runner,
+    runners: RunnerChoice,
     started: datetime,
     clock: Callable[[], datetime],
     rng: random.Random,
 ) -> list[ClauseCheck]:
     try:
-        return _check_spec(root, spec, runner, started, clock, rng)
+        return _check_spec(root, spec, runners, started, clock, rng)
     except LedgerError as error:
         return [ClauseCheck("-", RECORD_ERROR, str(error))]
 
@@ -75,7 +75,7 @@ def _check_readable_spec(
 def _check_spec(
     root: Path,
     spec: str,
-    runner: Runner,
+    runners: RunnerChoice,
     started: datetime,
     clock: Callable[[], datetime],
     rng: random.Random,
@@ -103,6 +103,7 @@ def _check_spec(
     entries = {e.clause: e for e in load_failures(path) if e.kind == PROPERTY}
     checks, replayed = [], {}
     for clause in ledger.clauses:
+        runner = runners.runner_for(call_of(ledger, clause))
         check = check_clause(ledger, clause.id, runner, rng)
         if any(i.clause == clause.id for i in ledger.invariants) and not errors:
             # Stored sequences first, then a full pass in the same run (Q-40).
@@ -111,7 +112,7 @@ def _check_spec(
         checks.append(check)
     if not errors:
         try:
-            _record(root, spec, ledger, checks, runner, started, replayed, clock)
+            _record(root, spec, ledger, checks, runners, started, replayed, clock)
         except (OSError, UnicodeDecodeError, FailuresError) as error:
             checks.append(ClauseCheck("-", RECORD_ERROR, f"results could not be recorded: {error}"))
     return checks
@@ -133,12 +134,12 @@ def _record(
     spec: str,
     ledger: Ledger,
     checks: list[ClauseCheck],
-    runner: Runner,
+    runners: RunnerChoice,
     started: datetime,
     replayed: dict,
     clock: Callable[[], datetime],
 ) -> None:
-    recorded = _recorded(root, spec, ledger, checks, runner, started, replayed)
+    recorded = _recorded(root, spec, ledger, checks, runners, started, replayed)
     now = clock()
 
     def apply(entries):
@@ -171,7 +172,7 @@ def _record(
     )
 
 
-def _recorded(root, spec, ledger, checks, runner, started, replayed) -> list[tuple[ClauseRun, object]]:
+def _recorded(root, spec, ledger, checks, runners, started, replayed) -> list[tuple[ClauseRun, object]]:
     """For each clause and kind of check: what the failures file needs, with the check it came from."""
     # Not caught: a spec that became unreadable since the check began records nothing (the caller notes it).
     states = [state for state, _ in match_clauses(root, spec, ledger.clauses)]
@@ -196,6 +197,7 @@ def _recorded(root, spec, ledger, checks, runner, started, replayed) -> list[tup
         )
         examples = tuple(e.id for e in accepted_examples(ledger, {clause.id}))
         stale = tuple(e.id for e in stale_examples(ledger, {clause.id}))
+        runner = runners.runner_for(call_of(ledger, clause))
         run = _ran(base, check, runner, kind=EXAMPLES, accepted=examples, verdicts=dict(check.verdicts),
                    detail=check.reason, sequences={}, stale=stale)  # fmt: skip
         recorded.append((run, check))

@@ -52,6 +52,25 @@ struct ParseError : std::runtime_error {
     using std::runtime_error::runtime_error;
 };
 
+// Appends one Unicode code point to `out` as UTF-8.
+void appendUtf8(unsigned code, std::string& out) {
+    if (code < 0x80) {
+        out += static_cast<char>(code);
+    } else if (code < 0x800) {
+        out += static_cast<char>(0xC0 | (code >> 6));
+        out += static_cast<char>(0x80 | (code & 0x3F));
+    } else if (code < 0x10000) {
+        out += static_cast<char>(0xE0 | (code >> 12));
+        out += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+        out += static_cast<char>(0x80 | (code & 0x3F));
+    } else {
+        out += static_cast<char>(0xF0 | (code >> 18));
+        out += static_cast<char>(0x80 | ((code >> 12) & 0x3F));
+        out += static_cast<char>(0x80 | ((code >> 6) & 0x3F));
+        out += static_cast<char>(0x80 | (code & 0x3F));
+    }
+}
+
 class Parser {
 public:
     explicit Parser(const std::string& source) : source_(source) {}
@@ -173,6 +192,29 @@ private:
         return value;
     }
 
+    // The four hex digits after a \u, read strictly: anything else is not a JSON escape.
+    unsigned unicodeUnit() {
+        if (position_ + 4 > source_.size()) {
+            throw ParseError("short unicode escape");
+        }
+        unsigned code = 0;
+        for (int i = 0; i < 4; ++i) {
+            char digit = source_[position_++];
+            unsigned value;
+            if (digit >= '0' && digit <= '9') {
+                value = static_cast<unsigned>(digit - '0');
+            } else if (digit >= 'a' && digit <= 'f') {
+                value = static_cast<unsigned>(digit - 'a' + 10);
+            } else if (digit >= 'A' && digit <= 'F') {
+                value = static_cast<unsigned>(digit - 'A' + 10);
+            } else {
+                throw ParseError("bad hex digit in a unicode escape");
+            }
+            code = code * 16 + value;
+        }
+        return code;
+    }
+
     std::string parseString() {
         expect('"');
         std::string out;
@@ -202,15 +244,25 @@ private:
                 case 'r': out += '\r'; break;
                 case 't': out += '\t'; break;
                 case 'u': {
-                    if (position_ + 4 > source_.size()) {
-                        throw ParseError("short unicode escape");
+                    unsigned code = unicodeUnit();
+                    if (code >= 0xDC00 && code <= 0xDFFF) {
+                        throw ParseError("unpaired low surrogate");
                     }
-                    unsigned code = static_cast<unsigned>(std::stoul(source_.substr(position_, 4), nullptr, 16));
-                    position_ += 4;
-                    if (code > 0x7f) {
-                        throw ParseError("only ASCII escapes are taken");
+                    if (code >= 0xD800 && code <= 0xDBFF) {
+                        // A high surrogate is written with its low half as a second escape: one code point.
+                        bool hasLowEscape = position_ + 2 <= source_.size() && source_[position_] == '\\'
+                            && source_[position_ + 1] == 'u';
+                        if (!hasLowEscape) {
+                            throw ParseError("unpaired high surrogate");
+                        }
+                        position_ += 2;
+                        unsigned low = unicodeUnit();
+                        if (low < 0xDC00 || low > 0xDFFF) {
+                            throw ParseError("unpaired high surrogate");
+                        }
+                        code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
                     }
-                    out += static_cast<char>(code);
+                    appendUtf8(code, out);
                     break;
                 }
                 default:
@@ -299,7 +351,14 @@ std::string answer(const Entry& entry, const std::string& id, const Inputs& inpu
     try {
         Tagged result = entry.handler(inputs);
         reply.members.emplace_back("outcome", jstr("value"));
-        reply.members.emplace_back("value", object({{"type", jstr(result.type)}, {"value", jstr(result.text)}}));
+        Json value;
+        if (result.type == "bool") {
+            value.kind = Json::Bool;  // the judge reads a bool as a JSON true or false, never as text
+            value.boolean = result.text == "true";
+        } else {
+            value = jstr(result.text);
+        }
+        reply.members.emplace_back("value", object({{"type", jstr(result.type)}, {"value", value}}));
     } catch (const Refused& refused) {
         reply.members.emplace_back("outcome", jstr("crash"));
         reply.members.emplace_back("detail", jstr(std::string("input refused: ") + refused.what()));

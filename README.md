@@ -117,7 +117,7 @@ Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker f
 | TypeScript | Node 22 image, `package.json` | [erasable syntax](https://nodejs.org/api/typescript.html) only: no `enum`, `namespace` or parameter properties |
 | Java | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
 | Kotlin | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
-| C++ | nothing beyond its sources | compiled directly with [g++](https://gcc.gnu.org/); no CMake, Make or Meson, and no third-party libraries yet |
+| C++ | nothing beyond its sources | compiled directly with [g++](https://gcc.gnu.org/); no [CMake](https://cmake.org/), [Make](https://www.gnu.org/software/make/) or [Meson](https://mesonbuild.com/), and no third-party libraries yet; no `float`, `date` or `datetime` values yet |
 
 Each limit is explained in the [user guide](docs/user-guide.md#what-can-be-bound).
 

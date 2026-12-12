@@ -1,5 +1,6 @@
 """Check a project: run the judge over every clause, then record what it found."""
 
+import logging
 import random
 from collections.abc import Callable
 from dataclasses import asdict, replace
@@ -37,6 +38,8 @@ from spec_ledger.spec.reader import MATCHED, match_clauses, spec_unreadable
 from spec_ledger.spec.records import accepted_examples, binding_of, record_errors, stale_examples
 from spec_ledger.runners.runner import CannotStart, Runner
 
+log = logging.getLogger(__name__)
+
 
 def check_project(
     root: Path,
@@ -55,6 +58,10 @@ def check_project(
         for spec in config.specs:
             found = _check_readable_spec(root, spec, opened, started, clock, rng)
             checks.extend(replace(check, spec=spec) for check in found)
+    for check in checks:
+        if check.result is None and check.reason:
+            # The reason is also logged, so a test run that fails on a clause shows why it did not start.
+            log.warning("%s did not start: %s", check.clause, check.reason)
     return checks
 
 

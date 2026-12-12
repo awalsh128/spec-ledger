@@ -201,7 +201,7 @@ def test_the_compile_has_its_own_time_limit_longer_than_a_run(jvm_project, monke
     config = load_config(jvm_project)
     runner = DockerRunner(jvm_project, config, kit=java_kit())
     with runner:
-        runner._compile("image")
+        runner._compile("image", None)
 
     assert seconds_given == [COMPILE_SECONDS]
     assert config.limits.process_seconds < COMPILE_SECONDS

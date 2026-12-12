@@ -21,6 +21,8 @@ OPTIONAL_FIELDS = (
     "environment",
     "facade_suffix",
     "refuse_overloads",
+    "glue",
+    "module_separator",
 )
 
 
@@ -62,6 +64,12 @@ class Kit:
     # Drafting refuses a name defined more than once in a file, where the language does not say which one a
     # call means. Off by default, which keeps the first definition.
     refuse_overloads: bool = False
+    # A generator the core runs to write a file the compile step needs from the ledger's bindings, named by the
+    # kit (`cpp`). Empty for a kit that needs none.
+    glue: str = ""
+    # What separates the parts of a module name in a binding: `.` for `com.example.Pricing`, `/` for a header
+    # path such as `lib/price`.
+    module_separator: str = "."
 
 
 def kit_directory(name: str) -> Path:
@@ -69,7 +77,7 @@ def kit_directory(name: str) -> Path:
     return Path(__file__).with_name(name)
 
 
-SHIPPED_KITS = ("python", "typescript", "java", "kotlin")
+SHIPPED_KITS = ("python", "typescript", "java", "kotlin", "cpp")
 
 
 def shipped_kits() -> list[Kit]:
@@ -91,7 +99,7 @@ def kit_for_module(project: Path, source_roots: Sequence[str], module: str) -> K
 
 def module_files(kit: Kit, module: str) -> list[Path]:
     """The files, relative to a source root, that may hold `module` in this kit, in the order to look."""
-    relative = Path(*module.split("."))
+    relative = Path(*module.split(kit.module_separator))
     stems = [relative]
     if kit.facade_suffix and relative.name.endswith(kit.facade_suffix) and relative.name != kit.facade_suffix:
         stems.append(relative.with_name(relative.name[: -len(kit.facade_suffix)]))
@@ -140,6 +148,8 @@ def load_kit(directory: Path) -> Kit:
         environment=_table(path, document, "environment") if "environment" in document else {},
         facade_suffix=_text(path, document, "facade_suffix") if "facade_suffix" in document else "",
         refuse_overloads=_flag(path, document, "refuse_overloads"),
+        glue=_text(path, document, "glue") if "glue" in document else "",
+        module_separator=_text(path, document, "module_separator") if "module_separator" in document else ".",
     )
 
 

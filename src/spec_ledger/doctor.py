@@ -11,7 +11,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
+from spec_ledger.config import ConfigError, load_config
 from spec_ledger.runners.docker_runner import BASE_IMAGE
+from spec_ledger.runners.glue import build_files
 
 MINIMUM_PYTHON = (3, 12)
 REGISTRY_HOST = "registry-1.docker.io"
@@ -74,7 +76,7 @@ def run_doctor(project: Path, probe: Probe, python_version: tuple[int, int] = sy
     docker = _docker(probe)
     image = _image(probe) if docker.status == "ok" else _skipped("image", "Docker is not reachable")
     network = _network(probe) if image.status == "failed" else _network_not_needed(image)
-    return [_python(python_version), _git(project, probe), docker, image, network]
+    return [_python(python_version), _git(project, probe), docker, image, network, *_build_system(project)]
 
 
 def has_blocking_failure(checks: list[Check]) -> bool:
@@ -83,6 +85,37 @@ def has_blocking_failure(checks: list[Check]) -> bool:
 
 def checks_as_json(checks: list[Check]) -> dict:
     return {"ok": not has_blocking_failure(checks), "checks": [asdict(check) for check in checks]}
+
+
+def _build_system(project: Path) -> list[Check]:
+    """A C++ project with its own build file cannot be checked yet, and the check says so here, before a container
+    is started. Listed only for such a project."""
+    try:
+        config = load_config(project)
+    except (ConfigError, OSError):
+        return []
+    found = build_files(project, list(config.source_roots))
+    if not found or not _has_cpp_source(project, config.source_roots):
+        return []
+    return [
+        Check(
+            "build system",
+            "failed",
+            False,
+            f"{found[0]} is a build file: the C++ kit compiles the source roots with g++ and does not run a build "
+            "system yet, so the C++ bindings cannot start",
+        )
+    ]
+
+
+def _has_cpp_source(project: Path, source_roots: tuple[str, ...]) -> bool:
+    """Whether a C++ source file exists under the source roots, stopping at the first one found."""
+    return any(
+        path.suffix in (".cpp", ".cc")
+        for root in source_roots
+        for path in (project / root).rglob("*")
+        if path.is_file()
+    )
 
 
 def _python(version: tuple[int, int]) -> Check:

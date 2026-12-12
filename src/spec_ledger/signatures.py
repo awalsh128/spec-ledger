@@ -82,6 +82,9 @@ def _language(grammar: str):
 
 def _signature(captures: dict, parameters: dict) -> Signature:
     name = captures["function.name"][0].text.decode()
+    if "function.scope" in captures:
+        # A C++ function in a namespace is called by its qualified name.
+        name = f"{captures['function.scope'][0].text.decode()}::{name}"
     parameter_list = captures["function.parameters"][0]
     inputs = []
     listed = parameters.get(_span(parameter_list), [])
@@ -104,6 +107,10 @@ def _is_plain(captures: dict) -> bool:
     while definition.type in ("decorated_definition", "export_statement"):
         field = "definition" if definition.type == "decorated_definition" else "declaration"
         definition = definition.child_by_field_name(field)
+    if any(
+        child.type == "storage_class_specifier" and child.text == b"static" for child in definition.children
+    ):
+        return False  # internal linkage: no other file can call it
     return definition.children[0].type != "async"
 
 

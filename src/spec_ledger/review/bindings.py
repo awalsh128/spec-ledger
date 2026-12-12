@@ -1,8 +1,8 @@
 """Fill in a binding on the review page. Saving writes the binding unconfirmed: nothing runs against it until the
 person confirms it in `confirm.py`, and no path here writes a `confirmed` value, an example or a decision."""
 
-import ast
 import copy
+import inspect
 import re
 import tempfile
 from dataclasses import dataclass
@@ -11,12 +11,14 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from spec_ledger.config import NOT_SPECS, load_config
+from spec_ledger.kits import Kit, load_kit, python_kit_directory
+from spec_ledger.setup import draft_binding
+from spec_ledger.signatures import DoesNotParse, functions_in
 from spec_ledger.spec.ledger import Binding, LedgerError, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import edit_ledger
 from spec_ledger.spec.reader import ensure_readable
 from spec_ledger.spec.records import clause_by_id, record_errors
 from spec_ledger.spec.values import SCALAR_NAMES
-from spec_ledger.setup import draft_binding
 
 CALL_PATTERN = re.compile(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*")
 TYPE_NAMES = (*SCALAR_NAMES, "list", "optional", "record")
@@ -41,34 +43,38 @@ def suggest_functions(root: Path, clause_text: str) -> list[Candidate]:
     """Public functions under the source roots whose name or docstring shares words with the clause, best first.
     Only reads source files as text: nothing is imported or run."""
     wanted = _words(clause_text)
+    kit = load_kit(python_kit_directory())
     found = []
     for source_root in load_config(root).source_roots:
         base = (root / source_root).resolve()
         for path in sorted(base.rglob("*.py")):
-            found.extend(_candidates_in(base, path, wanted))
+            found.extend(_candidates_in(base, path, wanted, kit))
     found.sort(key=lambda candidate: (-candidate.score, candidate.call))
     return found[:SUGGESTIONS]
 
 
-def _candidates_in(base: Path, path: Path, wanted: set[str]) -> list[Candidate]:
+def _candidates_in(base: Path, path: Path, wanted: set[str], kit: Kit) -> list[Candidate]:
     relative = path.relative_to(base)
     if set(relative.parts) & {*NOT_SPECS, "__pycache__"}:
         return []
     try:
         if not path.resolve().is_relative_to(base) or path.stat().st_size > MAX_SOURCE_BYTES:
             return []  # a link out of the source root, or a file too big to be worth reading on every page view
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, SyntaxError, ValueError):
+        source = path.read_bytes()
+        source.decode("utf-8")
+        signatures = functions_in(source, kit)
+    except (OSError, UnicodeDecodeError, DoesNotParse):
         return []
     module = ".".join(relative.with_suffix("").parts).removesuffix(".__init__")
     candidates = []
-    for node in tree.body:
-        if not isinstance(node, ast.FunctionDef) or node.name.startswith("_"):
+    for function in signatures:
+        if function.name.startswith("_"):
             continue
-        summary = (ast.get_docstring(node) or "").strip().splitlines()[:1]
-        score = len(wanted & _words(f"{node.name.replace('_', ' ')} {ast.get_docstring(node) or ''}"))
+        docstring = inspect.cleandoc(function.docstring)
+        summary = docstring.splitlines()[:1]
+        score = len(wanted & _words(f"{function.name.replace('_', ' ')} {docstring}"))
         if score:
-            candidates.append(Candidate(f"{module}:{node.name}", score, summary[0] if summary else ""))
+            candidates.append(Candidate(f"{module}:{function.name}", score, summary[0] if summary else ""))
     return candidates
 
 

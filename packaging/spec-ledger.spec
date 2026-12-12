@@ -15,11 +15,16 @@ analysis = Analysis(
         (str(SOURCE / "spec_ledger" / "runners" / "container_runner.py"), "spec_ledger/runners"),
         (str(SOURCE / "spec_ledger" / "kits" / "python" / "kit.toml"), "spec_ledger/kits/python"),
         (str(SOURCE / "spec_ledger" / "kits" / "python" / "adapter.py"), "spec_ledger/kits/python"),
+        (str(SOURCE / "spec_ledger" / "kits" / "python" / "signatures.scm"), "spec_ledger/kits/python"),
     ]
     # `spec-ledger --version` reads the installed package's metadata.
     + copy_metadata("spec-ledger"),
     # The language server and the commands are imported lazily by the CLI.
-    hiddenimports=collect_submodules("spec_ledger") + collect_submodules("pygls") + collect_submodules("lsprotocol"),
+    # Drafting loads each kit's grammar by name, which PyInstaller cannot see from an import: bundle it here.
+    hiddenimports=collect_submodules("spec_ledger")
+    + collect_submodules("pygls")
+    + collect_submodules("lsprotocol")
+    + ["tree_sitter_python"],
 )
 archive = PYZ(analysis.pure)
 executable = EXE(

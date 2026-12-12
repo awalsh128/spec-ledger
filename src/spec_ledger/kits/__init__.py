@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REQUIRED_FIELDS = ("name", "extensions", "source_roots", "build", "run", "artefact")
+# Needed only to draft bindings: the tree-sitter query file in the kit, and the grammar package that parses
+# it.
+OPTIONAL_FIELDS = ("signatures", "grammar")
 
 
 class KitError(Exception):
@@ -24,6 +27,8 @@ class Kit:
     run: str
     artefact: str
     directory: Path
+    signatures: str | None = None
+    grammar: str | None = None
 
 
 def python_kit_directory() -> Path:
@@ -42,7 +47,7 @@ def load_kit(directory: Path) -> Kit:
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         raise KitError(f"{path}: kit.toml cannot be read: {error}") from error
 
-    unknown = sorted(document.keys() - set(REQUIRED_FIELDS))
+    unknown = sorted(document.keys() - set(REQUIRED_FIELDS) - set(OPTIONAL_FIELDS))
     if unknown:
         raise KitError(f"{path}: unknown field {', '.join(unknown)}")
     missing = [field for field in REQUIRED_FIELDS if field not in document]
@@ -57,6 +62,8 @@ def load_kit(directory: Path) -> Kit:
         run=_text(path, document, "run"),
         artefact=_text(path, document, "artefact"),
         directory=directory,
+        signatures=_text(path, document, "signatures") if "signatures" in document else None,
+        grammar=_text(path, document, "grammar") if "grammar" in document else None,
     )
 
 

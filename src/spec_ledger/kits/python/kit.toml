@@ -14,3 +14,13 @@ artefact = "/run/spec-ledger/source"
 # grammar: the Python package whose language() the query runs against; bundled by packaging/.
 signatures = "signatures.scm"
 grammar = "tree_sitter_python"
+
+# types: how drafting writes each annotation, by its last dotted name. Anything else is left as TODO.
+[types]
+bool = "{ type: bool }"
+int = "{ type: int }"
+float = "{ type: float, places: TODO }"
+str = "{ type: str }"
+Decimal = "{ type: decimal, places: TODO }"
+date = "{ type: date }"
+datetime = "{ type: datetime }"

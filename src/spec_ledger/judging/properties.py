@@ -1,10 +1,11 @@
 """Property checks: run generated cases in two orders and judge each invariant on what came back."""
 
-import json
 import random
 from dataclasses import asdict, dataclass
 from typing import NamedTuple
 
+from spec_ledger.judging.compare import encode
+from spec_ledger.judging.generator import generate_cases, list_domain, to_written
 from spec_ledger.judging.judge import (
     ERROR,
     FAIL,
@@ -15,12 +16,11 @@ from spec_ledger.judging.judge import (
     checkable_binding,
     read_reply,
 )
-from spec_ledger.judging.compare import encode
-from spec_ledger.judging.generator import generate_cases, list_domain, to_written
+from spec_ledger.protocol import request_line
+from spec_ledger.runners.runner import SEED_LIMIT, CannotStart, Runner, Seeds
 from spec_ledger.spec.invariants import InvariantError, ParsedInvariant, parse_invariant
 from spec_ledger.spec.ledger import Binding, Ledger
 from spec_ledger.spec.records import record_errors
-from spec_ledger.runners.runner import SEED_LIMIT, CannotStart, Runner, Seeds
 from spec_ledger.spec.values import bounds, parse_value
 
 TOO_FEW = "too_few"
@@ -71,7 +71,7 @@ class _Session:
             drawn = (self.rng.randrange(1, SEED_LIMIT), self.rng.randrange(1, SEED_LIMIT))
             seeds = Seeds(random=drawn[0], hash=drawn[1])
         requests = [
-            json.dumps({"id": str(number), "call": self.binding.call, "inputs": self._encoded(case)})
+            request_line(str(number), self.binding.call, self._encoded(case), self.binding.outputs)
             for number, case in enumerate(cases)
         ]
         output = self.runner.run(requests, seeds)

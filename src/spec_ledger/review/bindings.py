@@ -11,7 +11,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from spec_ledger.config import NOT_SPECS, load_config
-from spec_ledger.kits import Kit, load_kit, python_kit_directory
+from spec_ledger.kits import Kit, shipped_kits
 from spec_ledger.setup import draft_binding
 from spec_ledger.signatures import DoesNotParse, functions_in
 from spec_ledger.spec.ledger import Binding, LedgerError, ledger_path, load_ledger
@@ -43,12 +43,13 @@ def suggest_functions(root: Path, clause_text: str) -> list[Candidate]:
     """Public functions under the source roots whose name or docstring shares words with the clause, best first.
     Only reads source files as text: nothing is imported or run."""
     wanted = _words(clause_text)
-    kit = load_kit(python_kit_directory())
+    kits = {extension: kit for kit in shipped_kits() for extension in kit.extensions}
     found = []
     for source_root in load_config(root).source_roots:
         base = (root / source_root).resolve()
-        for path in sorted(base.rglob("*.py")):
-            found.extend(_candidates_in(base, path, wanted, kit))
+        for path in sorted(base.rglob("*")):
+            if path.suffix in kits and path.is_file():
+                found.extend(_candidates_in(base, path, wanted, kits[path.suffix]))
     found.sort(key=lambda candidate: (-candidate.score, candidate.call))
     return found[:SUGGESTIONS]
 

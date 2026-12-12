@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from spec_ledger.config import Config
-from spec_ledger.kits import load_kit, python_kit_directory
+from spec_ledger.kits import Kit, load_kit, python_kit_directory
 from spec_ledger.runners.kit_runner import RUN_DIR, kit_run_command
 from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 
@@ -36,16 +36,28 @@ class DockerRunner:
 
     run_root = f"{RUN_DIR}/source"
 
-    def __init__(self, project: Path, config: Config, output_limit: int = OUTPUT_LIMIT, build: bool = True):
+    def __init__(
+        self,
+        project: Path,
+        config: Config,
+        output_limit: int = OUTPUT_LIMIT,
+        build: bool = True,
+        kit: Kit | None = None,
+    ):
         self.project = project.resolve()
         self.config = config
         self.output_limit = output_limit
         self.build = build
-        self.kit = load_kit(python_kit_directory())
+        self.kit = kit if kit is not None else load_kit(python_kit_directory())
         self._kit = self.kit  # the kit as run: its files copied into the workspace by __enter__
         self.source_modules: tuple[str, ...] = ()
         self._image: str | None = None
         self._image_failure: CannotStart | None = None
+
+    @property
+    def base_image(self) -> str:
+        """The image both containers start from: the kit's pinned image, or the Python base."""
+        return self.kit.image or BASE_IMAGE
 
     def unavailable(self) -> str | None:
         """Why Docker cannot be reached, or None. Only asks the daemon: it never builds the image, so a
@@ -80,13 +92,14 @@ class DockerRunner:
         self._copy = workspace / "source"
         self._copy.mkdir()
         modules = set()
+        suffixes = (*self.kit.extensions, *MODULE_SUFFIXES)
         for number, source_root in enumerate(self.config.source_roots):
             source = self.project / source_root
             self._copy_source(source, self._copy / str(number))
             # Named from the original tree: a module left out of the copy must still not load elsewhere.
-            modules.update(_module_names(source))
+            modules.update(_module_names(source, suffixes))
         self.source_modules = tuple(sorted(modules))
-        self._dependency_hash = _hash_dependencies(self.project)
+        self._dependency_hash = _hash_dependencies(self.project, self._dependency_patterns())
         roots = [[name, _hash_tree(self._copy / str(n))] for n, name in enumerate(self.config.source_roots)]
         content = json.dumps([roots, self._dependency_hash])
         self.code_hash = hashlib.sha256(content.encode()).hexdigest()
@@ -181,6 +194,9 @@ class DockerRunner:
             _raise_if_cannot_start(replies[0])
         return RunnerOutput(replies, None)
 
+    def _dependency_patterns(self) -> tuple[str, ...]:
+        return self.kit.dependency_files or DEPENDENCY_FILES
+
     def _built_image(self) -> str:
         """The base image with the project's dependencies, never the project itself."""
         if self._image_failure is not None:
@@ -194,22 +210,43 @@ class DockerRunner:
         return self._image
 
     def _build_image(self) -> str:
-        requirements = dependency_lines(self.project)
         # Dependencies are read from the project itself, so they must still be what was hashed.
-        if _hash_dependencies(self.project) != self._dependency_hash:
+        if _hash_dependencies(self.project, self._dependency_patterns()) != self._dependency_hash:
             raise CannotStart("a dependency file changed during the run")
+        if self.kit.dependency_files:
+            return self._build_kit_image()
+        requirements = dependency_lines(self.project)
         if not requirements:
-            return BASE_IMAGE
+            return self.base_image
 
         context = Path(self._workspace.name) / "image"
         context.mkdir()
         (context / "requirements.txt").write_text("\n".join(requirements) + "\n", encoding="utf-8")
         (context / "Dockerfile").write_text(
             # The label makes any change to a dependency file install again instead of reusing a layer.
-            f"FROM {BASE_IMAGE}\nLABEL spec-ledger.dependencies={self._dependency_hash}\n"
+            f"FROM {self.base_image}\nLABEL spec-ledger.dependencies={self._dependency_hash}\n"
             "COPY requirements.txt /deps.txt\nRUN pip install -r /deps.txt\n",
             encoding="utf-8",
         )
+        return self._docker_build(context)
+
+    def _build_kit_image(self) -> str:
+        """The kit's image with its `build` run under /run/spec-ledger, where the code's imports look up."""
+        files = _dependency_paths(self.project, self.kit.dependency_files)
+        if not files:
+            return self.base_image
+        context = Path(self._workspace.name) / "image"
+        context.mkdir()
+        for path in files:
+            shutil.copy2(path, context / path.name)
+        (context / "Dockerfile").write_text(
+            f"FROM {self.base_image}\nLABEL spec-ledger.dependencies={self._dependency_hash}\n"
+            f"WORKDIR {RUN_DIR}\nCOPY . {RUN_DIR}/\nRUN {self.kit.build}\n",
+            encoding="utf-8",
+        )
+        return self._docker_build(context)
+
+    def _docker_build(self, context: Path) -> str:
         command = ["docker", "build", "--quiet", "--tag", self._image_tag(), str(context)]
         try:
             build = subprocess.run(command, capture_output=True)
@@ -221,8 +258,8 @@ class DockerRunner:
 
     def _find_image(self) -> str:
         """The image a building runner tagged for these dependency files; never builds or pulls one."""
-        if not dependency_lines(self.project):
-            return BASE_IMAGE
+        if not self._has_dependencies():
+            return self.base_image
         tag = self._image_tag()
         try:
             found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True)
@@ -232,15 +269,24 @@ class DockerRunner:
             raise CannotStart("no check image is built for the current dependency files; run check")
         return tag
 
+    def _has_dependencies(self) -> bool:
+        if self.kit.dependency_files:
+            return bool(_dependency_paths(self.project, self.kit.dependency_files))
+        return bool(dependency_lines(self.project))
+
     def _image_tag(self) -> str:
         """Names the image by the base image and the dependency files it was built from."""
-        digest = hashlib.sha256(json.dumps([BASE_IMAGE, self._dependency_hash]).encode()).hexdigest()
+        digest = hashlib.sha256(json.dumps([self.base_image, self._dependency_hash]).encode()).hexdigest()
         return f"{IMAGE_REPOSITORY}:{digest}"
 
 
-def _hash_dependencies(project: Path) -> str:
-    files = {path for pattern in DEPENDENCY_FILES for path in project.glob(pattern) if path.is_file()}
-    return _hash_files(project, files)
+def _hash_dependencies(project: Path, patterns: tuple[str, ...] = DEPENDENCY_FILES) -> str:
+    return _hash_files(project, set(_dependency_paths(project, patterns)))
+
+
+def _dependency_paths(project: Path, patterns: tuple[str, ...]) -> list[Path]:
+    """The dependency files in the project's top folder, sorted by name."""
+    return sorted({path for pattern in patterns for path in project.glob(pattern) if path.is_file()})
 
 
 def _hash_tree(directory: Path) -> str:
@@ -255,12 +301,12 @@ def _hash_files(base: Path, files: set[Path]) -> str:
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
 
 
-def _module_names(source: Path) -> set[str]:
+def _module_names(source: Path, suffixes: tuple[str, ...]) -> set[str]:
     names = set()
     for path in source.iterdir():
         if path.name in NOT_COPIED:
             continue
-        if path.is_dir() or path.suffix in MODULE_SUFFIXES:
+        if path.is_dir() or path.suffix in suffixes:
             names.add(path.name.partition(".")[0])
     return names
 

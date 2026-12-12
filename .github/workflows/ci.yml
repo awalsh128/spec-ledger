@@ -108,6 +108,11 @@ jobs:
       - name: Pull the container test image
         run: docker pull python:3.12-slim
 
+      # The TypeScript container tests need the kit's image locally; it is read from the kit, never copied.
+      - name: Pull the TypeScript container test image
+        run: docker pull "$(uv run python -c 'import tomllib; print(tomllib.load(open("src/spec_ledger/kits/typescript/kit.toml", "rb"))["image"])')"
+        shell: bash
+
       - name: Run the full suite
         run: uv run pytest -rs 2>&1 | tee "$RUNNER_TEMP/suite.log"
         shell: bash

@@ -3,7 +3,7 @@
 import subprocess
 from collections import Counter
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -11,7 +11,7 @@ from pathlib import Path
 from spec_ledger.judging import evidence, status
 from spec_ledger.judging.checks import check_project
 from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
-from spec_ledger.runners.docker_runner import DockerRunner
+from spec_ledger.runners.kit_runners import Fixed, KitRunners, RunnerChoice, call_of
 from spec_ledger.judging.judge import PASS, binding_hash, checkable_binding
 from spec_ledger.judging.evidence import Evidence, Keys, check_hash, load_evidence
 from spec_ledger.judging.failures import (
@@ -113,10 +113,12 @@ def report_project(
             still_failing |= any(key[0] in ids for key in context.failures)
 
         # Nothing was checked or confirmed current, which a gate on the exit code must not read as a pass.
-        problem = _cannot_start(opened, cheap=not (fresh or ran_checks)) if needs_runner else None
+        # The code hash and cannot-start check are the Python kit's: its run copy is always made.
+        python = opened.runner_for("") if opened else None
+        problem = _cannot_start(python, cheap=not (fresh or ran_checks)) if needs_runner else None
         if problem:
             errors.append(f"cannot run checks: {problem}")
-        code_hash = opened.code_hash if opened else None
+        code_hash = python.code_hash if python else None
 
     clauses.extend(_without_records(root, config.specs))
     clauses.sort(key=lambda each: config.specs.index(each.spec))
@@ -198,28 +200,28 @@ def _label(name: str) -> str:
 
 
 @contextmanager
-def _opened(root: Path, config: Config, runner: Runner | None, build: bool) -> Iterator[Runner | None]:
-    """The runner that says what is current, or None when no run copy can be made. Unless `build`, the real
-    one only looks up the image `check` built, and never builds one."""
+def _opened(root: Path, config: Config, runner: Runner | None, build: bool) -> Iterator[RunnerChoice | None]:
+    """The runners that say what is current, or None when no run copy can be made. Unless `build`, the real
+    ones only look up the images `check` built, and never build one."""
     try:
-        with nullcontext(runner) if runner else DockerRunner(root, config, build=build) as opened:
+        with Fixed(runner) if runner else KitRunners(root, config, build=build) as opened:
             yield opened
     except CannotStart:
         yield None
 
 
 def _spec_contexts(
-    root: Path, specs: tuple[str, ...], runner: Runner, stored: dict, errors: list[str]
+    root: Path, specs: tuple[str, ...], runners: RunnerChoice | None, stored: dict, errors: list[str]
 ) -> "Iterator[tuple[str, _SpecContext]]":
     """Each spec with a ledger that can be read; one that cannot is noted in `errors`."""
     for spec in specs:
-        context = _read_spec_context(root, spec, runner, stored, errors)
+        context = _read_spec_context(root, spec, runners, stored, errors)
         if context is not None:
             yield spec, context
 
 
 def _read_spec_context(
-    root: Path, spec: str, runner: Runner, stored: dict, errors: list[str]
+    root: Path, spec: str, runners: RunnerChoice | None, stored: dict, errors: list[str]
 ) -> "_SpecContext | None":
     """None for a spec with no ledger, or one that cannot be read, which is noted in `errors`."""
     if not ledger_path(root, spec).exists():
@@ -233,7 +235,7 @@ def _read_spec_context(
     except LedgerError as error:
         errors.append(str(error))
         return None
-    return _SpecContext.read(root, spec, ledger, runner, stored)
+    return _SpecContext.read(root, spec, ledger, runners, stored)
 
 
 def _removed_failures(root: Path, live: set[tuple[Path, str]], errors: list[str]) -> list[Failure]:
@@ -259,7 +261,7 @@ class _SpecContext:
     root: Path
     spec: str
     ledger: Ledger
-    runner: Runner | None
+    runners: RunnerChoice | None
     stored: dict[tuple[str, str, str], Evidence]
     anchor_states: list[str]
     anchor_lines: list[int | None]  # the line of the block each clause now stands for, in the same order
@@ -269,7 +271,7 @@ class _SpecContext:
     read_error: str = ""  # why the spec could not be read, which leaves every clause orphaned (Q-199)
 
     @classmethod
-    def read(cls, root, spec, ledger, runner, stored) -> "_SpecContext":
+    def read(cls, root, spec, ledger, runners, stored) -> "_SpecContext":
         errors = record_errors(ledger)
         try:
             failures = {(e.clause, e.kind): e for e in load_failures(failures_path(root, spec))}
@@ -288,7 +290,7 @@ class _SpecContext:
         records = [root / spec, ledger_path(root, spec), failures_path(root, spec), root / CONFIG_NAME]
         flags = _git_flags(root, records)
         errors_found = tuple(errors)
-        return cls(root, spec, ledger, runner, stored, states, lines, failures, errors_found, flags, read_error)
+        return cls(root, spec, ledger, runners, stored, states, lines, failures, errors_found, flags, read_error)
 
     def status(self, clause: Clause, anchor_state: str, spec_line: int | None) -> ClauseStatus:
         examples = accepted_examples(self.ledger, {clause.id})
@@ -369,15 +371,14 @@ class _SpecContext:
 
     def _why_not_current(self, clause: Clause, found: Evidence) -> str:
         """Empty when all four keys equal their current values."""
-        if self.runner is None:
+        if self.runners is None:
             return "cannot confirm it is current: no run copy of the source can be made"
+        runner = self.runners.runner_for(call_of(self.ledger, clause))
         try:
-            environment = self.runner.environment_hash()
+            environment = runner.environment_hash()
         except CannotStart as error:
             return f"cannot confirm it is current: {error}"
-        now = Keys(
-            self.runner.code_hash, check_hash(self.ledger, clause.id), environment, evidence.ORACLE_VERSION
-        )
+        now = Keys(runner.code_hash, check_hash(self.ledger, clause.id), environment, evidence.ORACLE_VERSION)
         changed = now.changed_since(found.keys)
         return f"out of date, changed: {', '.join(changed)}" if changed else ""
 

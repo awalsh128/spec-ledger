@@ -2,6 +2,7 @@
 checks, and the adapter that runs inside the container. The core reads the kit; it names no language."""
 
 import tomllib
+from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
 from pathlib import Path
@@ -9,7 +10,7 @@ from pathlib import Path
 REQUIRED_FIELDS = ("name", "extensions", "source_roots", "build", "run", "artefact")
 # Needed only to draft bindings: the tree-sitter query file in the kit, and the grammar package that parses
 # it.
-OPTIONAL_FIELDS = ("signatures", "grammar", "image", "types")
+OPTIONAL_FIELDS = ("signatures", "grammar", "image", "types", "dependency_files")
 
 
 class KitError(Exception):
@@ -33,6 +34,9 @@ class Kit:
     image: str | None = None  # the base image both containers start from, pinned by digest
     # Drafting: the language's type names mapped to the spec type text a binding gets for them.
     types: dict[str, str] = dataclass_field(default_factory=dict)
+    # Files in the project whose change rebuilds the check image, which then runs `build`. A kit without them
+    # keeps the Python dependency path in the Docker runner.
+    dependency_files: tuple[str, ...] = ()
 
 
 def kit_directory(name: str) -> Path:
@@ -46,6 +50,20 @@ SHIPPED_KITS = ("python", "typescript")
 def shipped_kits() -> list[Kit]:
     """Every kit that ships with the package, in the order of SHIPPED_KITS."""
     return [load_kit(kit_directory(name)) for name in SHIPPED_KITS]
+
+
+def kit_for_module(project: Path, source_roots: Sequence[str], module: str) -> Kit:
+    """The shipped kit whose extension the module's file has under a source root. Python when no file is
+    found, so a missing module fails as it always has."""
+    if module:
+        relative = Path(*module.split("."))
+        for kit in shipped_kits():
+            for source_root in source_roots:
+                for extension in kit.extensions:
+                    for tail in (relative.with_suffix(extension), relative / f"__init__{extension}"):
+                        if (project / source_root / tail).is_file():
+                            return kit
+    return load_kit(python_kit_directory())
 
 
 def python_kit_directory() -> Path:
@@ -83,6 +101,7 @@ def load_kit(directory: Path) -> Kit:
         grammar=_text(path, document, "grammar") if "grammar" in document else None,
         image=_text(path, document, "image") if "image" in document else None,
         types=_table(path, document, "types") if "types" in document else {},
+        dependency_files=_texts(path, document, "dependency_files") if "dependency_files" in document else (),
     )
 
 

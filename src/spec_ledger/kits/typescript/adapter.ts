@@ -492,7 +492,8 @@ function readDescriptor(value: unknown): Descriptor {
 async function main(): Promise<void> {
   const settings = readSettings(process.argv[2]);
   const runner = new CaseRunner(settings.case_seconds);
-  send({ started: true });
+  // The runner matches this line byte for byte, as it does the Python adapter's.
+  process.stdout.write('{"started": true}\n');
   const lines = createInterface({ input: process.stdin });
   for await (const line of lines) {
     if (line.trim() === "") {

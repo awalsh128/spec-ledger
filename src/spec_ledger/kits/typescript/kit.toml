@@ -12,6 +12,7 @@ source_roots = []
 build = "npm ci --ignore-scripts --no-audit --no-fund"
 run = "node --experimental-strip-types /run/spec-ledger/kit/adapter.ts"
 artefact = "/run/spec-ledger/source"
+dependency_files = ["package.json", "package-lock.json"]
 image = "node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
 signatures = "signatures.scm"
 grammar = "tree_sitter_typescript:language_typescript"

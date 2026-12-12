@@ -139,5 +139,7 @@ uv run pytest
 
 Container tests need Docker and are reported as not run without it.
 
+For how the code is laid out and how to change it, read the [developer guide](docs/dev-guide.md).
+
 Before contributing, read [AGENTS.md](AGENTS.md): only the deterministic oracle may mark a clause verified, and
 agents must not edit the approved tests in `tests/oracle/` while coding.

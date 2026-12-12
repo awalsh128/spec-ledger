@@ -1,0 +1,211 @@
+# Developer guide
+
+For a developer about to change the code. It describes how the code works on `main`, read from the source. Design history is in [docs/design.md](design.md) and the proposal in [docs/proposal.md](proposal.md); where today's code differs from the design, this guide says so. Rules for agents are in [AGENTS.md](../AGENTS.md). How a person uses the tool is in the [user guide](user-guide.md).
+
+## 1. Overview
+
+Spec Ledger reads a Markdown spec into clauses. A ledger file beside the spec holds the human-written records: the clauses, the binding of each clause to a Python function, the examples and invariants, and the decisions. `check` runs each confirmed binding's accepted examples and invariants in a container with no network, through a language kit's adapter. It writes what it found as evidence under `.spec-ledger/` and as failures in a failures file beside the ledger. `report` computes a trust status for every clause from that stored evidence. The review page and the language server show the statuses. The review page is the only thing that writes records, and only on a person's click.
+
+```mermaid
+flowchart LR
+    spec["spec.md"] -->|read_spec| clauses["proposed clauses"]
+    clauses -->|accept on review page| ledger["spec.ledger.yaml"]
+    ledger -->|bind, then confirm| bindings["bindings"]
+    bindings -->|check: DockerRunner and kit| run["container run"]
+    run --> evidence[".spec-ledger/evidence.yaml"]
+    run --> failures["spec.failures.yaml"]
+    evidence --> report["report: trust status"]
+    failures --> report
+    report --> page["review page"]
+    report --> lsp["language server"]
+    page -->|answers, confirmations, examples| ledger
+```
+
+## 2. The files on disk
+
+| File                   | Written by                                       | Holds                                                                                                       | Code                                |
+| ---------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `spec-ledger.yaml`     | `init`, `start`, the Set up page                 | `specs`, `source_roots`, optional `limits`                                                                  | `config.py`, `setup.py`             |
+| `<name>.md`            | a person (or Spec Kit, OpenSpec, Kiro tools)     | the spec text; the tool never writes it                                                                     | `spec/reader.py`                    |
+| `<name>.ledger.yaml`   | the review page, through `spec/ledger_writer.py` | `clauses`, `examples`, `invariants`, `decisions` (`version: 1`)                                             | `spec/ledger.py`, `spec/records.py` |
+| `<name>.failures.yaml` | `check` only, through `judging/failures.py`      | each failure until it is cleared (`version: 1`)                                                             | `judging/failures.py`               |
+| `.spec-ledger/`        | the tool; holds its own `.gitignore` with `*`    | disposable: `evidence.yaml`, `searches.json`, `candidates/`, `events.jsonl`, `start.json`, `discarded.json` | `store.py`, `judging/evidence.py`   |
+
+Only the configuration file, the ledger and the failures file are committed. `check` never writes a ledger; `bind` only prints a draft.
+
+**Anchors and hashes.** Each clause's `anchor` holds the file, the heading path and a hash of the clause's block text, whitespace normalized (`spec/reader.py`). On every read, `anchor_matches` decides each anchor's state:
+
+- `matched`: the same hash under the same headings.
+- `source_changed`: the same text now sits under other headings, or the only block left under the same headings changed.
+- `orphaned`: nothing in the spec matches.
+
+A binding carries `confirmed`, which must equal `binding_hash`: a hash of its call, inputs, outputs and errors (`judging/judge.py`). Nothing runs against a binding until a person confirms it (`review/confirm.py`).
+
+Evidence is kept only while four keys still match what it was checked against (`judging/evidence.py`):
+
+| Key              | Covers                                                                  |
+| ---------------- | ----------------------------------------------------------------------- |
+| `code_hash`      | the copied source roots and dependency files (`DockerRunner.code_hash`) |
+| `check_hash`     | clause text, anchor, binding, accepted examples and invariants          |
+| `env_hash`       | the check image's id and the limits                                     |
+| `oracle_version` | `ORACLE_VERSION` in `judging/evidence.py`, currently `"2"`              |
+
+**Statuses.** `judging/status.py` holds the table. The headline is the first row that applies, and the status is recomputed on every read rather than stored (`judging/report.py`).
+
+| Order | Headline (label shown) | Applies when                                                                                        |
+| ----- | ---------------------- | --------------------------------------------------------------------------------------------------- |
+| 1     | `source changed`       | the anchor is `source_changed`                                                                      |
+| 2     | `failing`              | a failure is recorded, or the ledger has record errors                                              |
+| 3     | `ambiguous`            | a search question about the clause's function is still open; the line still shows the check results |
+| 4     | `property-checked`     | the invariants pass with current evidence, and so do the examples, if any                           |
+| 5     | `example-verified`     | the accepted examples pass with current evidence                                                    |
+| 6     | `human-confirmed`      | a confirmed pick or decision exists and nothing is stored from a check                              |
+| 7     | `unchecked`            | none of the above                                                                                   |
+
+An anchor that is `orphaned` shows `orphaned` outside this table, since its text is gone. Every status line names its evidence and the code it was checked against; no status is a bare checkmark (AGENTS.md).
+
+**What moves a clause.**
+
+- `check` writes evidence and failures. A passing run with all four keys current gives `example-verified`, or `property-checked` when invariants also pass.
+- A failure stays until a later run passes its named checks. A flaky check needs 20 passes in a row (`FLAKY_PASSES_TO_CLEAR`). A check that disappears is marked deleted, and only a person's confirmation clears it (`judging/failures.py`, `after_run`).
+- Editing the spec text moves the anchor to `source_changed`. Editing a record changes `check_hash`, so its evidence is no longer current and the clause shows `unchecked` until `check` runs again.
+- Accepting or confirming on the review page writes the ledger, and a new search question can make a clause `ambiguous`.
+
+## 3. Module map
+
+Everything is under `src/spec_ledger/`.
+
+| Module          | Owns                                                                                                                                      | Entry points                                                                                                                                                                    |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cli.py`        | the `spec-ledger` command, argument parsing and exit codes                                                                                | `main`                                                                                                                                                                          |
+| `__main__.py`   | `python -m spec_ledger`, and the frozen binary's entry                                                                                    | `main`                                                                                                                                                                          |
+| `config.py`     | `spec-ledger.yaml`, glob expansion of specs, run limits                                                                                   | `load_config`, `spec_files`                                                                                                                                                     |
+| `detect.py`     | `init --detect`: a proposed config from file names and `pyproject.toml` only                                                              | `detect`                                                                                                                                                                        |
+| `setup.py`      | writing the config; `bind`'s draft, read through the kit's query, which runs no project code                                              | `init_project`, `draft_binding`, `check_choices`                                                                                                                                |
+| `doctor.py`     | machine checks, each with the fix printed                                                                                                 | `run_doctor`                                                                                                                                                                    |
+| `start.py`      | progress through `start`, saved in `.spec-ledger/start.json`                                                                              | `step_states`, `mark`                                                                                                                                                           |
+| `store.py`      | the state directory, directory locks, atomic file replacement                                                                             | `state_dir`, `locked`, `replace_file`                                                                                                                                           |
+| `events.py`     | the local event log, `events.jsonl`; never sent anywhere                                                                                  | `log_event`, `command_origin`                                                                                                                                                   |
+| `protocol.py`   | framing helpers for a kit's JSON lines (see section 4)                                                                                    | `request_line`, `replies_for_batch`                                                                                                                                             |
+| `spec/`         | reading specs, loading and writing ledgers, record rules, the invariant language, value types, renames                                    | `reader.read_spec`, `ledger.load_ledger`, `ledger_writer.edit_ledger`, `records.record_errors`, `invariants.parse_invariant`, `values.parse_value`, `moves.stray_record_errors` |
+| `judging/`      | checking clauses and deciding their status                                                                                                | `checks.check_project`, `judge.check_clause`, `properties.check_properties`, `report.report_project`, `status.headline`                                                         |
+| `ambiguity/`    | search: sampling candidates and finding inputs where they disagree                                                                        | `search.search_project`, `claude_sampler.ClaudeSampler`, `questions.store_search`                                                                                               |
+| `runners/`      | running project code in a container                                                                                                       | `docker_runner.DockerRunner`, `kit_runner.kit_run_command`, `runner.Runner`                                                                                                     |
+| `kits/`         | loading a language kit's `kit.toml`                                                                                                       | `load_kit`, `python_kit_directory`                                                                                                                                              |
+| `signatures.py` | reading a source file's top-level functions with a kit's tree-sitter query, for drafts and suggestions; imports and runs nothing it reads | `functions_in`                                                                                                                                                                  |
+| `review/`       | the review page: its HTTP server, its HTML, and each write it can make                                                                    | `server.make_server`, `pages.Page`, `answers`, `bindings`, `examples`, `confirm`, `proposals`                                                                                   |
+| `lsp/`          | the language server and the review page it opens                                                                                          | `server.serve`, `view`, `review_page.ReviewPage`                                                                                                                                |
+
+Which commands call which modules:
+
+| Command        | Modules                                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------------------------- |
+| `read`         | `spec/reader`                                                                                             |
+| `init`, `bind` | `setup`, `signatures`, `detect`, `config`                                                                 |
+| `doctor`       | `doctor`                                                                                                  |
+| `start`        | `doctor`, `detect`, `setup`, `start`, then `review/server` or `judging/checks` for `--yes`                |
+| `check`        | `judging/checks` (judge, properties, evidence, failures), then `judging/report` with `ran_checks`         |
+| `report`       | `judging/report`, which reads evidence, failures and the spec; `--fresh` runs `checks` first              |
+| `search`       | `ambiguity/search` through `ambiguity/claude_sampler` (a container) and `probes`, `grouping`, `questions` |
+| `review`       | `review/server`                                                                                           |
+| `binding-hash` | `spec/ledger`, `judging/judge.binding_hash`                                                               |
+| `lsp`          | `lsp/server`, which calls `judging/report` without `--fresh` and renders with `lsp/view`                  |
+
+## 4. Checking code
+
+`check` runs `judging/checks.check_project`. It opens one `DockerRunner` for the project, then for each spec it calls `judge.check_clause` on every clause, adds `properties.check_properties` for clauses with invariants, and writes the results through `evidence` and `failures`.
+
+**The runner.** `runners/docker_runner.py` copies the configured source roots into a temporary run copy. It skips ledgers, failures files, `.git`, `.venv` and symlinks, and it hashes the copy into `code_hash`. The base image is `python:3.12-slim`. Dependencies come from `pyproject.toml`, `requirements*.txt`, `uv.lock`, `poetry.lock` or `Pipfile.lock`, and build an image tagged `spec-ledger-deps:<digest>`. The project's own code is never baked into an image.
+
+**The build/check split.** Only a run that may build the image builds it. A status read only looks the image up (decision D-183, `docker_runner.py` docstring).
+
+| Caller                                                                          | Builds the image?                     | Why                                                                                      |
+| ------------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `check`, `search`, `report --fresh`                                             | yes (`DockerRunner(..., build=True)`) | these run code                                                                           |
+| `report` without `--fresh`, the language server, the review page's status views | no (`build=False`)                    | a status must not start `docker build`; with no image, `CannotStart` says to run `check` |
+
+**Isolation.** `runners/kit_runner.py` builds the `docker run` command for every kit: `--network none`, `--read-only`, a `/tmp` tmpfs, a memory cap, 64 processes, `--cap-drop ALL`, `no-new-privileges`, user 65534, proxy variables blanked. It mounts the run copy and the kit read-only at `/run/spec-ledger/source` and `/run/spec-ledger/kit`. The limits come from `Limits` in `config.py`: 5 seconds per case, 60 per process, 512 MB.
+
+**Language kits.** A kit is a directory holding a `kit.toml` and an adapter. `kits/__init__.py` requires six fields and rejects unknown ones: `name`, `extensions`, `source_roots`, `build`, `run`, `artefact`. The Python kit is `kits/python/kit.toml`, whose `run` is `python -I /run/spec-ledger/kit/adapter.py`. Its `adapter.py` is a symlink to `runners/container_runner.py`, so the adapter is the same file the core documents. It is standard library only, so the project need not install the tool.
+
+PR 86 added two optional fields, `signatures` (a tree-sitter query file in the kit, `kits/python/signatures.scm`) and `grammar` (the grammar package it runs against, `tree_sitter_python`). `signatures.py` reads them for `bind` drafts and function suggestions, and the packaged binary bundles both (`packaging/spec-ledger.spec`). Only `name`, `run`, the kit's directory and these two fields are read by the core. `build`, `artefact`, `extensions` and `source_roots` are validated and stored but not used: the dependency install is still done in `docker_runner._build_image`, and extensions and source roots come from the config.
+
+**The wire.** The core sends one JSON request per line on the container's stdin, `{"id", "call", "inputs"}`. The adapter first writes `{"started": true}`, then one reply per request, `{"id", "outcome", ...}`, plus `"modules"` for where each module was loaded from. The adapter never sees expected values. Outcomes are `value`, `error`, `timeout`, `crash`, `unserializable`, and `cannot_start` when the module or function is missing. Values use a closed set of types (`int`, `decimal`, `float`, `str`, `date`, `datetime`, `list`, `dict`, `none`), in both directions.
+
+`judge.read_reply` reads each reply. A reply whose `id` does not match, one that is not JSON, or a process that sent other than one reply is an `error`, never a pass.
+
+**Protocol module, PR 85.** PR 85 (merged as `ce35dcd`) added `protocol.py`, which frames one line per case and treats a case with no reply as `missing`. Nothing in `src/` imports it. Only `tests/oracle/test_protocol_framing.py` does, so the live path is `judge.read_reply`, and the two rules differ. Treat `protocol.py` as a tested specification until a runner uses it.
+
+**Drafting, PR 86 (merged as `45443ae`).** Drafting a binding and suggesting functions read signatures through the kit's query, not through Python's `ast`. `signatures.functions_in` runs the kit's `signatures.scm` over a file and returns each top-level function's parameters, return annotation and docstring. A file that does not parse raises `DoesNotParse`, a `ValueError`, where the old drafter raised `SyntaxError`. Positional-only parameters (before `/`) are now inputs. `ast` is still used by `spec/invariants.py` and `ambiguity/search.py`, for the invariant language and for search. PR 86's oracle tests (`tests/oracle/test_signature_drafting.py`, approved under D-218) are listed in `APPROVED.sha256`.
+
+More languages are planned, TypeScript, JVM and C++, with hand-written wire codecs and no outside link into this repository (D-214, D-219). Phase 1 targets Python only (AGENTS.md, Scope). The decision records D-214 and D-219 live outside this repository; the kit design is in the `D-214 PR 1` tests under `tests/oracle/`.
+
+**Where the code differs from the design.** These are our judgment from reading the source, not from a run.
+
+- The design's runner protocol says a repeated or unreadable reply is an error for the whole process ([design, Runner protocol](design.md#runner-protocol)). The live judge does that. `protocol.replies_for_batch`, which is not on the live path, keeps the last reply for a repeated id and skips lines that are not JSON.
+- The design's kit idea is "the core runs any kit the same way". Today `DockerRunner.__init__` loads only `python_kit_directory()`, so a second kit also needs the runner to take the kit as an argument.
+
+## 5. The review page, the language server and the editors
+
+**The review page** (`review/server.py`) is a standard-library HTTP server bound to `127.0.0.1`. It draws a token for each run, refuses requests whose `Host` or `Origin` is not itself, and sends a strict Content-Security-Policy. GET requests render the pages in `review/pages.py` from the config, the ledger and the report. Every POST goes through the `ACTIONS` table, which names what each route writes:
+
+| Route                                                           | Writes                                                                        |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `/answer`, `/decision/remove`                                   | an example and a decision, in the ledger (`review/answers.py`)                |
+| `/binding/save`                                                 | the binding, unconfirmed (`review/bindings.py`)                               |
+| `/confirm/binding`, `/confirm/text`, `/confirm/removed-*`       | the confirmed hash, clause text or cleared removals (`review/confirm.py`)     |
+| `/example/add`                                                  | an example as typed, then runs the clause (`review/examples.py`)              |
+| `/accept`, `/discard`, `/discard-all`                           | an accepted clause in the ledger, or `discarded.json` (`review/proposals.py`) |
+| `/setup/config`, `/setup/check`, `/setup/doctor`, `/setup/skip` | the config, `start.json`, or a check run through `check_project`              |
+
+Each write is one form submission guarded by a one-use nonce (`SubmitOnce`), and each action is logged to `events.jsonl`.
+
+**The language server** (`lsp/server.py`, built on pygls) calls `report_project` without `--fresh`. It therefore runs no code and builds no image. It reads the spec as the editor holds it, through `spec/reader.edit_changes`. It learns of disk changes from the client's watcher. `lsp/view.py` turns the report into diagnostics, a status line above each clause and hovers. It writes nothing: `tests/oracle/test_language_server_writes_nothing.py` checks this. Its one command, `open_review`, starts `spec-ledger review` as a subprocess (`lsp/review_page.py`), and the writes are the review page's.
+
+**The editors.** Each client under `editors/` only starts `spec-ledger lsp` for Markdown files: VS Code (`editors/vscode/src/server.ts`), JetBrains, Neovim, Emacs, Helix, Zed (`editors/zed/src/lib.rs`, compiled to WebAssembly) and Sublime. Their configs are smoke-tested in CI (section 6).
+
+**The GitHub Action** (`action/src/action.ts`, TypeScript) installs `spec-ledger` with uv, runs `check .` (with `--strict` if asked), then `report --fresh --json`, and annotates the spec line of each failing clause. The committed bundle in `action/dist/` must match its source, which CI checks.
+
+## 6. Tests
+
+- **Unit tests** are `tests/test_*.py`. Run them with `uv run pytest`, which uses the `tests` testpath and the importlib import mode from `pyproject.toml`.
+- **Oracle tests** are `tests/oracle/`. They check what can mark a clause verified, and the owner approves every change to them. `tests/oracle/APPROVED.sha256` lists the sha256 of each file, and `tests/oracle/test_manifest.py` fails on any difference. Agents must not edit them while coding (AGENTS.md). The strict oracle run is `PYTHONPYCACHEPREFIX="$(mktemp -d)" uv run pytest -c tests/oracle/pytest.ini tests/oracle`.
+- **Fixtures and editor tests**: `tests/fixtures/` holds spec and project fixtures. `tests/editors/` holds the Neovim and Emacs smoke scripts, which `tests/test_editor_configs.py` runs with `SPEC_LEDGER_NVIM` and `SPEC_LEDGER_EMACS` set.
+- **Container tests** need Docker and skip without it. CI fails if they are skipped.
+
+Setup: `uv sync --all-extras` installs the `lsp` extra used by the language server tests.
+
+**What CI runs** (`.github/workflows/ci.yml`, with the title lint in `pr.yml`):
+
+| Job                           | Runs                                                                                                                                |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `audit`                       | `pip-audit` on the locked runtime and dev dependencies                                                                              |
+| `test`                        | the full suite, the strict oracle, and `./action` on spec-ledger's own spec (`docs/spec.md`); fails if a container test was skipped |
+| `action`                      | `npm` format, lint, typecheck, tests, type coverage, the audit, and the bundle freshness check                                      |
+| `vscode`                      | format, lint, typecheck, tests, packaging, the package contents check, and the VS Code integration suite                            |
+| `editors`                     | the Neovim and Emacs smoke tests against the server                                                                                 |
+| `jetbrains`                   | `./gradlew test buildPlugin`, the lockfile audit, and `verifyPlugin`                                                                |
+| `zed`                         | `cargo fmt`, clippy, the unit tests, `cargo-deny`, and the WASM build                                                               |
+| `binary`                      | PyInstaller builds for four platforms, and `tests/test_binary.py` on each                                                           |
+| `action-on-a-failing-project` | the action on a project with a failing clause, which must fail                                                                      |
+
+`pr.yml` requires every pull request title to be a Conventional Commit.
+
+## 7. How to change the code
+
+**Add a language kit.**
+
+1. Create `src/spec_ledger/kits/<name>/kit.toml` with the six required fields, as in `kits/python/kit.toml`. To support `bind` drafts and suggestions, also add a tree-sitter query (`signatures`) and the grammar package that runs it (`grammar`), as the Python kit does with `signatures.scm`.
+2. Write an adapter that is standard library only and speaks the wire in section 4. Start from `runners/container_runner.py`, which holds the value encoding and the reply shape.
+3. Let the runner take the kit. `DockerRunner.__init__` loads only the Python kit today, so pass the kit in, and make the core read the fields it now ignores.
+4. Add the language's value codec on the adapter side, and the judge's comparison in `judging/compare.py` if the types differ.
+5. Add unit tests in `tests/` beside `test_docker_runner.py`. Do not edit `tests/oracle/`. Judge and status changes need owner review (AGENTS.md).
+
+**Add a CLI command.**
+
+1. Add `commands.add_parser(...)` in `main` in `src/spec_ledger/cli.py`.
+2. Add a dispatch branch in `main` and a handler `_<name>` that returns an exit code. Print errors to stderr. Catch `ConfigError`, `LedgerError` and `CannotStart`, as `_check` does.
+3. Put the logic in the module that owns it, not in `cli.py`.
+4. If the command changes state, call `log_event(project, ..., command_origin())`.
+5. Add a row to the Commands table in `README.md`, a section in `docs/user-guide.md`, and tests in `tests/test_cli.py`.
+6. If the change touches a file in the AGENTS.md list, such as `judging/`, `spec/records.py` or `review/confirm.py`, stop and ask the owner before writing it.

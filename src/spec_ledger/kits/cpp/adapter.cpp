@@ -192,7 +192,7 @@ private:
         return value;
     }
 
-    // The four hex digits after a \\u, read strictly: anything else is not a JSON escape.
+    // The four hex digits after a \u, read strictly: anything else is not a JSON escape.
     unsigned unicodeUnit() {
         if (position_ + 4 > source_.size()) {
             throw ParseError("short unicode escape");
@@ -250,7 +250,9 @@ private:
                     }
                     if (code >= 0xD800 && code <= 0xDBFF) {
                         // A high surrogate is written with its low half as a second escape: one code point.
-                        if (position_ + 2 > source_.size() || source_[position_] != '\\' || source_[position_ + 1] != 'u') {
+                        bool hasLowEscape = position_ + 2 <= source_.size() && source_[position_] == '\\'
+                            && source_[position_ + 1] == 'u';
+                        if (!hasLowEscape) {
                             throw ParseError("unpaired high surrogate");
                         }
                         position_ += 2;

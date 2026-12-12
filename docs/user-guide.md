@@ -47,10 +47,10 @@ How to start using spec-ledger, and how to add it to a project that already has 
 | Python 3.12 or later and [uv](https://docs.astral.sh/uv/) | The tool itself (`pyproject.toml`: `requires-python = ">=3.12"`) |
 | Docker, running | `check`, `search`, and a current `report`; the review page's Ledger and Questions views. `init`, `read`, `bind` and `binding-hash` do not need it |
 | A Claude Code sign-in inside a container | `search` only. See [the live sampler](#the-live-sampler) |
-| Your code is Python, and the functions you bind are importable | See [What can be bound](#what-can-be-bound) |
+| Your code is in one of five languages: Python, TypeScript, Java, Kotlin or C++ | Each has its own needs and limits. See [What can be bound](#what-can-be-bound) |
 
 > [!TIP]
-> Run `spec-ledger doctor` to check all of this at once. It checks Python, git, Docker and the image, prints the exact command that fixes each failure, and exits non-zero when something blocks the tool (`--json` for scripts). A missing Docker or image blocks; a missing git repository only warns. The network is probed only when the image is missing, and only as advice.
+> Run `spec-ledger doctor` to check all of this at once. It checks Python, git, Docker, the image, the image of each language your project uses, and whether a C++ project has a build system it cannot run; it prints the exact command that fixes each failure, and exits non-zero when something blocks the tool (`--json` for scripts). A missing Docker or image blocks; a missing git repository only warns. The network is probed only when the image is missing, and only as advice.
 
 > [!NOTE]
 > Your own code runs in a container on a read-only copy of the source roots, with no network. spec-ledger never runs it on your host.
@@ -307,7 +307,11 @@ In this run the first invariant, `len(vendor) <= len(name)`, was wrong, not the 
 
 ### What can be bound
 
-- 🐍 **Python only** (Q-5). The tool and the code it checks are Python. There is no C or other-language back end in Phase 1.
+- 🌐 **Five languages, each with its own limits.** `init --detect` proposes each language's source folder, and `doctor` checks each language's image.
+  - **Python:** the default. Methods and async functions are not covered.
+  - **TypeScript:** runs on a Node 22 image, and the code must be erasable syntax only: no `enum`, `namespace` or parameter properties.
+  - **Java and Kotlin:** the project needs its Gradle wrapper (`gradlew`). The build runs only through it, so without it the build step fails.
+  - **C++:** compiled directly with g++, with no CMake, Make or Meson build system and no third-party libraries yet. A project with one of those build files is refused, and `doctor` names the file. A function must be declared once: overloads are refused. A binding names it by its header path and its qualified name, such as `lib/price:shop::discount`.
 - 📥 **Importable functions only** (Q-10), called with the value types above. Code that needs an object, stored state, the clock, a file or a service needs a wrapper function in your repository that takes all of that as plain inputs, or its clauses stay `unchecked`. A rule about "now" needs the time as an input. The container has no network and no host files.
 - 📁 **Only the source roots are copied** into the container. Code outside them is not there.
 - 📦 **Dependencies** come from `uv.lock` if there is one (PyPI packages only; a git, URL or private-index package is refused), otherwise from `requirements*.txt` and `pyproject.toml` `dependencies`. `poetry.lock` and `Pipfile.lock` are not read, and `check` says so. This was confirmed with a function that imports `python-dateutil` declared in `pyproject.toml`: the image installed it and the example passed. The image is built with network access once; your code then runs without it.
@@ -657,7 +661,7 @@ From another repository, the same step is `uses: awalsh128/spec-ledger/action@<c
 
 - 🌱 **Early, pre-release.** It is used by its owner, is not on a registry, has had no external users and has not passed Phase 1. Command names and file formats are provisional ([design](design.md#cli-and-review-page)).
 - 🐳 **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. `check` and `report` exit 1 when Docker cannot be reached and a clause has something to run. Other container engines are not supported.
-- 🐍 **Python only, importable functions only**, and a closed set of value types ([above](#what-can-be-bound)).
+- 🌐 **Five languages, each with its limits**, and a closed set of value types ([above](#what-can-be-bound)).
 - 📚 **Spec layouts.** Kiro, Spec Kit and OpenSpec files and generic Markdown are read, and the reader is tested on real public specs of each ([fixtures](../tests/fixtures/specs/README.md)). The whole loop was run on one spec per framework ([Spec Kit and OpenSpec](#-spec-kit-and-openspec)). OpenSpec change proposals are not read, and the root `SPEC.md` layout has not been run on a real project. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.
 - ✍️ **No editor for examples and invariants.** You write them in the ledger file. The page can only accept clauses, confirm bindings and text, answer questions and confirm removals.
 - 🔍 **A search finds only what the sampled candidates disagree on.** When they all agree, no question is raised, and the clause can still read verified. The [trial results](side-by-side-results.md) show such agreement.

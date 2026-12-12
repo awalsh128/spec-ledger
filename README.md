@@ -13,10 +13,10 @@
   <a href="https://github.com/awalsh128/spec-ledger/actions/workflows/ci.yml"><img src="https://github.com/awalsh128/spec-ledger/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
 </p>
 
-Spec Ledger is a command-line tool and local review page for Python projects whose behaviour is written down in
-Markdown specs. It reads a spec into clauses, samples candidate implementations, finds the inputs where they
-disagree, and records your answers as examples and decisions. It runs on [Python](https://www.python.org/)
-with [uv](https://docs.astral.sh/uv/), and runs code under test in [Docker](https://docs.docker.com/).
+Spec Ledger is a command-line tool and local review page for projects whose behaviour is written down in
+Markdown specs, in Python, TypeScript, Java, Kotlin or C++. It reads a spec into clauses, samples candidate
+implementations, finds the inputs where they disagree, and records your answers as examples and decisions. It
+runs on [uv](https://docs.astral.sh/uv/) and runs code under test in [Docker](https://docs.docker.com/).
 
 ## Why Spec Ledger
 
@@ -90,7 +90,7 @@ git clone https://github.com/awalsh128/spec-ledger.git
 cd spec-ledger
 uv sync
 uv tool install --from . spec-ledger   # puts spec-ledger on your PATH
-spec-ledger doctor                     # checks Python, git, Docker and the image; prints the fix for each failure
+spec-ledger doctor                     # checks Python, git, Docker and each language's image; prints the fix for each failure
 cd path/to/your/project
 spec-ledger start                      # doctor, detected config, then a guided Set up page
 ```
@@ -108,8 +108,18 @@ The same loop runs on a [Kiro](demo/kiro/README.md), a [Spec Kit](demo/spec-kit/
 
 ## Requirements
 
-Python 3.12 or later and uv. Docker for `check`, `search` and `report`, and a
+Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker for `check`, `search` and `report`, and a
 [Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for `search`.
+
+| Language | Project needs | Limits |
+| --- | --- | --- |
+| Python | nothing beyond its sources | importable functions; methods and async functions are not covered |
+| TypeScript | Node 22 image, `package.json` | [erasable syntax](https://nodejs.org/api/typescript.html) only: no `enum`, `namespace` or parameter properties |
+| Java | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
+| Kotlin | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
+| C++ | nothing beyond its sources | compiled directly with [g++](https://gcc.gnu.org/); no CMake, Make or Meson, and no third-party libraries yet |
+
+Each limit is explained in the [user guide](docs/user-guide.md#what-can-be-bound).
 
 ## Usage
 

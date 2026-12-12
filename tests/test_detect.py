@@ -9,7 +9,8 @@ import tomllib
 from pathlib import Path
 
 from spec_ledger.config import parse_config
-from spec_ledger.detect import detect
+from spec_ledger.detect import KIT_ROOTS, detect, kits_used
+from spec_ledger.kits import SHIPPED_KITS
 
 SPECS_DIR = Path(__file__).parent / "fixtures" / "specs"
 # Each spec tool's fixtures, at the path its project keeps them; plain-Markdown specs have no fixed layout.
@@ -269,3 +270,15 @@ def test_detect_public_fixture_at_its_real_path_proposes_a_config_that_loads_it(
 
     config = parse_config(tmp_path, {"specs": list(proposal.specs), "source_roots": list(proposal.source_roots)}, tmp_path)
     assert config.specs == (path,)
+
+
+def test_kits_used_ignores_files_in_folders_specs_skip(tmp_path):
+    (tmp_path / "package.json").write_text('{"name": "pricing"}\n', encoding="utf-8")
+    (tmp_path / "node_modules" / "lib").mkdir(parents=True)
+    (tmp_path / "node_modules" / "lib" / "index.py").write_text("x = 1\n", encoding="utf-8")
+
+    assert kits_used(tmp_path) == ["typescript"]
+
+
+def test_every_shipped_kit_says_how_it_proposes_source_roots():
+    assert set(KIT_ROOTS) == set(SHIPPED_KITS)

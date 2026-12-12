@@ -101,7 +101,7 @@ In GitHub Actions, the [action](action/action.yml) runs `check` and `report` and
 To have a coding agent do the setup, point it at the [agent setup guide](docs/agent-setup.md); [llms.txt](llms.txt) indexes
 the docs for agents.
 
-To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md).
+To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md). To see how it compares with unit tests, mutation testing, fuzzing and other tools, read the [FAQ](docs/faq.md).
 [demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a
 binding, check an example, search for disagreement, answer the question.
 The same loop runs on a [Kiro](demo/kiro/README.md), a [Spec Kit](demo/spec-kit/README.md) and an [OpenSpec](demo/openspec/README.md) demo.

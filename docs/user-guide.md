@@ -8,6 +8,9 @@ How to start using spec-ledger, and how to add it to a project that already has 
 > [!TIP]
 > For one small project end to end, with no setup of your own, follow the [demo](../demo/README.md).
 
+> [!TIP]
+> To see when Spec Ledger is the right tool and when another one is, read the [FAQ](faq.md).
+
 ## Contents
 
 1. 🧰 [What you need](#-what-you-need)

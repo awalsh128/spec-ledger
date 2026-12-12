@@ -12,6 +12,8 @@ from pathlib import Path
 from typing import Literal, Protocol
 
 from spec_ledger.config import ConfigError, load_config
+from spec_ledger.detect import kits_used
+from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.runners.docker_runner import BASE_IMAGE
 from spec_ledger.runners.glue import build_files
 
@@ -76,7 +78,16 @@ def run_doctor(project: Path, probe: Probe, python_version: tuple[int, int] = sy
     docker = _docker(probe)
     image = _image(probe) if docker.status == "ok" else _skipped("image", "Docker is not reachable")
     network = _network(probe) if image.status == "failed" else _network_not_needed(image)
-    return [_python(python_version), _git(project, probe), docker, image, network, *_build_system(project)]
+    kit_images = [_kit_image(name, probe, docker) for name in kits_used(project) if name != "python"]
+    return [
+        _python(python_version),
+        _git(project, probe),
+        docker,
+        image,
+        network,
+        *kit_images,
+        *_build_system(project),
+    ]
 
 
 def has_blocking_failure(checks: list[Check]) -> bool:
@@ -152,6 +163,22 @@ def _image(probe: Probe) -> Check:
         return Check("image", "ok", False, f"{BASE_IMAGE} is present")
     # Blocking: a project with no dependency files runs on this image with `--pull never`, so nothing else fetches it.
     return Check("image", "failed", True, f"{BASE_IMAGE} is not present", f"docker pull {BASE_IMAGE}")
+
+
+# The label each kit's image check carries, as a person names the language.
+KIT_LABELS = {"typescript": "TypeScript", "java": "Java", "kotlin": "Kotlin", "cpp": "C++"}
+
+
+def _kit_image(name: str, probe: Probe, docker: Check) -> Check:
+    """Whether a kit's pinned image is present. The kit runs with `--pull never`: a missing image blocks."""
+    label = f"{KIT_LABELS[name]} image"
+    if docker.status != "ok":
+        return _skipped(label, "Docker is not reachable")
+    image = load_kit(kit_directory(name)).image
+    found = probe.run(["docker", "image", "inspect", "--format", "{{.Id}}", image])
+    if found is not None and found.returncode == 0:
+        return Check(label, "ok", False, f"{image} is present")
+    return Check(label, "failed", True, f"{image} is not present", f"docker pull {image}")
 
 
 def _network(probe: Probe) -> Check:

@@ -67,6 +67,14 @@ def test_gradle_java_project_proposes_its_main_java_folder(project):
     assert detect(project).source_roots == ("src/main/java",)
 
 
+def test_gradle_kotlin_project_proposes_its_main_kotlin_folder(project):
+    write(project, "gradlew", "#!/bin/sh\n")
+    write(project, "settings.gradle.kts", 'rootProject.name = "pricing"\n')
+    write(project, "src/main/kotlin/Pricing.kt", "class Pricing\n")
+
+    assert detect(project).source_roots == ("src/main/kotlin",)
+
+
 def test_plain_cpp_project_proposes_src(project):
     write(project, "src/pricing.cpp", "int price() { return 1; }\n")
 

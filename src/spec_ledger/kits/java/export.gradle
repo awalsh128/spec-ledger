@@ -1,0 +1,27 @@
+// The init script the compile step adds to the build (see compile.sh). It keeps parameter names, so the adapter
+// can pass inputs by name, and copies the compiled classes and the runtime jars to /run/spec-ledger/out.
+allprojects { project ->
+    project.tasks.withType(org.gradle.api.tasks.compile.JavaCompile).configureEach {
+        options.compilerArgs << '-parameters'
+    }
+    project.tasks.configureEach { task ->
+        if (task.name.startsWith('compileKotlin')) {
+            task.compilerOptions.javaParameters.set(true)
+        }
+    }
+    project.plugins.withId('java') {
+        project.tasks.register('specLedgerExport') {
+            dependsOn 'classes'
+            doLast {
+                project.copy {
+                    from project.sourceSets.main.output.classesDirs
+                    into '/run/spec-ledger/out/classes'
+                }
+                project.copy {
+                    from project.configurations.runtimeClasspath
+                    into '/run/spec-ledger/out/libs'
+                }
+            }
+        }
+    }
+}

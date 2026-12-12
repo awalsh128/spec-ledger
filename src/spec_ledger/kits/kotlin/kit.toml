@@ -1,0 +1,29 @@
+# The Kotlin kit. It shares the Java kit's adapter, compile script, Gradle init script and image (the files here
+# link to the java directory). A Kotlin top-level function is in the class of its file: `DiscountKt` for
+# Discount.kt, so `facade_suffix` maps the class back to the file.
+name = "kotlin"
+extensions = [".kt"]
+source_roots = []
+build = "if grep -qi kotlin build.gradle* settings.gradle*; then mkdir -p src/main/kotlin && echo 'fun warmup() = 0' > src/main/kotlin/Warmup.kt && sh ./gradlew --no-daemon --console=plain -Pkotlin.compiler.execution.strategy=in-process compileKotlin; fi && sh ./gradlew --no-daemon --console=plain dependencies --configuration runtimeClasspath && rm -rf src build .gradle && chown -R 65534:65534 /opt/spec-ledger/gradle-home"
+compile = "sh /run/spec-ledger/kit/compile.sh"
+compile_cache = "/opt/spec-ledger/gradle-home"
+run = "java -cp /run/spec-ledger/out/classes:/run/spec-ledger/out/libs/* /run/spec-ledger/kit/adapter.java"
+artefact = "/run/spec-ledger/source"
+dependency_files = ["build.gradle.kts", "build.gradle", "settings.gradle.kts", "settings.gradle", "gradle.properties", "gradlew", "gradle/wrapper/*"]
+image = "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d"
+signatures = "signatures.scm"
+grammar = "tree_sitter_kotlin"
+facade_suffix = "Kt"
+
+[environment]
+GRADLE_USER_HOME = "/opt/spec-ledger/gradle-home"
+
+# types: how drafting writes each annotation. decimal and float may need places, so they are left as TODO.
+[types]
+Int = "{ type: int }"
+Long = "{ type: int }"
+Boolean = "{ type: bool }"
+String = "{ type: str }"
+BigDecimal = "{ type: decimal, places: TODO }"
+LocalDate = "{ type: date }"
+Double = "{ type: float, places: TODO }"

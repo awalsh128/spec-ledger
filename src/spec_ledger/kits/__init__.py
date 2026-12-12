@@ -10,7 +10,17 @@ from pathlib import Path
 REQUIRED_FIELDS = ("name", "extensions", "source_roots", "build", "run", "artefact")
 # Needed only to draft bindings: the tree-sitter query file in the kit, and the grammar package that parses
 # it.
-OPTIONAL_FIELDS = ("signatures", "grammar", "image", "types", "dependency_files")
+OPTIONAL_FIELDS = (
+    "signatures",
+    "grammar",
+    "image",
+    "types",
+    "dependency_files",
+    "compile",
+    "compile_cache",
+    "environment",
+    "facade_suffix",
+)
 
 
 class KitError(Exception):
@@ -37,6 +47,17 @@ class Kit:
     # Files in the project whose change rebuilds the check image, which then runs `build`. A kit without them
     # keeps the Python dependency path in the Docker runner.
     dependency_files: tuple[str, ...] = ()
+    # Compiling, when the code needs it: `compile` runs once per check in a container with no network. It
+    # reads the source roots at their project paths under its working directory, and writes its output (the
+    # compiled classes and runtime jars) to /run/spec-ledger/out, which the check containers mount read-only.
+    compile: str | None = None
+    # A directory the compile writes to besides its output (a build tool's cache), copied from the image.
+    compile_cache: str | None = None
+    # Environment variables set in the image and in the compile container.
+    environment: dict[str, str] = dataclass_field(default_factory=dict)
+    # A module can name the file that holds it through a suffix on its class: a Kotlin file `Discount.kt` has
+    # the class `DiscountKt`. Empty for a kit whose module is its file.
+    facade_suffix: str = ""
 
 
 def kit_directory(name: str) -> Path:
@@ -44,7 +65,7 @@ def kit_directory(name: str) -> Path:
     return Path(__file__).with_name(name)
 
 
-SHIPPED_KITS = ("python", "typescript")
+SHIPPED_KITS = ("python", "typescript", "java", "kotlin")
 
 
 def shipped_kits() -> list[Kit]:
@@ -56,14 +77,22 @@ def kit_for_module(project: Path, source_roots: Sequence[str], module: str) -> K
     """The shipped kit whose extension the module's file has under a source root. Python when no file is
     found, so a missing module fails as it always has."""
     if module:
-        relative = Path(*module.split("."))
         for kit in shipped_kits():
             for source_root in source_roots:
-                for extension in kit.extensions:
-                    for tail in (relative.with_suffix(extension), relative / f"__init__{extension}"):
-                        if (project / source_root / tail).is_file():
-                            return kit
+                for tail in module_files(kit, module):
+                    if (project / source_root / tail).is_file():
+                        return kit
     return load_kit(python_kit_directory())
+
+
+def module_files(kit: Kit, module: str) -> list[Path]:
+    """The files, relative to a source root, that may hold `module` in this kit, in the order to look."""
+    relative = Path(*module.split("."))
+    stems = [relative]
+    if kit.facade_suffix and relative.name.endswith(kit.facade_suffix) and relative.name != kit.facade_suffix:
+        stems.append(relative.with_name(relative.name[: -len(kit.facade_suffix)]))
+    files = [stem.with_suffix(extension) for stem in stems for extension in kit.extensions]
+    return files + [relative / f"__init__{extension}" for extension in kit.extensions]
 
 
 def python_kit_directory() -> Path:
@@ -102,6 +131,10 @@ def load_kit(directory: Path) -> Kit:
         image=_text(path, document, "image") if "image" in document else None,
         types=_table(path, document, "types") if "types" in document else {},
         dependency_files=_texts(path, document, "dependency_files") if "dependency_files" in document else (),
+        compile=_text(path, document, "compile") if "compile" in document else None,
+        compile_cache=_text(path, document, "compile_cache") if "compile_cache" in document else None,
+        environment=_table(path, document, "environment") if "environment" in document else {},
+        facade_suffix=_text(path, document, "facade_suffix") if "facade_suffix" in document else "",
     )
 
 

@@ -10,7 +10,8 @@ from tree_sitter import Language, Parser, Query, QueryCursor
 
 from spec_ledger.kits import Kit, KitError
 
-QUOTES = re.compile(r"""^[rRbBuU]*("{3}|'{3}|"|')|("{3}|'{3}|"|')$""")
+# Quotes of a string literal, and the delimiters of a block comment (javadoc, KDoc), read as a docstring.
+QUOTES = re.compile(r"""^[rRbBuU]*("{3}|'{3}|"|')|("{3}|'{3}|"|')$|^/\*\*?|\*/$""")
 
 
 class DoesNotParse(ValueError):
@@ -47,14 +48,19 @@ def functions_in(source: bytes, kit: Kit) -> list[Signature]:
     if tree.root_node.has_error:
         raise DoesNotParse("does not parse")
 
-    functions, parameters = [], {}
+    functions, parameters = {}, {}
     for _, captures in QueryCursor(query).matches(tree.root_node):
         if "function.name" in captures:
-            functions.append(captures)
+            key = _span(captures["function"][0])
+            if key not in functions:
+                functions[key] = captures
+            elif "function.docstring" in captures:
+                # A pattern that does not take the docstring also matches a function that has one.
+                functions[key]["function.docstring"] = captures["function.docstring"]
         elif "parameter" in captures:
             node = captures["parameter"][0]
             parameters.setdefault(_span(node.parent), []).append(captures)
-    plain = [captures for captures in _in_source_order(functions) if _is_plain(captures)]
+    plain = [captures for captures in _in_source_order(list(functions.values())) if _is_plain(captures)]
     return [_signature(captures, parameters) for captures in plain]
 
 

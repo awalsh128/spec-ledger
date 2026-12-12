@@ -66,7 +66,7 @@ def _candidates_in(base: Path, path: Path, wanted: set[str], kit: Kit) -> list[C
         signatures = functions_in(source, kit)
     except (OSError, UnicodeDecodeError, DoesNotParse):
         return []
-    module = ".".join(relative.with_suffix("").parts).removesuffix(".__init__")
+    module = ".".join(relative.with_suffix("").parts).removesuffix(".__init__") + kit.facade_suffix
     candidates = []
     for function in signatures:
         if function.name.startswith("_"):

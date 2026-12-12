@@ -1,0 +1,167 @@
+"""The kit runner's commands, and the compile step, with the process faked."""
+
+import io
+import subprocess
+from pathlib import Path
+
+import pytest
+from spec_ledger.kits import kit_directory, load_kit
+from spec_ledger.runners.kit_runner import COMPILE_MEMORY_MB, kit_compile_command, kit_run_command
+
+from spec_ledger.config import load_config
+from spec_ledger.runners.docker_runner import STARTED, DockerRunner
+from spec_ledger.runners.runner import CannotStart, Seeds
+
+
+def java_kit():
+    return load_kit(kit_directory("java"))
+
+
+def adjacent(command, *words):
+    """Whether the words appear in the command one after another."""
+    return any(command[i : i + len(words)] == list(words) for i in range(len(command)))
+
+
+def test_run_command_mounts_the_compile_output_read_only_when_there_is_one():
+    command = kit_run_command(java_kit(), image="img", source=Path("/s"), name="n", output=Path("/o"))
+
+    assert "/o:/run/spec-ledger/out:ro" in command
+
+
+def test_run_command_without_output_mounts_no_output():
+    command = kit_run_command(java_kit(), image="img", source=Path("/s"), name="n")
+
+    assert not any(word.endswith(":/run/spec-ledger/out:ro") for word in command)
+
+
+def test_compile_command_runs_the_kit_compile_offline_as_the_unprivileged_user():
+    command = kit_compile_command(java_kit(), image="img", tree=Path("/t"), output=Path("/o"), name="c")
+
+    assert adjacent(command, "--network", "none")
+    assert adjacent(command, "--user", "65534:65534")
+    assert "--read-only" in command
+    assert adjacent(command, "--memory", f"{COMPILE_MEMORY_MB}m")
+    assert command[-3:] == ["img", "sh", "/run/spec-ledger/kit/compile.sh"]
+
+
+def test_compile_command_writes_the_output_and_keeps_the_tree_read_only():
+    command = kit_compile_command(java_kit(), image="img", tree=Path("/t"), output=Path("/o"), name="c")
+
+    assert "/o:/run/spec-ledger/out" in command
+    assert "/t:/run/spec-ledger/sources:ro" in command
+
+
+def test_compile_command_gets_the_kit_cache_as_a_volume_and_its_environment():
+    command = kit_compile_command(java_kit(), image="img", tree=Path("/t"), output=Path("/o"), name="c")
+
+    assert "/opt/spec-ledger/gradle-home" in command
+    assert adjacent(command, "--env", "GRADLE_USER_HOME=/opt/spec-ledger/gradle-home")
+
+
+def test_compile_command_blanks_the_proxy_settings():
+    command = kit_compile_command(java_kit(), image="img", tree=Path("/t"), output=Path("/o"), name="c")
+
+    assert "https_proxy=" in command
+
+
+def is_compile(command):
+    """Whether a docker command runs a kit's compile step."""
+    return any(word.endswith("compile.sh") for word in command)
+
+
+class FakeProcess:
+    def __init__(self, status, stdout, stderr=b""):
+        self.stdin = io.BytesIO()
+        self.stdout = io.BytesIO(stdout)
+        self.stderr = io.BytesIO(stderr)
+        self.status = status
+
+    def kill(self):
+        pass
+
+    def wait(self):
+        return self.status
+
+
+@pytest.fixture
+def jvm_project(tmp_path):
+    (tmp_path / "src" / "main" / "java").mkdir(parents=True)
+    (tmp_path / "src" / "main" / "java" / "P.java").write_text("class P {}\n", encoding="utf-8")
+    (tmp_path / "spec.md").write_text("Pricing.\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text(
+        "specs: [spec.md]\nsource_roots: [src/main/java]\n", encoding="utf-8"
+    )
+    return tmp_path
+
+
+def fake_docker(monkeypatch, answer):
+    """Routes each docker command to `answer`, which gives the (status, stdout, stderr) of the process, and
+    records the commands run."""
+    commands = []
+
+    def popen(command, **kwargs):
+        commands.append(command)
+        return FakeProcess(*answer(command))
+
+    monkeypatch.setattr(subprocess, "Popen", popen)
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, b"", b""))
+    monkeypatch.setattr(DockerRunner, "_built_image", lambda self: "spec-ledger-test-image")
+    return commands
+
+
+def test_a_failed_compile_is_a_check_that_did_not_start_with_its_first_error(jvm_project, monkeypatch):
+    fake_docker(
+        monkeypatch,
+        lambda command: (1, b"", b"e: /run/spec-ledger/sources/P.kt:1:1 Unresolved reference: x\n"),
+    )
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+
+    with runner, pytest.raises(CannotStart) as raised:
+        runner.run(["{}"], Seeds(random=1, hash=1))
+
+    assert str(raised.value) == (
+        "the code did not compile: e: /run/spec-ledger/sources/P.kt:1:1 Unresolved reference: x"
+    )
+
+
+def test_two_runners_of_one_project_compile_it_once(jvm_project, monkeypatch):
+    def answer(command):
+        if is_compile(command):
+            return (0, b"", b"")
+        return (0, f"{STARTED}\n".encode() + b'{"id": "1"}\n', b"")
+
+    commands = fake_docker(monkeypatch, answer)
+    shared = {}
+    config = load_config(jvm_project)
+    for kit_name in ("java", "kotlin"):
+        runner = DockerRunner(jvm_project, config, kit=load_kit(kit_directory(kit_name)), compiled=shared)
+        with runner:
+            runner.run(["{}"], Seeds(random=1, hash=1))
+
+    compiles = [command for command in commands if is_compile(command)]
+    assert len(compiles) == 1
+    assert len([command for command in commands if not is_compile(command)]) == 2
+
+
+def test_a_compile_past_its_time_limit_says_so(jvm_project, monkeypatch):
+    fake_docker(monkeypatch, lambda command: (0, b"", b""))
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+    stopped = type("Finished", (), {"stopped": "the process exceeded the time limit", "status": -9})()
+    monkeypatch.setattr("spec_ledger.runners.docker_runner._run_capped", lambda *args: stopped)
+    with runner, pytest.raises(CannotStart, match="did not compile: the process exceeded the time limit"):
+        runner.run(["{}"], Seeds(random=1, hash=1))
+
+
+def test_the_run_container_mounts_the_compile_output(jvm_project, monkeypatch):
+    def answer(command):
+        if is_compile(command):
+            return (0, b"", b"")
+        return (0, f"{STARTED}\n".encode() + b'{"id": "1"}\n', b"")
+
+    commands = fake_docker(monkeypatch, answer)
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+    with runner:
+        runner.run(["{}"], Seeds(random=1, hash=1))
+
+    run_command = next(command for command in commands if not is_compile(command))
+    assert any(word.endswith("/run/spec-ledger/out:ro") for word in run_command)

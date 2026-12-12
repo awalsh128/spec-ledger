@@ -59,10 +59,12 @@ def kit_compile_command(
     output: Path,
     name: str,
     environment: dict[str, str] | None = None,
+    glue: Path | None = None,
 ) -> list[str]:
     """The command that runs a kit's compile step: no network, a read-only root, and a writable working
     directory and cache of its own, both removed with the container. `tree` holds the source roots at their
-    project paths; `output` receives what the step writes to /run/spec-ledger/out."""
+    project paths; `output` receives what the step writes to /run/spec-ledger/out. `glue`, when given, is the
+    directory of files the core wrote for the bindings, mounted read-only at /run/spec-ledger/glue."""
     command = [
         "docker", "run", "--rm", "-i", "--name", name, "--pull", "never",
         "--network", "none", "--read-only", "--tmpfs", "/tmp",
@@ -81,8 +83,10 @@ def kit_compile_command(
         "--volume", f"{tree}:{RUN_DIR}/sources:ro",
         "--volume", f"{kit.directory}:{RUN_DIR}/kit:ro",
         "--volume", f"{output}:{RUN_DIR}/out",
-        image, *(kit.compile or "").split(),
     ]  # fmt: skip
+    if glue is not None:
+        command += ["--volume", f"{glue}:{RUN_DIR}/glue:ro"]
+    command += [image, *(kit.compile or "").split()]
     return command
 
 

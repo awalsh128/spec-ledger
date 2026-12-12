@@ -118,6 +118,11 @@ jobs:
         run: docker pull "$(uv run python -c 'import tomllib; print(tomllib.load(open("src/spec_ledger/kits/java/kit.toml", "rb"))["image"])')"
         shell: bash
 
+      # The C++ kit compiles with the gcc image; it is read from the cpp kit, never copied.
+      - name: Pull the C++ container test image
+        run: docker pull "$(uv run python -c 'import tomllib; print(tomllib.load(open("src/spec_ledger/kits/cpp/kit.toml", "rb"))["image"])')"
+        shell: bash
+
       - name: Run the full suite
         run: uv run pytest -rs 2>&1 | tee "$RUNNER_TEMP/suite.log"
         shell: bash

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from spec_ledger.config import Config
 from spec_ledger.kits import Kit, load_kit, python_kit_directory
+from spec_ledger.runners.glue import Glue, generate
 from spec_ledger.runners.kit_runner import RUN_DIR, kit_compile_command, kit_run_command
 from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 
@@ -48,6 +49,7 @@ class DockerRunner:
         build: bool = True,
         kit: Kit | None = None,
         compiled: dict | None = None,
+        bindings: tuple = (),
     ):
         self.project = project.resolve()
         self.config = config
@@ -57,6 +59,8 @@ class DockerRunner:
         self._kit = self.kit  # the kit as run: its files copied into the workspace by __enter__
         # Compile outputs by key, shared by the runners of one check so that each project compiles once.
         self._compiled = compiled if compiled is not None else {}
+        # The ledger's bindings for this kit, which a kit's glue is written from before it compiles.
+        self.bindings = tuple(bindings)
         self.source_modules: tuple[str, ...] = ()
         self._image: str | None = None
         self._image_failure: CannotStart | None = None
@@ -207,12 +211,13 @@ class DockerRunner:
 
     def _compiled_output(self, image: str) -> Path:
         """The directory the kit's compile step wrote for this project, compiling first if no runner has."""
-        key = (image, self.code_hash, self.kit.compile)
+        glue = generate(self.kit, self.project, self.config.source_roots, self.bindings)
+        key = (image, self.code_hash, self.kit.compile, glue)
         if key not in self._compiled:
-            self._compiled[key] = self._compile(image)
+            self._compiled[key] = self._compile(image, glue)
         return self._compiled[key]
 
-    def _compile(self, image: str) -> Path:
+    def _compile(self, image: str, glue: Glue | None) -> Path:
         """Compiles the source roots in a container with no network. Its output stays in this runner's
         workspace until the runner closes, so every runner sharing the output closes after it is used."""
         work = Path(self._workspace.name)
@@ -224,8 +229,18 @@ class DockerRunner:
         output = work / f"out-{uuid.uuid4().hex}"
         output.mkdir()
         output.chmod(0o777)  # the compile container's user writes here
+        glue_dir = None
+        if glue is not None:
+            glue_dir = work / f"glue-{uuid.uuid4().hex}"
+            glue_dir.mkdir()
+            (glue_dir / "glue.cpp").write_text(glue.source, encoding="utf-8")
+            (glue_dir / "roots.txt").write_text(glue.roots, encoding="utf-8")
+            for path in (glue_dir, *glue_dir.iterdir()):
+                path.chmod(0o755 if path.is_dir() else 0o644)
         name = f"spec-ledger-compile-{uuid.uuid4().hex}"
-        command = kit_compile_command(self._kit, image=image, tree=tree, output=output, name=name)
+        command = kit_compile_command(
+            self._kit, image=image, tree=tree, output=output, name=name, glue=glue_dir
+        )
         try:
             finished = _run_capped(command, b"", COMPILE_SECONDS, self.output_limit)
         except OSError as error:

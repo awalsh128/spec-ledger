@@ -31,6 +31,11 @@ analysis = Analysis(
         (str(SOURCE / "spec_ledger" / "kits" / "java" / "adapter.java"), "spec_ledger/kits/kotlin"),
         (str(SOURCE / "spec_ledger" / "kits" / "java" / "compile.sh"), "spec_ledger/kits/kotlin"),
         (str(SOURCE / "spec_ledger" / "kits" / "java" / "export.gradle"), "spec_ledger/kits/kotlin"),
+        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "kit.toml"), "spec_ledger/kits/cpp"),
+        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "adapter.cpp"), "spec_ledger/kits/cpp"),
+        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "codec.h"), "spec_ledger/kits/cpp"),
+        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "compile.sh"), "spec_ledger/kits/cpp"),
+        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "signatures.scm"), "spec_ledger/kits/cpp"),
     ]
     # `spec-ledger --version` reads the installed package's metadata.
     + copy_metadata("spec-ledger"),
@@ -39,7 +44,7 @@ analysis = Analysis(
     hiddenimports=collect_submodules("spec_ledger")
     + collect_submodules("pygls")
     + collect_submodules("lsprotocol")
-    + ["tree_sitter_python", "tree_sitter_typescript", "tree_sitter_java", "tree_sitter_kotlin"],
+    + ["tree_sitter_python", "tree_sitter_typescript", "tree_sitter_java", "tree_sitter_kotlin", "tree_sitter_cpp"],
 )
 archive = PYZ(analysis.pure)
 executable = EXE(

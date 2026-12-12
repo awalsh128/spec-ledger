@@ -1,0 +1,34 @@
+# The C++ kit. The core reads these fields; the adapter (adapter.cpp, with codec.h) is built in the compile step.
+#
+# A project is its source roots, compiled directly with g++ (no build file, no third-party libraries yet). A root
+# with its own build file (CMakeLists.txt, Makefile, meson.build) cannot start: the kit says so.
+# compile: runs once per check with no network. It compiles every .cpp under the source roots and the glue file
+#          the core writes from the ledger's bindings, and links them with the adapter into the output.
+# glue: names the generator the core runs for the bindings of this kit (see runners/cpp_glue.py).
+# run: the command inside the check container. The core appends one argument: the settings as JSON.
+# image: the gcc image both steps run in, pinned by digest. Its g++ is the compiler; CXXFLAGS sets the standard.
+# module_separator: a binding names a header by its path, so `lib/price:doubled` is lib/price.h.
+name = "cpp"
+extensions = [".h", ".hpp", ".cpp", ".cc"]
+source_roots = []
+build = "true"
+compile = "sh /run/spec-ledger/kit/compile.sh"
+glue = "cpp"
+run = "/run/spec-ledger/out/adapter"
+artefact = "/run/spec-ledger/source"
+refuse_overloads = true
+module_separator = "/"
+image = "gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779"
+signatures = "signatures.scm"
+grammar = "tree_sitter_cpp"
+
+# The standard and the flags of every compile in the step. C++20 is the least the kit's sources rely on.
+[environment]
+CXXFLAGS = "-std=c++20 -O1 -Wall"
+
+# types: how drafting writes each annotation, by its written name. Anything else is left as TODO.
+[types]
+int = "{ type: int }"
+bool = "{ type: bool }"
+string = "{ type: str }"
+"std::string" = "{ type: str }"

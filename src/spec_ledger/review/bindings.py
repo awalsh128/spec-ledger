@@ -27,7 +27,9 @@ SUGGESTIONS = 5
 MAX_SOURCE_BYTES = 1_000_000
 WORD = re.compile(r"[a-z]{3,}")
 # Words that join a clause together and say nothing about which function it is.
-FILLER = frozenset("the and for with that this are all any each when than then its not get gets has have from into".split())
+FILLER = frozenset(
+    "the and for with that this are all any each when than then its not get gets has have from into".split()
+)
 
 
 @dataclass(frozen=True)
@@ -66,7 +68,12 @@ def _candidates_in(base: Path, path: Path, wanted: set[str], kit: Kit) -> list[C
         signatures = functions_in(source, kit)
     except (OSError, UnicodeDecodeError, DoesNotParse):
         return []
-    module = ".".join(relative.with_suffix("").parts).removesuffix(".__init__") + kit.facade_suffix
+    module = (
+        kit.module_separator.join(relative.with_suffix("").parts).removesuffix(
+            kit.module_separator + "__init__"
+        )
+        + kit.facade_suffix
+    )
     candidates = []
     for function in signatures:
         if function.name.startswith("_"):
@@ -203,7 +210,9 @@ def _try_it_on_a_copy(path: Path, read: str, clause: str, write) -> None:
         copy_path.write_text(read, encoding="utf-8")
         try:
             edit_ledger(copy_path, write)
-            problems = [error for error in record_errors(load_ledger(copy_path)) if error.startswith(f"{clause}:")]
+            problems = [
+                error for error in record_errors(load_ledger(copy_path)) if error.startswith(f"{clause}:")
+            ]
         except LedgerError as error:
             raise ValueError(str(error)) from error
     if problems:

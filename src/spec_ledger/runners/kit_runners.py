@@ -8,8 +8,26 @@ from spec_ledger.config import Config
 from spec_ledger.kits import Kit, kit_for_module, load_kit, python_kit_directory
 from spec_ledger.runners.docker_runner import DockerRunner
 from spec_ledger.runners.runner import CannotStart, Runner, RunnerOutput, Seeds
-from spec_ledger.spec.ledger import Clause, Ledger
+from spec_ledger.spec.ledger import Binding, Clause, Ledger, LedgerError, ledger_path, load_ledger
 from spec_ledger.spec.records import binding_of
+
+
+def bindings_of_project(root: Path, config: Config) -> tuple[Binding, ...]:
+    """Every binding in the project's ledgers. A ledger that cannot be read holds none."""
+    found = []
+    for spec in config.specs:
+        path = ledger_path(root, spec)
+        if not path.exists():
+            continue
+        try:
+            ledger = load_ledger(path)
+        except (LedgerError, OSError):
+            continue
+        for clause in ledger.clauses:
+            binding = binding_of(ledger, clause)
+            if binding is not None:
+                found.append(binding)
+    return tuple(found)
 
 
 def call_of(ledger: Ledger, clause: Clause) -> str:
@@ -34,6 +52,7 @@ class KitRunners:
         self._project = project
         self._config = config
         self._build = build
+        self._bindings = bindings_of_project(project, config)  # a kit's glue is written from these
         self._stack = ExitStack()
         self._runners: dict[str, Runner] = {}
         self._compiled: dict = {}  # shared by the kits' runners, so a project compiles once per check
@@ -53,7 +72,13 @@ class KitRunners:
         return self._runners[kit.name]
 
     def _docker(self, kit: Kit) -> DockerRunner:
-        return DockerRunner(self._project, self._config, build=self._build, kit=kit, compiled=self._compiled)
+        mine = tuple(b for b in self._bindings if self._kit_of(b.call).name == kit.name)
+        return DockerRunner(
+            self._project, self._config, build=self._build, kit=kit, compiled=self._compiled, bindings=mine
+        )
+
+    def _kit_of(self, call: str) -> Kit:
+        return kit_for_module(self._project, self._config.source_roots, call.partition(":")[0])
 
     def _open(self, kit: Kit) -> Runner:
         try:

@@ -1,6 +1,5 @@
 """`init` and `bind`: draft what the person then reviews. Neither runs project code or a model."""
 
-import ast
 import io
 from pathlib import Path
 
@@ -8,6 +7,8 @@ from ruamel.yaml import YAML
 
 from spec_ledger.config import CONFIG_NAME, Config, load_config, parse_config
 from spec_ledger.detect import is_folder_inside
+from spec_ledger.kits import load_kit, python_kit_directory
+from spec_ledger.signatures import DoesNotParse, Signature, functions_in
 
 AGENT_LINE = (
     "Read the ledger file (*.ledger.yaml) beside each spec. "
@@ -61,25 +62,29 @@ def config_text(specs: list[str], source_roots: list[str]) -> str:
 def draft_binding(root: Path, call: str) -> str:
     """A binding read from the function's signature, to paste under a clause and complete."""
     module, _, name = call.partition(":")
+    kit = load_kit(python_kit_directory())
     relative = Path(*module.split("."))
     candidates = (
         root / source_root / tail
         for source_root in load_config(root).source_roots
-        for tail in (relative.with_suffix(".py"), relative / "__init__.py")
+        for extension in kit.extensions
+        for tail in (relative.with_suffix(extension), relative / f"__init__{extension}")
     )
     path = next((candidate for candidate in candidates if candidate.is_file()), None)
     if path is None:
         raise ValueError(f"no module {module} under the source roots")
-    return _draft(path, call, name)
+    try:
+        signatures = functions_in(path.read_bytes(), kit)
+    except DoesNotParse as error:
+        raise ValueError(f"{path.name} does not parse") from error
+    return _draft(path, call, name, signatures)
 
 
-def _draft(path: Path, call: str, name: str) -> str:
-    tree = ast.parse(path.read_text(encoding="utf-8"))
-    function = next((n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name), None)
+def _draft(path: Path, call: str, name: str, signatures: list[Signature]) -> str:
+    function = next((each for each in signatures if each.name == name), None)
     if function is None:
         raise ValueError(f"no function {name} in {path.name}")
-    arguments = (*function.args.args, *function.args.kwonlyargs)
-    inputs = "".join(f"    {a.arg}: {_type(a.annotation)}\n" for a in arguments)
+    inputs = "".join(f"    {each.name}: {_type(each.annotation)}\n" for each in function.parameters)
     return (
         "binding:\n"
         f"  call: {call}\n"
@@ -91,6 +96,7 @@ def _draft(path: Path, call: str, name: str) -> str:
     )
 
 
-def _type(annotation: ast.expr | None) -> str:
-    written = "" if annotation is None else ast.unparse(annotation).rsplit(".", 1)[-1]
+def _type(annotation: str) -> str:
+    """The spec type for an annotation. A dotted name counts by its last part: datetime.date is date."""
+    written = "".join(annotation.split()).rsplit(".", 1)[-1]
     return YAML_TYPES.get(written, "{ type: TODO }")

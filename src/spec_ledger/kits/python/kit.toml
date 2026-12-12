@@ -10,3 +10,7 @@ source_roots = []
 build = "pip install --target /out/deps -r requirements.txt"
 run = "python -I /run/spec-ledger/kit/adapter.py"
 artefact = "/run/spec-ledger/source"
+# signatures: the tree-sitter query that finds functions and their parameters (drafting and suggestions).
+# grammar: the Python package whose language() the query runs against; bundled by packaging/.
+signatures = "signatures.scm"
+grammar = "tree_sitter_python"

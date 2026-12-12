@@ -16,18 +16,24 @@ def bindings_of_project(root: Path, config: Config) -> tuple[Binding, ...]:
     """Every binding in the project's ledgers. A ledger that cannot be read holds none."""
     found = []
     for spec in config.specs:
-        path = ledger_path(root, spec)
-        if not path.exists():
-            continue
-        try:
-            ledger = load_ledger(path)
-        except (LedgerError, OSError):
-            continue
-        for clause in ledger.clauses:
-            binding = binding_of(ledger, clause)
-            if binding is not None:
-                found.append(binding)
+        found.extend(_bindings_of_spec(root, spec))
     return tuple(found)
+
+
+def _bindings_of_spec(root: Path, spec: str) -> list[Binding]:
+    """The bindings in one spec's ledger, or none when the ledger is missing or cannot be read."""
+    path = ledger_path(root, spec)
+    if not path.exists():
+        return []
+    try:
+        ledger = load_ledger(path)
+    except (LedgerError, OSError):
+        return []
+    return [
+        binding
+        for binding in (binding_of(ledger, clause) for clause in ledger.clauses)
+        if binding is not None
+    ]
 
 
 def call_of(ledger: Ledger, clause: Clause) -> str:

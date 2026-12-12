@@ -121,9 +121,17 @@ def _call_for(kit: Kit, project: Path, source_roots: list[str], binding: Binding
 def _header_of(kit: Kit, project: Path, source_roots: list[str], module: str) -> tuple[int, str] | None:
     """The first header a module may be in, as its source root's index and its path under that root."""
     for root, source_root in enumerate(source_roots):
-        for candidate in module_files(kit, module):
-            if candidate.suffix in CPP_HEADER_SUFFIXES and (project / source_root / candidate).is_file():
-                return root, candidate.as_posix()
+        header = _header_under(kit, project / source_root, module)
+        if header is not None:
+            return root, header
+    return None
+
+
+def _header_under(kit: Kit, source_root: Path, module: str) -> str | None:
+    """The module's header under one source root, as a path relative to it, or None when there is none."""
+    for candidate in module_files(kit, module):
+        if candidate.suffix in CPP_HEADER_SUFFIXES and (source_root / candidate).is_file():
+            return candidate.as_posix()
     return None
 
 

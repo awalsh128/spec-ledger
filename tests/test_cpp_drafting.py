@@ -24,6 +24,7 @@ def project(tmp_path):
         "const std::string &s",
         "std::string& s",
     ],
+    ids=["by-value", "const-by-value", "const-reference", "const-reference-spaced", "mutable-reference"],
 )
 def test_a_string_parameter_in_any_spelling_is_drafted_as_str(project, parameter):
     (project / "src" / "text.h").write_text(f"#include <string>\nint size({parameter});\n", encoding="utf-8")

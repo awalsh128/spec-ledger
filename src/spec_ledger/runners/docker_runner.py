@@ -8,18 +8,17 @@ import tempfile
 import threading
 import tomllib
 import uuid
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 
 from spec_ledger.config import Config
+from spec_ledger.kits import load_kit, python_kit_directory
+from spec_ledger.runners.kit_runner import RUN_DIR, kit_run_command
 from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 
 BASE_IMAGE = "python:3.12-slim"
-RUN_DIR = "/run/spec-ledger"
-CONTAINER_SCRIPT = Path(__file__).with_name("container_runner.py")
 STARTED = '{"started": true}'  # the container script's first line
 OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes of replies kept in memory
-PROXY_VARIABLES = ("http_proxy", "https_proxy", "ftp_proxy", "no_proxy", "all_proxy")
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
@@ -42,6 +41,8 @@ class DockerRunner:
         self.config = config
         self.output_limit = output_limit
         self.build = build
+        self.kit = load_kit(python_kit_directory())
+        self._kit = self.kit  # the kit as run: its files copied into the workspace by __enter__
         self.source_modules: tuple[str, ...] = ()
         self._image: str | None = None
         self._image_failure: CannotStart | None = None
@@ -70,9 +71,12 @@ class DockerRunner:
         return self
 
     def _prepare(self, workspace: Path) -> None:
-        self._script = workspace / "runner.py"
-        shutil.copyfile(CONTAINER_SCRIPT, self._script)
-        self._script.chmod(0o644)
+        # The kit is copied, not mounted: a link inside it would point outside the mount.
+        kit_copy = workspace / "kit"
+        shutil.copytree(self.kit.directory, kit_copy)
+        self._kit = replace(self.kit, directory=kit_copy)
+        for path in (kit_copy, *kit_copy.rglob("*")):
+            path.chmod(0o755 if path.is_dir() else 0o644)
         self._copy = workspace / "source"
         self._copy.mkdir()
         modules = set()
@@ -139,19 +143,21 @@ class DockerRunner:
             "random_seed": seeds.random,
         }
         command = [
-            "docker", "run", "--rm", "-i", "--name", name, "--pull", "never",
-            "--network", "none", "--read-only", "--tmpfs", "/tmp",
-            "--memory", f"{limits.memory_mb}m", "--memory-swap", f"{limits.memory_mb}m",
-            "--pids-limit", "64", "--log-driver", "none",
-            "--user", "65534:65534", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--workdir", "/tmp",
-            "--env", f"PYTHONHASHSEED={seeds.hash}", "--env", "PYTHONDONTWRITEBYTECODE=1",
-            "--env", "TZ=UTC", "--env", "LC_ALL=C.UTF-8",
-            *_blank_proxies(),
-            "--volume", f"{self._copy}:{self.run_root}:ro",
-            "--volume", f"{self._script}:{RUN_DIR}/runner.py:ro",
-            image, "python", f"{RUN_DIR}/runner.py", json.dumps(settings),
-        ]  # fmt: skip
+            *kit_run_command(
+                self._kit,
+                image=image,
+                source=self._copy,
+                name=name,
+                limits=limits,
+                environment={
+                    "PYTHONHASHSEED": str(seeds.hash),
+                    "PYTHONDONTWRITEBYTECODE": "1",
+                    "TZ": "UTC",
+                    "LC_ALL": "C.UTF-8",
+                },
+            ),
+            json.dumps(settings),
+        ]
         stdin = "".join(f"{request}\n" for request in requests).encode()
         try:
             finished = _run_capped(command, stdin, limits.process_seconds, self.output_limit)
@@ -316,14 +322,6 @@ def _read_dependency_file(path: Path) -> str:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         raise CannotStart(f"{path.name} cannot be read: {error}") from error
-
-
-def _blank_proxies() -> list[str]:
-    """Docker can pass the user's proxy settings, credentials included, into a container."""
-    arguments = []
-    for name in PROXY_VARIABLES:
-        arguments += ["--env", f"{name}=", "--env", f"{name.upper()}="]
-    return arguments
 
 
 @dataclass(frozen=True)

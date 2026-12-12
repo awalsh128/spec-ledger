@@ -9,8 +9,13 @@ SOURCE = Path(SPECPATH).parent / "src"
 analysis = Analysis(
     [str(SOURCE / "spec_ledger" / "__main__.py")],
     pathex=[str(SOURCE)],
-    # docker_runner copies this script into each run by path, so it ships as a source file.
-    datas=[(str(SOURCE / "spec_ledger" / "runners" / "container_runner.py"), "spec_ledger/runners")]
+    # docker_runner copies the Python kit (its kit.toml and adapter) into each run by path, so both ship as
+    # source files. The adapter is a link to container_runner.py; the bundler copies the file it names.
+    datas=[
+        (str(SOURCE / "spec_ledger" / "runners" / "container_runner.py"), "spec_ledger/runners"),
+        (str(SOURCE / "spec_ledger" / "kits" / "python" / "kit.toml"), "spec_ledger/kits/python"),
+        (str(SOURCE / "spec_ledger" / "kits" / "python" / "adapter.py"), "spec_ledger/kits/python"),
+    ]
     # `spec-ledger --version` reads the installed package's metadata.
     + copy_metadata("spec-ledger"),
     # The language server and the commands are imported lazily by the CLI.

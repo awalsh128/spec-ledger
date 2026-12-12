@@ -27,11 +27,15 @@ class Keys:
     check_hash: str
     env_hash: str
     oracle_version: str
+    # Of the compiled output the result ran on. Empty for a kit with no build step, and for evidence
+    # recorded before this key existed.
+    build_hash: str = ""
 
     def changed_since(self, earlier: "Keys") -> tuple[str, ...]:
         """The names, for a person, of the keys that differ from `earlier`."""
         names = {"code_hash": "code", "check_hash": "records", "env_hash": "environment"}
         names["oracle_version"] = "oracle version"
+        names["build_hash"] = "build"
         return tuple(label for key, label in names.items() if getattr(self, key) != getattr(earlier, key))
 
 

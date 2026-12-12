@@ -3,12 +3,13 @@ checks, and the adapter that runs inside the container. The core reads the kit; 
 
 import tomllib
 from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from pathlib import Path
 
 REQUIRED_FIELDS = ("name", "extensions", "source_roots", "build", "run", "artefact")
 # Needed only to draft bindings: the tree-sitter query file in the kit, and the grammar package that parses
 # it.
-OPTIONAL_FIELDS = ("signatures", "grammar")
+OPTIONAL_FIELDS = ("signatures", "grammar", "image", "types")
 
 
 class KitError(Exception):
@@ -29,11 +30,27 @@ class Kit:
     directory: Path
     signatures: str | None = None
     grammar: str | None = None
+    image: str | None = None  # the base image both containers start from, pinned by digest
+    # Drafting: the language's type names mapped to the spec type text a binding gets for them.
+    types: dict[str, str] = dataclass_field(default_factory=dict)
+
+
+def kit_directory(name: str) -> Path:
+    """The kit of that name that ships with the package."""
+    return Path(__file__).with_name(name)
+
+
+SHIPPED_KITS = ("python", "typescript")
+
+
+def shipped_kits() -> list[Kit]:
+    """Every kit that ships with the package, in the order of SHIPPED_KITS."""
+    return [load_kit(kit_directory(name)) for name in SHIPPED_KITS]
 
 
 def python_kit_directory() -> Path:
     """The Python kit that ships with the package."""
-    return Path(__file__).with_name("python")
+    return kit_directory("python")
 
 
 def load_kit(directory: Path) -> Kit:
@@ -64,6 +81,8 @@ def load_kit(directory: Path) -> Kit:
         directory=directory,
         signatures=_text(path, document, "signatures") if "signatures" in document else None,
         grammar=_text(path, document, "grammar") if "grammar" in document else None,
+        image=_text(path, document, "image") if "image" in document else None,
+        types=_table(path, document, "types") if "types" in document else {},
     )
 
 
@@ -72,6 +91,13 @@ def _text(path: Path, document: dict, field: str) -> str:
     if not isinstance(value, str):
         raise KitError(f"{path}: {field} must be a string")
     return value
+
+
+def _table(path: Path, document: dict, field: str) -> dict[str, str]:
+    value = document[field]
+    if not isinstance(value, dict) or not all(isinstance(item, str) for item in value.values()):
+        raise KitError(f"{path}: {field} must be a table of strings")
+    return dict(value)
 
 
 def _texts(path: Path, document: dict, field: str) -> tuple[str, ...]:

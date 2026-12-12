@@ -149,7 +149,7 @@ def test_check_clause_request_holds_the_inputs_and_never_the_expected_values(mak
     check_clause(make_ledger(), "c1", runner)  # O2.23
 
     request = runner.requests[0]
-    assert set(request) == {"id", "call", "inputs"}
+    assert set(request) == {"id", "call", "inputs", "outputs"}
     assert request["call"] == "pricing:price"
     assert set(request["inputs"]) == {"tier", "subtotal", "coupon_pct"}
     assert "144" not in json.dumps(request) and "56" not in json.dumps(request["inputs"])

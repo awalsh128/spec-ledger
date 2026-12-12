@@ -16,6 +16,9 @@ analysis = Analysis(
         (str(SOURCE / "spec_ledger" / "kits" / "python" / "kit.toml"), "spec_ledger/kits/python"),
         (str(SOURCE / "spec_ledger" / "kits" / "python" / "adapter.py"), "spec_ledger/kits/python"),
         (str(SOURCE / "spec_ledger" / "kits" / "python" / "signatures.scm"), "spec_ledger/kits/python"),
+        (str(SOURCE / "spec_ledger" / "kits" / "typescript" / "kit.toml"), "spec_ledger/kits/typescript"),
+        (str(SOURCE / "spec_ledger" / "kits" / "typescript" / "adapter.ts"), "spec_ledger/kits/typescript"),
+        (str(SOURCE / "spec_ledger" / "kits" / "typescript" / "signatures.scm"), "spec_ledger/kits/typescript"),
     ]
     # `spec-ledger --version` reads the installed package's metadata.
     + copy_metadata("spec-ledger"),
@@ -24,7 +27,7 @@ analysis = Analysis(
     hiddenimports=collect_submodules("spec_ledger")
     + collect_submodules("pygls")
     + collect_submodules("lsprotocol")
-    + ["tree_sitter_python"],
+    + ["tree_sitter_python", "tree_sitter_typescript"],
 )
 archive = PYZ(analysis.pure)
 executable = EXE(

@@ -45,7 +45,7 @@ class FunctionRunner:
         lines, batch = [], []
         for line in requests:
             request = json.loads(line)
-            assert set(request) == {"id", "call", "inputs"}
+            assert set(request) == {"id", "call", "inputs", "outputs"}
             inputs = {name: decode(value) for name, value in request["inputs"].items()}
             batch.append(inputs)
             reply = {"id": request["id"], "modules": {"pricing": f"{RUN_ROOT}/pricing.py"}}

@@ -11,9 +11,10 @@ from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, NamedTuple
 
 from spec_ledger.judging.compare import Mismatch, canonical, decode, encode
+from spec_ledger.protocol import request_line
+from spec_ledger.runners.runner import SEED_LIMIT, CannotStart, Runner, Seeds
 from spec_ledger.spec.ledger import Binding, Example, Ledger
 from spec_ledger.spec.records import RAISES, accepted_examples, binding_of, clause_by_id, record_errors
-from spec_ledger.runners.runner import SEED_LIMIT, CannotStart, Runner, Seeds
 from spec_ledger.spec.values import ValueType, parse_value
 
 if TYPE_CHECKING:
@@ -155,7 +156,7 @@ def _check_example(
         name: encode(value_type, parse_value(value_type, example.given[name]))
         for name, value_type in binding.inputs.items()
     }
-    request = json.dumps({"id": "1", "call": binding.call, "inputs": inputs})
+    request = request_line("1", binding.call, inputs, binding.outputs)
     drawn = rng.sample(range(1, SEED_LIMIT), 2 * REPEATS)
 
     runs = []

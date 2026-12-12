@@ -62,8 +62,16 @@ def functions_in(source: bytes, kit: Kit) -> list[Signature]:
 def _compiled(grammar: str, query_text: str) -> tuple[Parser, Query]:
     """The parser and the query for a grammar, built once per grammar and query text."""
     # The grammar is a package named in the kit, so the packaged binary must bundle it (packaging/).
-    language = Language(importlib.import_module(grammar).language())
+    language = Language(_language(grammar))
     return Parser(language), Query(language, query_text)
+
+
+def _language(grammar: str):
+    """The grammar's language object. The kit names a module, and optionally the attribute that builds the
+    language (`tree_sitter_typescript:language_typescript`); without one, the module's `language()`."""
+    module_name, _, attribute = grammar.partition(":")
+    module = importlib.import_module(module_name)
+    return (getattr(module, attribute) if attribute else module.language)()
 
 
 def _signature(captures: dict, parameters: dict) -> Signature:
@@ -87,8 +95,9 @@ def _is_plain(captures: dict) -> bool:
     """Async functions are left out: they are not what a binding can call directly."""
     # The grammar puts the `async` keyword first in an async definition.
     definition = captures["function"][0]
-    while definition.type == "decorated_definition":
-        definition = definition.child_by_field_name("definition")
+    while definition.type in ("decorated_definition", "export_statement"):
+        field = "definition" if definition.type == "decorated_definition" else "declaration"
+        definition = definition.child_by_field_name(field)
     return definition.children[0].type != "async"
 
 

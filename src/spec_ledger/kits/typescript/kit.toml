@@ -1,0 +1,22 @@
+# The TypeScript kit. The core reads these fields; the adapter (adapter.ts, next to this file) runs in the
+# container under Node's type stripping, so user code must be erasable TypeScript: no enum, namespace or
+# parameter properties, and relative imports written with their .ts extension.
+#
+# source_roots: empty means "use the source_roots of the project's spec-ledger.yaml".
+# build: the dependency install run in the build container, from package.json and package-lock.json.
+# run: the command inside the check container. The core appends one argument: the settings as JSON.
+# image: the Node image both containers start from, pinned by digest.
+name = "typescript"
+extensions = [".ts"]
+source_roots = []
+build = "npm ci --ignore-scripts --no-audit --no-fund"
+run = "node --experimental-strip-types /run/spec-ledger/kit/adapter.ts"
+artefact = "/run/spec-ledger/source"
+image = "node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
+signatures = "signatures.scm"
+grammar = "tree_sitter_typescript:language_typescript"
+
+# types: how drafting writes each annotation. number is left as TODO: it may be an int or a float.
+[types]
+string = "{ type: str }"
+boolean = "{ type: bool }"

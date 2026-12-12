@@ -5,15 +5,43 @@ no reply at all is missing, which is never a pass.
 """
 
 import json
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
+
+from spec_ledger.spec.values import ValueType
 
 CRASH = "crash"
 MISSING = "missing"
 
 
-def request_line(case_id: str, call: str, inputs: dict) -> str:
-    """The one-line request for a case: exactly its id, the function to call and the encoded inputs."""
-    return json.dumps({"id": case_id, "call": call, "inputs": inputs})
+def request_line(
+    case_id: str, call: str, inputs: dict, outputs: Mapping[str, ValueType] | None = None
+) -> str:
+    """The one-line request for a case: its id, the function to call, the encoded inputs and, when given, the
+    declared type of each output. A kit that returns plain values (TypeScript) needs the declared types to tag
+    what it returns; the Python kit ignores them."""
+    request = {"id": case_id, "call": call, "inputs": inputs}
+    if outputs is not None:
+        request["outputs"] = output_descriptors(outputs)
+    return json.dumps(request)
+
+
+def output_descriptors(outputs: Mapping[str, ValueType]) -> dict:
+    """Each declared output as a JSON type descriptor: its type name, and for list, optional and record the
+    parts it is made of."""
+    return {name: _descriptor(value_type) for name, value_type in outputs.items()}
+
+
+def _descriptor(value_type: ValueType) -> dict:
+    described: dict = {"type": value_type.name}
+    if value_type.name == "list":
+        described["items"] = _descriptor(value_type.items)
+    elif value_type.name == "optional":
+        described["of"] = _descriptor(value_type.of)
+    elif value_type.name == "record":
+        described["fields"] = {name: _descriptor(part) for name, part in value_type.fields.items()}
+    elif value_type.name == "enum":
+        described["values"] = list(value_type.values)
+    return described
 
 
 def replies_for_batch(case_ids: Sequence[str], lines: Sequence[str], failure: str | None) -> dict[str, dict]:

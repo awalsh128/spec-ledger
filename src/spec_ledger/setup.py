@@ -7,24 +7,13 @@ from ruamel.yaml import YAML
 
 from spec_ledger.config import CONFIG_NAME, Config, load_config, parse_config
 from spec_ledger.detect import is_folder_inside
-from spec_ledger.kits import load_kit, python_kit_directory
+from spec_ledger.kits import Kit, shipped_kits
 from spec_ledger.signatures import DoesNotParse, Signature, functions_in
 
 AGENT_LINE = (
     "Read the ledger file (*.ledger.yaml) beside each spec. "
     "Do not edit a spec, its ledger or its failures file."
 )
-YAML_TYPES = {
-    "bool": "{ type: bool }",
-    "int": "{ type: int }",
-    "float": "{ type: float, places: TODO }",
-    "str": "{ type: str }",
-    "Decimal": "{ type: decimal, places: TODO }",
-    "date": "{ type: date }",
-    "datetime": "{ type: datetime }",
-}
-
-
 def init_project(root: Path, specs: list[str], source_roots: list[str]) -> Path:
     """Write the configuration file. Raises ValueError rather than replace one, and ConfigError, writing
     nothing, when the specs do not resolve."""
@@ -62,41 +51,43 @@ def config_text(specs: list[str], source_roots: list[str]) -> str:
 def draft_binding(root: Path, call: str) -> str:
     """A binding read from the function's signature, to paste under a clause and complete."""
     module, _, name = call.partition(":")
-    kit = load_kit(python_kit_directory())
     relative = Path(*module.split("."))
     candidates = (
-        root / source_root / tail
+        (root / source_root / tail, kit)
+        for kit in shipped_kits()
         for source_root in load_config(root).source_roots
         for extension in kit.extensions
         for tail in (relative.with_suffix(extension), relative / f"__init__{extension}")
     )
-    path = next((candidate for candidate in candidates if candidate.is_file()), None)
-    if path is None:
+    found = next(((candidate, kit) for candidate, kit in candidates if candidate.is_file()), None)
+    if found is None:
         raise ValueError(f"no module {module} under the source roots")
+    path, kit = found
     try:
         signatures = functions_in(path.read_bytes(), kit)
     except DoesNotParse as error:
         raise ValueError(f"{path.name} does not parse") from error
-    return _draft(path, call, name, signatures)
+    return _draft(path, call, name, signatures, kit)
 
 
-def _draft(path: Path, call: str, name: str, signatures: list[Signature]) -> str:
+def _draft(path: Path, call: str, name: str, signatures: list[Signature], kit: Kit) -> str:
     function = next((each for each in signatures if each.name == name), None)
     if function is None:
         raise ValueError(f"no function {name} in {path.name}")
-    inputs = "".join(f"    {each.name}: {_type(each.annotation)}\n" for each in function.parameters)
+    inputs = "".join(f"    {each.name}: {_type(each.annotation, kit)}\n" for each in function.parameters)
     return (
         "binding:\n"
         f"  call: {call}\n"
         "  inputs:   # add the domain: min, max, values\n"
         f"{inputs}"
         "  outputs:\n"
-        f"    result: {_type(function.returns)}   # name each output field\n"
+        f"    result: {_type(function.returns, kit)}   # name each output field\n"
         "  errors: []\n"
     )
 
 
-def _type(annotation: str) -> str:
-    """The spec type for an annotation. A dotted name counts by its last part: datetime.date is date."""
+def _type(annotation: str, kit: Kit) -> str:
+    """The spec type for an annotation, from the kit's `types` table. A dotted name counts by its last part:
+    datetime.date is date. A name the table does not know is left for the person."""
     written = "".join(annotation.split()).rsplit(".", 1)[-1]
-    return YAML_TYPES.get(written, "{ type: TODO }")
+    return kit.types.get(written, "{ type: TODO }")

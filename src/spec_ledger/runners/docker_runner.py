@@ -59,6 +59,8 @@ class DockerRunner:
         self._kit = self.kit  # the kit as run: its files copied into the workspace by __enter__
         # Compile outputs by key, shared by the runners of one check so that each project compiles once.
         self._compiled = compiled if compiled is not None else {}
+        # Of the compiled output the last run used; empty when the kit has no build step or no run has built.
+        self.build_hash = ""
         # The ledger's bindings for this kit, which a kit's glue is written from before it compiles.
         self.bindings = tuple(bindings)
         self.source_modules: tuple[str, ...] = ()
@@ -160,6 +162,7 @@ class DockerRunner:
         was not found; in that last case the module has already been imported."""
         image = self._built_image()
         output = self._compiled_output(image) if self.kit.compile else None
+        self.build_hash = _hash_tree(output) if output is not None else ""
         name = f"spec-ledger-{uuid.uuid4().hex}"
         limits = self.config.limits
         roots = [f"{self.run_root}/{number}" for number in range(len(self.config.source_roots))]

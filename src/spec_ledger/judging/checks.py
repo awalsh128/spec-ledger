@@ -166,7 +166,7 @@ def _record(
                 clause=run.clause,
                 result=run.result,
                 detail=run.detail,
-                keys=Keys(run.code_hash, run.check_hash, run.env_hash, run.oracle_version),
+                keys=Keys(run.code_hash, run.check_hash, run.env_hash, run.oracle_version, run.build_hash),
                 runs=tuple(asdict(seeds) for seeds in outcome.seeds),
                 checked_at=now.isoformat(),
                 kind=run.kind,
@@ -220,7 +220,16 @@ def _ran(base: ClauseRun, outcome, runner: Runner, **found) -> ClauseRun:
         environment = runner.environment_hash()
     except CannotStart:
         environment = "unknown"  # never equal to a current one
-    return replace(base, result=outcome.result, code_hash=runner.code_hash, env_hash=environment, **found)
+    # A runner for a kit with no build step has no build_hash; the fakes the tests use have none either.
+    build_hash = getattr(runner, "build_hash", "")
+    return replace(
+        base,
+        result=outcome.result,
+        code_hash=runner.code_hash,
+        env_hash=environment,
+        build_hash=build_hash,
+        **found,
+    )
 
 
 def _recorded_property(

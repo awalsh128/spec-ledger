@@ -65,6 +65,7 @@ class ClauseRun:
     sequences: dict[str, dict] = field(default_factory=dict)  # a new failing sequence for each name
     replay_failed: tuple[str, ...] = ()  # names whose stored sequences did not pass again
     stale: tuple[str, ...] = ()  # examples of stale picks: unused, but not gone (Q-184)
+    build_hash: str = ""  # of the compiled output that ran; kept in the evidence only
 
 
 def after_run(entry: Failure | None, run: ClauseRun, now: datetime) -> Failure | None:

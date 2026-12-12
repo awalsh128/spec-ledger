@@ -1,0 +1,74 @@
+"""Language kits. A kit is a directory holding a `kit.toml` that says how to build and run one language's
+checks, and the adapter that runs inside the container. The core reads the kit; it names no language."""
+
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+
+REQUIRED_FIELDS = ("name", "extensions", "source_roots", "build", "run", "artefact")
+
+
+class KitError(Exception):
+    """A kit that cannot be loaded. The message names the file and the field."""
+
+
+@dataclass(frozen=True)
+class Kit:
+    """One loaded kit. `directory` is where its files sit; `run` is the command inside the container, which
+    the core runs with the kit directory mounted at /run/spec-ledger/kit."""
+
+    name: str
+    extensions: tuple[str, ...]
+    source_roots: tuple[str, ...]
+    build: str
+    run: str
+    artefact: str
+    directory: Path
+
+
+def python_kit_directory() -> Path:
+    """The Python kit that ships with the package."""
+    return Path(__file__).with_name("python")
+
+
+def load_kit(directory: Path) -> Kit:
+    """The kit in `directory`. Raises KitError, naming the file and field, when kit.toml is missing, is not
+    TOML, has a field the kit format does not know, or lacks a required field."""
+    path = directory / "kit.toml"
+    try:
+        document = tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError as error:
+        raise KitError(f"{path}: kit.toml is missing") from error
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
+        raise KitError(f"{path}: kit.toml cannot be read: {error}") from error
+
+    unknown = sorted(document.keys() - set(REQUIRED_FIELDS))
+    if unknown:
+        raise KitError(f"{path}: unknown field {', '.join(unknown)}")
+    missing = [field for field in REQUIRED_FIELDS if field not in document]
+    if missing:
+        raise KitError(f"{path}: missing field {', '.join(missing)}")
+
+    return Kit(
+        name=_text(path, document, "name"),
+        extensions=_texts(path, document, "extensions"),
+        source_roots=_texts(path, document, "source_roots"),
+        build=_text(path, document, "build"),
+        run=_text(path, document, "run"),
+        artefact=_text(path, document, "artefact"),
+        directory=directory,
+    )
+
+
+def _text(path: Path, document: dict, field: str) -> str:
+    value = document[field]
+    if not isinstance(value, str):
+        raise KitError(f"{path}: {field} must be a string")
+    return value
+
+
+def _texts(path: Path, document: dict, field: str) -> tuple[str, ...]:
+    value = document[field]
+    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+        raise KitError(f"{path}: {field} must be a list of strings")
+    return tuple(value)

@@ -1,0 +1,12 @@
+# The Python kit. The core reads these fields; the adapter (adapter.py, next to this file) runs in the container.
+#
+# source_roots: empty means "use the source_roots of the project's spec-ledger.yaml".
+# build: the dependency install the core runs in the build container. PR 1 still runs it from Python code;
+#        the field records the command for the kit format.
+# run: the command inside the check container. The core appends one argument: the settings as JSON.
+name = "python"
+extensions = [".py"]
+source_roots = []
+build = "pip install --target /out/deps -r requirements.txt"
+run = "python -I /run/spec-ledger/kit/adapter.py"
+artefact = "/run/spec-ledger/source"

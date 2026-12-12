@@ -13,3 +13,5 @@ for entry in /run/spec-ledger/*; do
 done
 cp -R /run/spec-ledger/sources/. /work/
 sh ./gradlew --offline --no-daemon --console=plain --init-script /run/spec-ledger/kit/export.gradle specLedgerExport
+# The host reads the output to hash it (D-241). Copied jars keep the cache's modes, which need not be readable.
+find /run/spec-ledger/out -mindepth 1 -exec chmod a+rX {} +

@@ -161,8 +161,7 @@ class DockerRunner:
         the image cannot be built, the container does not start, or a lone reply says the function
         was not found; in that last case the module has already been imported."""
         image = self._built_image()
-        output = self._compiled_output(image) if self.kit.compile else None
-        self.build_hash = _hash_tree(output) if output is not None else ""
+        output, self.build_hash = self._compiled_output(image) if self.kit.compile else (None, "")
         name = f"spec-ledger-{uuid.uuid4().hex}"
         limits = self.config.limits
         roots = [f"{self.run_root}/{number}" for number in range(len(self.config.source_roots))]
@@ -212,12 +211,14 @@ class DockerRunner:
             _raise_if_cannot_start(replies[0])
         return RunnerOutput(replies, None)
 
-    def _compiled_output(self, image: str) -> Path:
-        """The directory the kit's compile step wrote for this project, compiling first if no runner has."""
+    def _compiled_output(self, image: str) -> tuple[Path, str]:
+        """The directory the kit's compile step wrote for this project, with its hash, compiling first if no
+        runner has."""
         glue = generate(self.kit, self.project, self.config.source_roots, self.bindings)
         key = (image, self.code_hash, self.kit.compile, glue)
         if key not in self._compiled:
-            self._compiled[key] = self._compile(image, glue)
+            output = self._compile(image, glue)
+            self._compiled[key] = (output, _hash_tree(output))
         return self._compiled[key]
 
     def _compile(self, image: str, glue: Glue | None) -> Path:

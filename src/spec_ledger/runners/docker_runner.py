@@ -19,6 +19,10 @@ from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 BASE_IMAGE = "python:3.12-slim"
 STARTED = '{"started": true}'  # the container script's first line
 OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes of replies kept in memory
+# A compile is not a run of project code: a cold Gradle build on a slow machine takes far longer than a case.
+COMPILE_SECONDS = 600
+# A kit build fetches its dependencies over the network, which fails now and then.
+KIT_BUILD_ATTEMPTS = 3
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
@@ -136,7 +140,9 @@ class DockerRunner:
         """
         image = self._built_image()
         try:
-            found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True)
+            found = subprocess.run(
+                ["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True
+            )
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if found.returncode != 0:
@@ -221,7 +227,7 @@ class DockerRunner:
         name = f"spec-ledger-compile-{uuid.uuid4().hex}"
         command = kit_compile_command(self._kit, image=image, tree=tree, output=output, name=name)
         try:
-            finished = _run_capped(command, b"", self.config.limits.process_seconds, self.output_limit)
+            finished = _run_capped(command, b"", COMPILE_SECONDS, self.output_limit)
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if finished.stopped:
@@ -285,17 +291,22 @@ class DockerRunner:
             f"{environment}WORKDIR {RUN_DIR}\nCOPY . {RUN_DIR}/\nRUN {self.kit.build}\n",
             encoding="utf-8",
         )
-        return self._docker_build(context)
+        return self._docker_build(context, attempts=KIT_BUILD_ATTEMPTS)
 
-    def _docker_build(self, context: Path) -> str:
+    def _docker_build(self, context: Path, attempts: int = 1) -> str:
+        """Builds the image, trying again up to `attempts` times. The last failure is the one reported."""
         command = ["docker", "build", "--quiet", "--tag", self._image_tag(), str(context)]
-        try:
-            build = subprocess.run(command, capture_output=True)
-        except OSError as error:
-            raise CannotStart(f"Docker cannot be run: {error}") from error
-        if build.returncode != 0:
-            raise CannotStart(f"the image did not build: {_last_line(build.stderr)}")
-        return build.stdout.decode().strip()
+        failure: CannotStart | None = None
+        for _ in range(attempts):
+            try:
+                build = subprocess.run(command, capture_output=True)
+            except OSError as error:
+                raise CannotStart(f"Docker cannot be run: {error}") from error
+            if build.returncode == 0:
+                return build.stdout.decode().strip()
+            failure = CannotStart(f"the image did not build: {_last_line(build.stderr)}")
+        assert failure is not None
+        raise failure
 
     def _find_image(self) -> str:
         """The image a building runner tagged for these dependency files; never builds or pulls one."""
@@ -303,7 +314,9 @@ class DockerRunner:
             return self.base_image
         tag = self._image_tag()
         try:
-            found = subprocess.run(["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True)
+            found = subprocess.run(
+                ["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True
+            )
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if found.returncode != 0:
@@ -347,7 +360,8 @@ def _hash_tree(directory: Path) -> str:
 
 def _hash_files(base: Path, files: set[Path]) -> str:
     entries = [
-        [path.relative_to(base).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()] for path in sorted(files)
+        [path.relative_to(base).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()]
+        for path in sorted(files)
     ]
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
 

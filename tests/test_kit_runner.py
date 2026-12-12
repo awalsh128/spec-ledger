@@ -9,7 +9,7 @@ from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.runners.kit_runner import COMPILE_MEMORY_MB, kit_compile_command, kit_run_command
 
 from spec_ledger.config import load_config
-from spec_ledger.runners.docker_runner import STARTED, DockerRunner
+from spec_ledger.runners.docker_runner import COMPILE_SECONDS, KIT_BUILD_ATTEMPTS, STARTED, DockerRunner
 from spec_ledger.runners.runner import CannotStart, Seeds
 
 
@@ -165,3 +165,48 @@ def test_the_run_container_mounts_the_compile_output(jvm_project, monkeypatch):
 
     run_command = next(command for command in commands if not is_compile(command))
     assert any(word.endswith("/run/spec-ledger/out:ro") for word in run_command)
+
+
+def test_a_kit_build_that_fails_once_is_tried_again(jvm_project, monkeypatch):
+    outcomes = iter([(1, b"", b"network reset\n"), (0, b"sha256:built\n", b"")])
+    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, *next(outcomes)))
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+
+    with runner:
+        image = runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
+
+    assert image == "sha256:built"
+
+
+def test_a_kit_build_that_keeps_failing_reports_its_last_error(jvm_project, monkeypatch):
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **k: subprocess.CompletedProcess(a, 1, b"", b"first\n"),
+    )
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+
+    with runner, pytest.raises(CannotStart, match="the image did not build: first"):
+        runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
+
+
+def test_the_compile_has_its_own_time_limit_longer_than_a_run(jvm_project, monkeypatch):
+    seconds_given = []
+
+    def capped(command, stdin, seconds, limit):
+        seconds_given.append(seconds)
+        return FakeFinished()
+
+    monkeypatch.setattr("spec_ledger.runners.docker_runner._run_capped", capped)
+    config = load_config(jvm_project)
+    runner = DockerRunner(jvm_project, config, kit=java_kit())
+    with runner:
+        runner._compile("image")
+
+    assert seconds_given == [COMPILE_SECONDS]
+    assert config.limits.process_seconds < COMPILE_SECONDS
+
+
+class FakeFinished:
+    stopped = None
+    status = 0

@@ -326,6 +326,37 @@ std::string signalName(int signal) {
 }
 
 // Runs one case in a child process, which writes its reply down a pipe. Returns the reply line.
+// How reading a case's reply ended: the child closed its end, its time ran out, or polling failed.
+enum class ReadOutcome { Closed, TimedOut, Failed };
+
+// Reads the child's reply until it closes the pipe or the case's time runs out.
+ReadOutcome readReply(int fd, int caseSeconds, std::string& received) {
+    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(caseSeconds);
+    char buffer[4096];
+    while (true) {
+        auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        if (left.count() <= 0) {
+            return ReadOutcome::TimedOut;
+        }
+        pollfd watch{fd, POLLIN, 0};
+        int ready = poll(&watch, 1, static_cast<int>(left.count()));
+        if (ready < 0 && errno == EINTR) {
+            continue;
+        }
+        if (ready == 0) {
+            return ReadOutcome::TimedOut;
+        }
+        if (ready < 0) {
+            return ReadOutcome::Failed;  // the child is stopped and the case reports as a crash
+        }
+        ssize_t got = read(fd, buffer, sizeof buffer);
+        if (got <= 0) {
+            return ReadOutcome::Closed;
+        }
+        received.append(buffer, static_cast<std::size_t>(got));
+    }
+}
+
 std::string runCase(const Entry& entry, const std::string& id, const Inputs& inputs,
                     const std::vector<std::string>& roots, int caseSeconds) {
     int fds[2];
@@ -357,41 +388,16 @@ std::string runCase(const Entry& entry, const std::string& id, const Inputs& inp
     close(fds[1]);
 
     std::string received;
-    bool timedOut = false;
-    bool closed = false;  // the child closed its end: it finished, or died
-    auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(caseSeconds);
-    char buffer[4096];
-    while (!closed) {
-        auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
-        if (left.count() <= 0) {
-            timedOut = true;
-            break;
-        }
-        pollfd watch{fds[0], POLLIN, 0};
-        int ready = poll(&watch, 1, static_cast<int>(left.count()));
-        if (ready < 0 && errno == EINTR) {
-            continue;
-        }
-        if (ready <= 0) {
-            timedOut = ready == 0;
-            break;  // a poll error is treated as a timeout, and the child is stopped
-        }
-        ssize_t got = read(fds[0], buffer, sizeof buffer);
-        if (got <= 0) {
-            closed = true;
-        } else {
-            received.append(buffer, static_cast<std::size_t>(got));
-        }
-    }
+    ReadOutcome outcome = readReply(fds[0], caseSeconds, received);
     close(fds[0]);
-    if (!closed) {
+    if (outcome != ReadOutcome::Closed) {
         kill(child, SIGKILL);
     }
     int status = 0;
     waitpid(child, &status, 0);
 
     std::string line;
-    if (timedOut) {
+    if (outcome == ReadOutcome::TimedOut) {
         serialize(replyWithout(entry, id, roots, "timeout", "the case ran past its time limit"), line);
         return line;
     }

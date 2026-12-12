@@ -71,9 +71,7 @@ class Check:
     fix: str = ""
 
 
-def run_doctor(
-    project: Path, probe: Probe, python_version: tuple[int, int] = sys.version_info[:2]
-) -> list[Check]:
+def run_doctor(project: Path, probe: Probe, python_version: tuple[int, int] = sys.version_info[:2]) -> list[Check]:
     """Every check, in the order a person should fix them. A check that depends on an earlier failure is skipped."""
     docker = _docker(probe)
     image = _image(probe) if docker.status == "ok" else _skipped("image", "Docker is not reachable")
@@ -96,11 +94,8 @@ def _build_system(project: Path) -> list[Check]:
         config = load_config(project)
     except (ConfigError, OSError):
         return []
-    sources = [path for root in config.source_roots for path in (project / root).rglob("*") if path.is_file()]
-    if not any(path.suffix in (".cpp", ".cc") for path in sources):
-        return []
     found = build_files(project, list(config.source_roots))
-    if not found:
+    if not found or not _has_cpp_source(project, config.source_roots):
         return []
     return [
         Check(
@@ -113,18 +108,22 @@ def _build_system(project: Path) -> list[Check]:
     ]
 
 
+def _has_cpp_source(project: Path, source_roots: tuple[str, ...]) -> bool:
+    """Whether a C++ source file exists under the source roots, stopping at the first one found."""
+    return any(
+        path.suffix in (".cpp", ".cc")
+        for root in source_roots
+        for path in (project / root).rglob("*")
+        if path.is_file()
+    )
+
+
 def _python(version: tuple[int, int]) -> Check:
     found = f"{version[0]}.{version[1]}"
     if version >= MINIMUM_PYTHON:
         return Check("python", "ok", True, f"Python {found}")
     wanted = ".".join(map(str, MINIMUM_PYTHON))
-    return Check(
-        "python",
-        "failed",
-        True,
-        f"Python {found} is older than {wanted}",
-        f"uv run --python {wanted} spec-ledger doctor",
-    )
+    return Check("python", "failed", True, f"Python {found} is older than {wanted}", f"uv run --python {wanted} spec-ledger doctor")
 
 
 def _git(project: Path, probe: Probe) -> Check:
@@ -133,13 +132,7 @@ def _git(project: Path, probe: Probe) -> Check:
         return Check("git", "failed", False, "git did not run", "install git (https://git-scm.com/downloads)")
     if found.returncode == 0:
         return Check("git", "ok", False, "inside a git repository")
-    return Check(
-        "git",
-        "failed",
-        False,
-        "not a git repository, so there is nothing to commit the ledger to",
-        f"git -C {project} init",
-    )
+    return Check("git", "failed", False, "not a git repository, so there is nothing to commit the ledger to", f"git -C {project} init")
 
 
 def _docker(probe: Probe) -> Check:
@@ -147,23 +140,10 @@ def _docker(probe: Probe) -> Check:
     if found is not None and found.returncode == 0:
         return Check("docker", "ok", True, "Docker is reachable")
     if found is None:
-        return Check(
-            "docker",
-            "failed",
-            True,
-            "docker did not run (not installed, or too slow to answer)",
-            "install Docker (https://docs.docker.com/get-docker/) or wait for it to start, then run: docker version",
-        )
-    reason = (
-        found.stderr.strip().splitlines()[-1] if found.stderr.strip() else "the Docker daemon did not answer"
-    )
-    return Check(
-        "docker",
-        "failed",
-        True,
-        reason,
-        "start Docker (Docker Desktop, or on Linux: sudo systemctl start docker), then run: docker version",
-    )
+        return Check("docker", "failed", True, "docker did not run (not installed, or too slow to answer)",
+                     "install Docker (https://docs.docker.com/get-docker/) or wait for it to start, then run: docker version")
+    reason = found.stderr.strip().splitlines()[-1] if found.stderr.strip() else "the Docker daemon did not answer"
+    return Check("docker", "failed", True, reason, "start Docker (Docker Desktop, or on Linux: sudo systemctl start docker), then run: docker version")
 
 
 def _image(probe: Probe) -> Check:
@@ -180,18 +160,13 @@ def _network(probe: Probe) -> Check:
     if probe.can_reach(REGISTRY_HOST, 443):
         return Check("network", "ok", False, f"{REGISTRY_HOST} is reachable")
     return Check(
-        "network",
-        "failed",
-        False,
-        f"{REGISTRY_HOST} is not directly reachable (a proxy or mirror may still work)",
+        "network", "failed", False, f"{REGISTRY_HOST} is not directly reachable (a proxy or mirror may still work)",
         f"if `docker pull {BASE_IMAGE}` fails, check your connection or proxy",
     )
 
 
 def _network_not_needed(image: Check) -> Check:
-    return _skipped(
-        "network", "not needed: the image is present" if image.status == "ok" else "Docker is not reachable"
-    )
+    return _skipped("network", "not needed: the image is present" if image.status == "ok" else "Docker is not reachable")
 
 
 def _skipped(name: str, reason: str) -> Check:

@@ -92,7 +92,7 @@ def test_a_binding_the_glue_cannot_call_is_refused_with_its_reason(project, call
     glue = generate(load_kit(kit_directory("cpp")), project, ["src"], (binding(call, inputs, outputs),))
 
     (entry,) = [line for line in entry_lines(glue) if line.startswith(f'    {{"{call}"')]
-    assert 'nullptr, "' in entry and reason in entry
+    assert 'nullptr, "' in entry and reason in entry  # the row has no handler and says why
     assert "call_" not in glue.source  # nothing is written for a call that is refused
 
 
@@ -109,7 +109,7 @@ def test_a_kit_without_a_glue_writes_none(project):
     assert generate(load_kit(kit_directory("python")), project, ["src"], ()) is None
 
 
-def test_the_table_ends_with_a_sentinel_so_it_is_never_empty(project):
+def test_the_table_ends_with_a_sentinel_row_and_the_count(project):
     glue = generate(load_kit(kit_directory("cpp")), project, ["src"], ())
 
     assert glue.source.rstrip().endswith(

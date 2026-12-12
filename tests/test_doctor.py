@@ -130,3 +130,30 @@ def test_main_doctor_healthy_machine_exits_zero(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("spec_ledger.cli.run_doctor", lambda project, probe: run_doctor(project, probe, SUPPORTED))
 
     assert main(["doctor", str(tmp_path)]) == 0
+
+
+def write_cpp_project(root, *, build_file=None):
+    (root / "src").mkdir()
+    (root / "src" / "pricing.cpp").write_text("int price() { return 1; }\n", encoding="utf-8")
+    if build_file:
+        (root / "src" / build_file).write_text("project(pricing)\n", encoding="utf-8")
+    (root / "spec-ledger.yaml").write_text(
+        "specs: [spec.md]\nsource_roots: [src]\nlimits:\n  case_seconds: 2\n  process_seconds: 600\n",
+        encoding="utf-8",
+    )
+    (root / "spec.md").write_text("# Pricing\n", encoding="utf-8")
+
+
+def test_run_doctor_cpp_project_with_a_build_file_reports_the_build_system(tmp_path):
+    write_cpp_project(tmp_path, build_file="CMakeLists.txt")
+
+    check = by_name(run_doctor(tmp_path, FakeMachine(), SUPPORTED))["build system"]
+
+    assert check.status == "failed" and not check.blocking
+    assert "src/CMakeLists.txt" in check.detail and "build system" in check.detail
+
+
+def test_run_doctor_cpp_project_without_a_build_file_has_no_build_system_check(tmp_path):
+    write_cpp_project(tmp_path)
+
+    assert "build system" not in by_name(run_doctor(tmp_path, FakeMachine(), SUPPORTED))

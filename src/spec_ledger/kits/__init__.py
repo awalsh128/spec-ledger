@@ -20,6 +20,7 @@ OPTIONAL_FIELDS = (
     "compile_cache",
     "environment",
     "facade_suffix",
+    "refuse_overloads",
 )
 
 
@@ -58,6 +59,9 @@ class Kit:
     # A module can name the file that holds it through a suffix on its class: a Kotlin file `Discount.kt` has
     # the class `DiscountKt`. Empty for a kit whose module is its file.
     facade_suffix: str = ""
+    # Drafting refuses a name defined more than once in a file, where the language does not say which one a
+    # call means. Off by default, which keeps the first definition.
+    refuse_overloads: bool = False
 
 
 def kit_directory(name: str) -> Path:
@@ -135,6 +139,7 @@ def load_kit(directory: Path) -> Kit:
         compile_cache=_text(path, document, "compile_cache") if "compile_cache" in document else None,
         environment=_table(path, document, "environment") if "environment" in document else {},
         facade_suffix=_text(path, document, "facade_suffix") if "facade_suffix" in document else "",
+        refuse_overloads=_flag(path, document, "refuse_overloads"),
     )
 
 
@@ -142,6 +147,15 @@ def _text(path: Path, document: dict, field: str) -> str:
     value = document[field]
     if not isinstance(value, str):
         raise KitError(f"{path}: {field} must be a string")
+    return value
+
+
+def _flag(path: Path, document: dict, field: str) -> bool:
+    if field not in document:
+        return False
+    value = document[field]
+    if not isinstance(value, bool):
+        raise KitError(f"{path}: {field} must be true or false")
     return value
 
 

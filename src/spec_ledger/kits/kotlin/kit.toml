@@ -14,6 +14,7 @@ image = "eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a5
 signatures = "signatures.scm"
 grammar = "tree_sitter_kotlin"
 facade_suffix = "Kt"
+refuse_overloads = true
 
 [environment]
 GRADLE_USER_HOME = "/opt/spec-ledger/gradle-home"

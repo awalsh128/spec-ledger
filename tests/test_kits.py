@@ -71,15 +71,29 @@ def test_kit_refuses_an_unknown_field(tmp_path):
         load_kit(tmp_path)
 
 
-def test_bind_refuses_a_python_function_defined_twice(tmp_path):
+def test_python_drafting_keeps_the_first_of_two_definitions(tmp_path):
     (tmp_path / "src").mkdir()
     twice = "def double(n: int) -> int:\n    return n\n\n\ndef double(n: int) -> int:\n    return 2 * n\n"
-    (tmp_path / "src" / "maths.py").write_text(
-        twice,
-        encoding="utf-8",
-    )
+    (tmp_path / "src" / "maths.py").write_text(twice, encoding="utf-8")
     (tmp_path / "spec-ledger.yaml").write_text("specs: [maths.md]\nsource_roots: [src]\n", encoding="utf-8")
     (tmp_path / "maths.md").write_text("Doubling.\n", encoding="utf-8")
 
+    binding = draft_binding(tmp_path, "maths:double")
+
+    assert "n: { type: int }" in binding
+
+
+def test_java_drafting_refuses_an_overloaded_name(tmp_path):
+    (tmp_path / "src").mkdir()
+    overloads = (
+        "class Sizes {\n"
+        "  public static int size(int a) { return a; }\n"
+        "  public static int size(String a) { return 0; }\n"
+        "}\n"
+    )
+    (tmp_path / "src" / "Sizes.java").write_text(overloads, encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text("specs: [sizes.md]\nsource_roots: [src]\n", encoding="utf-8")
+    (tmp_path / "sizes.md").write_text("Sizes.\n", encoding="utf-8")
+
     with pytest.raises(ValueError, match="overloaded"):
-        draft_binding(tmp_path, "maths:double")
+        draft_binding(tmp_path, "Sizes:size")

@@ -14,6 +14,8 @@ AGENT_LINE = (
     "Read the ledger file (*.ledger.yaml) beside each spec. "
     "Do not edit a spec, its ledger or its failures file."
 )
+
+
 def init_project(root: Path, specs: list[str], source_roots: list[str]) -> Path:
     """Write the configuration file. Raises ValueError rather than replace one, and ConfigError, writing
     nothing, when the specs do not resolve."""
@@ -70,7 +72,7 @@ def draft_binding(root: Path, call: str) -> str:
 
 def _draft(path: Path, call: str, name: str, signatures: list[Signature], kit: Kit) -> str:
     named = [each for each in signatures if each.name == name]
-    if len(named) > 1:
+    if kit.refuse_overloads and len(named) > 1:
         # Which one a call means is not in the file, so the person picks the function by another name.
         raise ValueError(f"{name} is overloaded in {path.name}: {len(named)} functions have that name")
     function = named[0] if named else None

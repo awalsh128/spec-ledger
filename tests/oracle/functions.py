@@ -32,6 +32,7 @@ class FunctionRunner:
     run_root = RUN_ROOT
     source_modules = ("pricing",)
     code_hash = CODE_1
+    build_hash = ""  # no build step: the fake compiles nothing
 
     def __init__(self, function=None, *, make=None):
         self.make = make or (lambda: function)

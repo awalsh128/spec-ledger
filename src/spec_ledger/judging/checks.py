@@ -220,8 +220,8 @@ def _ran(base: ClauseRun, outcome, runner: Runner, **found) -> ClauseRun:
         environment = runner.environment_hash()
     except CannotStart:
         environment = "unknown"  # never equal to a current one
-    # A runner for a kit with no build step has no build_hash; the fakes the tests use have none either.
-    build_hash = getattr(runner, "build_hash", "")
+    # A runner for a kit with no build step has an empty build_hash.
+    build_hash = runner.build_hash
     return replace(
         base,
         result=outcome.result,

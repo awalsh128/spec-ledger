@@ -59,6 +59,7 @@ class FakeRunner:
 
     run_root = RUN_ROOT
     source_modules = ("pricing", "rounding")
+    build_hash = ""  # no build step: the fake compiles nothing
 
     def __init__(self, *replies, modules=None):
         self.replies = list(replies) or [RIGHT_REPLY]

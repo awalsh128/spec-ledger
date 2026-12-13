@@ -9,8 +9,9 @@ back unchanged. Three rules follow from the plan:
 2. Every kit passes the shared cases for the types all five kits declare: int, bool and str.
 3. A wrong expected value fails, so the comparison itself is tested in every kit that supports the type.
 
-Types covered: the scalars of spec/values.py (bool, int, str, decimal, float, date, datetime). Enum, optional,
-list and record are not in this set yet. The plan lists them; the owner decides whether this PR adds them.
+Types covered: the scalars of spec/values.py (bool, int, str, decimal, float, date, datetime), and the composite
+types enum, optional, list and record. The composite cases use str for every item and field, so each kit reads them
+the same way. A kit that cannot carry a composite type refuses it with a reason.
 
 Needs Docker and the pinned images of each kit already pulled locally. Without Docker these are skipped, and a
 skipped run is reported as not run, never as passed.
@@ -42,6 +43,10 @@ EDGE = {
     "float": ["0.5", "-0.125"],
     "date": ["2024-02-29", "2026-12-12"],
     "datetime": ["2026-12-12T17:16:05.123+00:00"],
+    "enum": ["red", "green"],
+    "optional": ["null", "x"],  # "null" is the ledger's spelling of no value
+    "list": [[], ["a", "b"]],
+    "record": [{"a": "x", "b": "y"}],
 }
 WRONG = {
     "int": "1",
@@ -51,9 +56,24 @@ WRONG = {
     "float": "0.6",
     "date": "2024-02-28",
     "datetime": "2026-12-12T17:16:05.124+00:00",
+    "enum": "green",
+    "optional": "y",
+    "list": ["a"],
+    "record": {"a": "z", "b": "y"},
 }
 # One value past 32 bits: a kit that takes ints as 32-bit must refuse it, not return a wrong number.
 BEYOND_32_BITS = "1099511627776"
+
+COMPOSITES = ("enum", "optional", "list", "record")
+ALL_TYPES = SCALARS + COMPOSITES
+
+# The declaration each composite type's binding uses. Scalars are declared by name.
+DECLARED = {
+    "enum": {"type": "enum", "values": ["red", "green"]},
+    "optional": {"type": "optional", "of": {"type": "str"}},
+    "list": {"type": "list", "items": {"type": "str"}},
+    "record": {"type": "record", "fields": {"a": {"type": "str"}, "b": {"type": "str"}}},
+}
 
 PYTHON_ECHO = """\
 from datetime import date, datetime
@@ -86,6 +106,22 @@ def echo_date(value: date) -> date:
 
 def echo_datetime(value: datetime) -> datetime:
     return value
+
+
+def echo_enum(value: str) -> str:
+    return value
+
+
+def echo_optional(value: str | None) -> str | None:
+    return value
+
+
+def echo_list(value: list[str]) -> list[str]:
+    return value
+
+
+def echo_record(value: dict) -> dict:
+    return value
 """
 
 TYPESCRIPT_ECHO = """\
@@ -100,6 +136,22 @@ export function echo_bool(value: boolean): boolean {
 export function echo_str(value: string): string {
   return value;
 }
+
+export function echo_enum(value: string): string {
+  return value;
+}
+
+export function echo_optional(value: string | null): string | null {
+  return value;
+}
+
+export function echo_list(value: string[]): string[] {
+  return value;
+}
+
+export function echo_record(value: { a: string; b: string }): { a: string; b: string } {
+  return value;
+}
 """
 
 JAVA_ECHO = """\
@@ -109,12 +161,18 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 public final class Echo {
+    public record Pair(String a, String b) {}
+
     public static int echo_int(int value) { return value; }
     public static boolean echo_bool(boolean value) { return value; }
     public static String echo_str(String value) { return value; }
     public static BigDecimal echo_decimal(BigDecimal value) { return value; }
     public static double echo_float(double value) { return value; }
     public static LocalDate echo_date(LocalDate value) { return value; }
+    public static String echo_enum(String value) { return value; }
+    public static String echo_optional(String value) { return value; }
+    public static java.util.List<String> echo_list(java.util.List<String> value) { return value; }
+    public static Pair echo_record(Pair value) { return value; }
 }
 """
 
@@ -131,6 +189,11 @@ fun echo_str(value: String): String = value
 fun echo_decimal(value: BigDecimal): BigDecimal = value
 fun echo_float(value: Double): Double = value
 fun echo_date(value: LocalDate): LocalDate = value
+fun echo_enum(value: String): String = value
+fun echo_optional(value: String?): String? = value
+fun echo_list(value: List<String>): List<String> = value
+data class Pair(val a: String, val b: String)
+fun echo_record(value: Pair): Pair = value
 """
 
 CPP_ECHO = """\
@@ -175,7 +238,7 @@ def clauses_for(kit: str) -> list[tuple[str, str, str, list[tuple[str, str, str]
     """The clauses for a kit's echo file: (clause id, value type, call, examples). An example is (id, given,
     expected). The wrong-value clause holds the negative control."""
     found = []
-    for value_type in SCALARS:
+    for value_type in ALL_TYPES:
         call = function(kit, value_type)
         cases = [
             (f"{value_type}-{index}", spec_text(value_type, text), text)
@@ -207,11 +270,16 @@ def clauses_for(kit: str) -> list[tuple[str, str, str, list[tuple[str, str, str]
     return found
 
 
-def spec_text(value_type: str, text: str) -> str:
-    """How a value is written in the ledger: bool, int and float as is, the rest as JSON strings."""
+def spec_text(value_type: str, text: object) -> str:
+    """How a value is written in the ledger: bool, int and float as is, the rest as JSON, which YAML reads too."""
     if value_type in ("bool", "int", "float"):
         return text
     return json.dumps(text, ensure_ascii=False)
+
+
+def declared(value_type: str) -> str:
+    """A binding's declaration of a type, as ledger flow YAML."""
+    return json.dumps(DECLARED.get(value_type, {"type": value_type}))
 
 
 def write_project(root: Path, kit: str) -> None:
@@ -242,8 +310,8 @@ def write_ledger(root: Path, kit: str) -> None:
         clauses.append(
             f"  - id: {clause_id}\n    text: {clause_id}.\n"
             "    anchor: { file: spec.md, headings: [], hash: abc }\n"
-            f"    binding:\n      call: {call}\n      inputs: {{ value: {{ type: {value_type} }} }}\n"
-            f"      outputs: {{ out: {{ type: {output_type} }} }}\n"
+            f"    binding:\n      call: {call}\n      inputs: {{ value: {declared(value_type)} }}\n"
+            f"      outputs: {{ out: {declared(output_type)} }}\n"
         )
         for example_id, given, expected in cases:
             examples.append(
@@ -288,7 +356,7 @@ def test_every_edge_value_comes_back_unchanged_or_is_refused_with_a_reason(kit_r
 
     # Act and assert: no kit returns a wrong value for an edge case. A drift between kits shows as a fail
     # here.
-    for value_type in SCALARS:
+    for value_type in ALL_TYPES:
         result, reason = results[f"{value_type}-echo"]
         assert result in ("pass", None, "error"), f"{kit} {value_type}-echo: {result} {reason}"
         assert result == "pass" or reason, f"{kit} {value_type}-echo refused without a reason"

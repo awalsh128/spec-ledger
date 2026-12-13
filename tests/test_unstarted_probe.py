@@ -18,6 +18,7 @@ class DockerDown:
         self.run_root = self.runner.run_root
         self.source_modules = self.runner.source_modules
         self.code_hash = self.runner.code_hash
+        self.build_hash = self.runner.build_hash
 
     def environment_hash(self):
         raise CannotStart("Docker is not available")

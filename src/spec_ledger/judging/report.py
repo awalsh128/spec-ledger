@@ -379,7 +379,7 @@ class _SpecContext:
         except CannotStart as error:
             return f"cannot confirm it is current: {error}"
         # A status read does not build, so it has no build to compare: the recorded build is taken as current.
-        build_hash = getattr(runner, "build_hash", "") or found.keys.build_hash
+        build_hash = runner.build_hash or found.keys.build_hash
         now = Keys(
             runner.code_hash,
             check_hash(self.ledger, clause.id),

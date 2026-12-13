@@ -6,6 +6,7 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
 import tomllib
 import uuid
 from dataclasses import asdict, dataclass, replace
@@ -22,8 +23,10 @@ STARTED = '{"started": true}'  # the container script's first line
 OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes of replies kept in memory
 # A compile is not a run of project code: a cold Gradle build on a slow machine takes far longer than a case.
 COMPILE_SECONDS = 600
-# A kit build fetches its dependencies over the network, which fails now and then.
-KIT_BUILD_ATTEMPTS = 3
+# A kit build fetches its dependencies over the network, which fails now and then. One wait per retry: a
+# failure that outlasts back-to-back tries can clear within a minute.
+BUILD_RETRY_SECONDS = (15, 45)
+KIT_BUILD_ATTEMPTS = len(BUILD_RETRY_SECONDS) + 1
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
@@ -313,17 +316,23 @@ class DockerRunner:
         return self._docker_build(context, attempts=KIT_BUILD_ATTEMPTS)
 
     def _docker_build(self, context: Path, attempts: int = 1) -> str:
-        """Builds the image, trying again up to `attempts` times. The last failure is the one reported."""
-        command = ["docker", "build", "--quiet", "--tag", self._image_tag(), str(context)]
+        """Builds the image, trying again up to `attempts` times, each retry after its wait in
+        BUILD_RETRY_SECONDS. The last failure is the one reported, with the first error the build printed."""
+        # The id comes from a file: --quiet would also hide each step's output, which holds the build error.
+        iid_file = Path(self._workspace.name) / f"iid-{uuid.uuid4().hex}"
+        command = ["docker", "build", "--iidfile", str(iid_file)]
+        command += ["--tag", self._image_tag(), str(context)]
         failure: CannotStart | None = None
-        for _ in range(attempts):
+        for attempt in range(attempts):
+            if attempt:
+                time.sleep(BUILD_RETRY_SECONDS[attempt - 1])
             try:
                 build = subprocess.run(command, capture_output=True)
             except OSError as error:
                 raise CannotStart(f"Docker cannot be run: {error}") from error
             if build.returncode == 0:
-                return build.stdout.decode().strip()
-            failure = CannotStart(f"the image did not build: {_last_line(build.stderr)}")
+                return iid_file.read_text(encoding="utf-8").strip()
+            failure = CannotStart(f"the image did not build: {_build_failure(build.stdout + build.stderr)}")
         assert failure is not None
         raise failure
 
@@ -361,6 +370,17 @@ def _compile_failure(finished: "_Finished") -> str:
         if line.startswith(("e: ", "* What went wrong")) or "error:" in line:
             return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
     return _last_line(finished.stderr or finished.stdout)
+
+
+def _build_failure(output: bytes) -> str:
+    """The first error a failed image build printed, such as Gradle's 'What went wrong' or a 'Could not'
+    message, which BuildKit may prefix with its step. Falls back to the last line, which is Docker's generic
+    'failed to solve' summary."""
+    lines = output.decode(errors="replace").splitlines()
+    for index, line in enumerate(lines):
+        if "What went wrong" in line or "error:" in line or "Could not " in line:
+            return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
+    return _last_line(output)
 
 
 def _hash_dependencies(project: Path, patterns: tuple[str, ...] = DEPENDENCY_FILES) -> str:

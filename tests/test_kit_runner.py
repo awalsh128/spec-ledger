@@ -3,13 +3,21 @@
 import io
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.runners.kit_runner import COMPILE_MEMORY_MB, kit_compile_command, kit_run_command
 
 from spec_ledger.config import load_config
-from spec_ledger.runners.docker_runner import COMPILE_SECONDS, KIT_BUILD_ATTEMPTS, STARTED, DockerRunner
+from spec_ledger.runners import docker_runner
+from spec_ledger.runners.docker_runner import (
+    BUILD_RETRY_SECONDS,
+    COMPILE_SECONDS,
+    KIT_BUILD_ATTEMPTS,
+    STARTED,
+    DockerRunner,
+)
 from spec_ledger.runners.runner import CannotStart, Seeds
 
 
@@ -167,26 +175,64 @@ def test_the_run_container_mounts_the_compile_output(jvm_project, monkeypatch):
     assert any(word.endswith("/run/spec-ledger/out:ro") for word in run_command)
 
 
+def fake_build(monkeypatch, outcomes):
+    """Fakes `docker build` and the retry waits. Each call takes the next (status, stdout, stderr); a success
+    writes the image id to the --iidfile, as Docker does. Returns the waits and the commands run."""
+    waits, commands = [], []
+
+    def run(command, **kwargs):
+        commands.append(command)
+        status, stdout, stderr = next(outcomes)
+        if status == 0:
+            Path(command[command.index("--iidfile") + 1]).write_text("sha256:built\n")
+        return subprocess.CompletedProcess(command, status, stdout, stderr)
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(docker_runner, "time", SimpleNamespace(sleep=waits.append))
+    return waits, commands
+
+
 def test_a_kit_build_that_fails_once_is_tried_again(jvm_project, monkeypatch):
-    outcomes = iter([(1, b"", b"network reset\n"), (0, b"sha256:built\n", b"")])
-    monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, *next(outcomes)))
+    waits, _ = fake_build(monkeypatch, iter([(1, b"", b"network reset\n"), (0, b"", b"")]))
     runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
 
     with runner:
         image = runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
 
     assert image == "sha256:built"
+    assert waits == list(BUILD_RETRY_SECONDS[:1])
+
+
+def test_a_kit_build_waits_before_each_retry_and_no_longer(jvm_project, monkeypatch):
+    waits, commands = fake_build(monkeypatch, iter([(1, b"", b"network reset\n")] * KIT_BUILD_ATTEMPTS))
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+
+    with runner, pytest.raises(CannotStart):
+        runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
+
+    assert len(commands) == KIT_BUILD_ATTEMPTS
+    assert waits == list(BUILD_RETRY_SECONDS)
 
 
 def test_a_kit_build_that_keeps_failing_reports_its_last_error(jvm_project, monkeypatch):
-    monkeypatch.setattr(
-        subprocess,
-        "run",
-        lambda *a, **k: subprocess.CompletedProcess(a, 1, b"", b"first\n"),
-    )
+    fake_build(monkeypatch, iter([(1, b"", b"first\n")] * KIT_BUILD_ATTEMPTS))
     runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
 
     with runner, pytest.raises(CannotStart, match="the image did not build: first"):
+        runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
+
+
+def test_a_kit_build_failure_reports_the_first_gradle_error_not_docker_summary(jvm_project, monkeypatch):
+    step_output = (
+        b"#9 12.1 > Task :compileKotlin FAILED\n"
+        b"#9 12.2 * What went wrong:\n"
+        b"#9 12.2 Could not resolve org.example:lib:1.0.\n"
+    )
+    summary = b"ERROR: failed to build: failed to solve: process exit code: 1\n"
+    fake_build(monkeypatch, iter([(1, b"", step_output + summary)] * KIT_BUILD_ATTEMPTS))
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+
+    with runner, pytest.raises(CannotStart, match="the image did not build: .*Could not resolve org.example"):
         runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
 
 

@@ -16,7 +16,7 @@ the same way. A kit that cannot carry a composite type refuses it with a reason.
 Needs Docker and the pinned images of each kit already pulled locally. Without Docker these are skipped, and a
 skipped run is reported as not run, never as passed.
 
-Not yet approved: written for owner approval before any code.
+Approved by the owner. Changes need the owner's approval.
 """
 
 import json
@@ -270,7 +270,7 @@ def clauses_for(kit: str) -> list[tuple[str, str, str, list[tuple[str, str, str]
     return found
 
 
-def spec_text(value_type: str, text: object) -> str:
+def spec_text(value_type: str, text: str | list | dict) -> str:
     """How a value is written in the ledger: bool, int and float as is, the rest as JSON, which YAML reads too."""
     if value_type in ("bool", "int", "float"):
         return text
@@ -372,6 +372,45 @@ def test_every_kit_passes_the_shared_cases_for_int_bool_and_str(kit_results, val
 
     # Assert
     assert result == "pass", f"{kit} {value_type}: {reason}"
+
+
+# The composite types each kit must return unchanged. A kit that lacks one is in MUST_REFUSE instead.
+MUST_PASS = {
+    "python": COMPOSITES,
+    "typescript": COMPOSITES,
+    "java": ("enum", "optional"),
+    "kotlin": ("enum", "optional"),
+}
+
+
+def test_each_kit_returns_the_composite_types_it_carries_unchanged(kit_results):
+    # Arrange
+    kit, results = kit_results
+
+    # Act and assert: a kit that carries a composite type must return the edge values unchanged, not just
+    # refuse them.
+    for value_type in MUST_PASS.get(kit, ()):
+        result, reason = results[f"{value_type}-echo"]
+        assert result == "pass", f"{kit} {value_type}: {reason}"
+
+
+# The composite types a kit cannot carry. Each must come back as an error or no result, with a reason.
+MUST_REFUSE = {
+    "java": ("list", "record"),
+    "kotlin": ("list", "record"),
+    "cpp": COMPOSITES,
+}
+
+
+def test_each_kit_refuses_the_composite_types_it_cannot_carry_with_a_reason(kit_results):
+    # Arrange
+    kit, results = kit_results
+
+    # Act and assert: a refusal is an error or no result, and it says why. A pass would be a wrong value.
+    for value_type in MUST_REFUSE.get(kit, ()):
+        result, reason = results[f"{value_type}-echo"]
+        assert result in (None, "error"), f"{kit} {value_type}: {result} {reason}"
+        assert reason, f"{kit} {value_type} refused without a reason"
 
 
 @pytest.mark.parametrize("value_type", SHARED)

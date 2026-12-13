@@ -1,7 +1,7 @@
-"""Plan decision D-241: a compiled kit's evidence names the exact build it ran, as a fifth key.
+"""A compiled kit's evidence names the exact build it ran, as a fifth key.
 
-Runs a real C++ build through Docker, as test_conformance does, and reads the stored evidence back. Not
-approved yet: written for owner approval before any code.
+Runs a real C++ build through Docker, as test_conformance does, and reads the stored evidence back.
+Approved by the owner. Changes need the owner's approval.
 """
 
 import shutil

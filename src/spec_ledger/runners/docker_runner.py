@@ -316,12 +316,11 @@ class DockerRunner:
         return self._docker_build(context, attempts=KIT_BUILD_ATTEMPTS)
 
     def _docker_build(self, context: Path, attempts: int = 1) -> str:
-        """Builds the image, trying again up to `attempts` times, each retry after its wait in
-        BUILD_RETRY_SECONDS. The last failure is the one reported, with the first error the build printed."""
-        # The id comes from a file: --quiet would also hide each step's output, which holds the build error.
-        iid_file = Path(self._workspace.name) / f"iid-{uuid.uuid4().hex}"
-        command = ["docker", "build", "--iidfile", str(iid_file)]
-        command += ["--tag", self._image_tag(), str(context)]
+        """Builds the image under its tag, trying again up to `attempts` times, each retry after its wait in
+        BUILD_RETRY_SECONDS, and returns that tag. The last failure is the one reported, with the first error
+        the build printed. Output is not quieted, because --quiet would hide the step output that holds it."""
+        tag = self._image_tag()
+        command = ["docker", "build", "--tag", tag, str(context)]
         failure: CannotStart | None = None
         for attempt in range(attempts):
             if attempt:
@@ -331,7 +330,7 @@ class DockerRunner:
             except OSError as error:
                 raise CannotStart(f"Docker cannot be run: {error}") from error
             if build.returncode == 0:
-                return iid_file.read_text(encoding="utf-8").strip()
+                return tag
             failure = CannotStart(f"the image did not build: {_build_failure(build.stdout + build.stderr)}")
         assert failure is not None
         raise failure

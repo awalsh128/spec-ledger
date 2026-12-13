@@ -14,6 +14,7 @@ from spec_ledger.runners import docker_runner
 from spec_ledger.runners.docker_runner import (
     BUILD_RETRY_SECONDS,
     COMPILE_SECONDS,
+    IMAGE_REPOSITORY,
     KIT_BUILD_ATTEMPTS,
     STARTED,
     DockerRunner,
@@ -176,15 +177,13 @@ def test_the_run_container_mounts_the_compile_output(jvm_project, monkeypatch):
 
 
 def fake_build(monkeypatch, outcomes):
-    """Fakes `docker build` and the retry waits. Each call takes the next (status, stdout, stderr); a success
-    writes the image id to the --iidfile, as Docker does. Returns the waits and the commands run."""
+    """Fakes `docker build` and the retry waits. Each call takes the next (status, stdout, stderr).
+    Returns the waits and the commands run."""
     waits, commands = [], []
 
     def run(command, **kwargs):
         commands.append(command)
         status, stdout, stderr = next(outcomes)
-        if status == 0:
-            Path(command[command.index("--iidfile") + 1]).write_text("sha256:built\n")
         return subprocess.CompletedProcess(command, status, stdout, stderr)
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -199,7 +198,7 @@ def test_a_kit_build_that_fails_once_is_tried_again(jvm_project, monkeypatch):
     with runner:
         image = runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
 
-    assert image == "sha256:built"
+    assert image.startswith(f"{IMAGE_REPOSITORY}:")
     assert waits == list(BUILD_RETRY_SECONDS[:1])
 
 

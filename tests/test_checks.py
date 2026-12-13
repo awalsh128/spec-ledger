@@ -287,6 +287,7 @@ class LocalHarnessRunner:
 
     source_modules = ("maths",)
     code_hash = "1" * 64
+    build_hash = ""  # no build step: the fake compiles nothing
 
     def __init__(self, root):
         self.run_root = str(root)

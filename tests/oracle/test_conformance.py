@@ -378,8 +378,8 @@ def test_every_kit_passes_the_shared_cases_for_int_bool_and_str(kit_results, val
 MUST_PASS = {
     "python": COMPOSITES,
     "typescript": COMPOSITES,
-    "java": ("enum", "optional"),
-    "kotlin": ("enum", "optional"),
+    "java": COMPOSITES,
+    "kotlin": COMPOSITES,
 }
 
 
@@ -396,8 +396,6 @@ def test_each_kit_returns_the_composite_types_it_carries_unchanged(kit_results):
 
 # The composite types a kit cannot carry. Each must come back as an error or no result, with a reason.
 MUST_REFUSE = {
-    "java": ("list", "record"),
-    "kotlin": ("list", "record"),
     "cpp": COMPOSITES,
 }
 
@@ -411,6 +409,16 @@ def test_each_kit_refuses_the_composite_types_it_cannot_carry_with_a_reason(kit_
         result, reason = results[f"{value_type}-echo"]
         assert result in (None, "error"), f"{kit} {value_type}: {result} {reason}"
         assert reason, f"{kit} {value_type} refused without a reason"
+
+
+def test_a_wrong_expected_value_fails_for_each_composite_type_a_kit_carries(kit_results):
+    # Arrange
+    kit, results = kit_results
+
+    # Act and assert: the comparison is real for composites too, so a wrong value fails rather than passes.
+    for value_type in MUST_PASS.get(kit, ()):
+        result, reason = results[f"{value_type}-wrong"]
+        assert result == "fail", f"{kit} {value_type} wrong value: {result} {reason}"
 
 
 @pytest.mark.parametrize("value_type", SHARED)

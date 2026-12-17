@@ -28,8 +28,8 @@ class Parameter:
 
 @dataclass(frozen=True)
 class Signature:
-    """A top-level function: its parameters in source order, its return annotation ("" when none) and its
-    docstring with the quotes removed ("" when none)."""
+    """A top-level function: its parameters in source order (an extension function's receiver first), its
+    return annotation ("" when none) and its docstring with the quotes removed ("" when none)."""
 
     name: str
     parameters: tuple[Parameter, ...]
@@ -87,6 +87,10 @@ def _signature(captures: dict, parameters: dict) -> Signature:
         name = f"{captures['function.scope'][0].text.decode()}::{name}"
     parameter_list = captures["function.parameters"][0]
     inputs = []
+    if "function.receiver" in captures:
+        # A Kotlin extension function compiles to a method whose first parameter is the receiver, under this
+        # name. The adapter passes inputs by name, so the draft has to use it.
+        inputs.append(Parameter(f"$this${name}", captures["function.receiver"][0].text.decode()))
     listed = parameters.get(_span(parameter_list), [])
     for match in sorted(listed, key=lambda each: each["parameter"][0].start_byte):
         annotation = match["parameter.type"][0].text.decode() if "parameter.type" in match else ""

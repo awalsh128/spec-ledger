@@ -27,6 +27,8 @@ OPTIONAL_FIELDS = (
     "module_separator",
     "module_is_folder",
     "not_modules",
+    "build_file",
+    "tools",
 )
 
 
@@ -83,6 +85,12 @@ class Kit:
     # Patterns of source files that belong to no module a binding can name (Go's test files and `vendor/`),
     # matched against the path under the source root. `*` also matches `/`.
     not_modules: tuple[str, ...] = ()
+    # The build file that must be in the project's top folder for `dependency_files` and `build` to apply. A
+    # project without it runs on the kit's own image. Empty for a kit whose dependency files stand alone.
+    build_file: str = ""
+    # A command run in the image build with the network, before any project file is copied in, to install what
+    # the kit's `build` and `compile` need. It finds the kit's files in /opt/spec-ledger/kit.
+    tools: str = ""
 
 
 def kit_directory(name: str) -> Path:
@@ -193,6 +201,8 @@ def load_kit(directory: Path) -> Kit:
         module_separator=_text(path, document, "module_separator") if "module_separator" in document else ".",
         module_is_folder=_flag(path, document, "module_is_folder"),
         not_modules=_texts(path, document, "not_modules") if "not_modules" in document else (),
+        build_file=_text(path, document, "build_file") if "build_file" in document else "",
+        tools=_text(path, document, "tools") if "tools" in document else "",
     )
 
 

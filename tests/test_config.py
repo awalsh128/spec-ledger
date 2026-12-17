@@ -123,3 +123,28 @@ def test_load_config_limit_must_be_at_least_one(project, value, accepted):
         return
     with pytest.raises(ConfigError, match="limits"):
         load_config(root)
+
+
+def test_load_config_cmake_target_is_read_and_is_none_without_the_section(project):
+    root = project("[a.md]", "a.md")
+    path = root / "spec-ledger.yaml"
+    without = load_config(root)
+    path.write_text(path.read_text() + "cmake: { target: shop }\n", encoding="utf-8")
+
+    chosen = load_config(root)
+
+    assert (without.cmake_target, chosen.cmake_target) == (None, "shop")
+
+
+@pytest.mark.parametrize(
+    "section",
+    ["shop", "{}", "{ target: }", "{ target: '' }", "{ target: 3 }", "{ target: shop, options: [] }"],
+    ids=["not-a-mapping", "no-target", "null", "empty", "number", "unknown-key"],
+)
+def test_load_config_cmake_section_without_one_target_name_is_an_error(project, section):
+    root = project("[a.md]", "a.md")
+    path = root / "spec-ledger.yaml"
+    path.write_text(path.read_text() + f"cmake: {section}\n", encoding="utf-8")
+
+    with pytest.raises(ConfigError, match="cmake: expected one key, target"):
+        load_config(root)

@@ -9,6 +9,7 @@ from pathlib import Path
 
 from spec_ledger.config import NOT_SPECS, ConfigError, parse_config
 from spec_ledger.kits import SHIPPED_KITS, kit_directory, load_kit
+from spec_ledger.runners.glue import CPP_PROJECT_BUILD_FILE
 
 # Known spec layouts, most specific first. Each is a pattern relative to the project and the tool it comes from.
 SPEC_LAYOUTS = (
@@ -135,10 +136,11 @@ def _kotlin_roots(root: Path) -> tuple[list[str], list[str]]:
 
 
 def _cpp_roots(root: Path) -> tuple[list[str], list[str]]:
-    # The C++ kit compiles the source roots itself, so a CMake project cannot be checked yet.
+    if (root / CPP_PROJECT_BUILD_FILE).is_file():
+        return _cmake_roots(root)
     _, names = _files_seen(root)
-    if "CMakeLists.txt" in names:
-        return [], ["source roots: none; CMake projects are not supported yet (the C++ kit runs no CMake)"]
+    if CPP_PROJECT_BUILD_FILE in names:
+        return [], ["source roots: none; CMake is not supported without a CMakeLists.txt in the project's top folder"]
     return _folder_roots(root, "src", "C++")
 
 
@@ -147,6 +149,14 @@ def _go_roots(root: Path) -> tuple[list[str], list[str]]:
     if (root / "go.mod").is_file():
         return ["."], ["source roots: . (the folder that holds go.mod)"]
     return [], ["source roots: none for Go; it needs a go.mod at the top of the project"]
+
+
+def _cmake_roots(root: Path) -> tuple[list[str], list[str]]:
+    """The conventional folders of a CMake project: its sources and its public headers."""
+    found = [folder for folder in ("src", "include") if is_folder_inside(root, folder)]
+    if not found:
+        return [], ["source roots: none found for C++; pass --source"]
+    return found, [f"source roots: {', '.join(found)} (C++ sources of a CMake project)"]
 
 
 def _folder_roots(root: Path, folder: str, label: str) -> tuple[list[str], list[str]]:

@@ -18,8 +18,13 @@ from spec_ledger.spec.ledger import Binding
 CPP_INPUT_READERS = {"int": "as_int", "bool": "as_bool", "str": "as_text", "decimal": "as_text"}
 CPP_OUTPUT_TYPES = ("int", "bool", "str", "decimal")
 CPP_HEADER_SUFFIXES = (".h", ".hpp")
-# Files that mean the project has its own build system, which the C++ kit does not run.
+CPP_PROJECT_BUILD_FILE = "CMakeLists.txt"  # in the project's top folder: the C++ kit builds the project with it
+# Files that mean a source root has its own build system, which the C++ kit does not run from there.
 CPP_BUILD_FILES = ("CMakeLists.txt", "Makefile", "meson.build")
+REFUSED_BUILD_FILE = (
+    "is a build file the C++ kit cannot use: it runs a build system only for a CMakeLists.txt in the project's top "
+    "folder"
+)
 
 
 @dataclass(frozen=True)
@@ -31,8 +36,11 @@ class Glue:
     file_name: str = "glue.cpp"
 
 
-def build_files(project: Path, source_roots: list[str]) -> list[str]:
-    """The build files found at the top of a source root, as paths relative to the project."""
+def refused_build_files(project: Path, source_roots: list[str]) -> list[str]:
+    """The build files at the top of a source root that stop the C++ kit, as paths relative to the project. None
+    when the project's top folder has the CMakeLists.txt the kit builds with."""
+    if (project / CPP_PROJECT_BUILD_FILE).is_file():
+        return []
     found = []
     for root in source_roots:
         for name in CPP_BUILD_FILES:
@@ -50,12 +58,9 @@ def generate(kit: Kit, project: Path, source_roots: list[str], bindings: tuple[B
         return Glue(go_source(kit, project, source_roots, bindings), roots="", file_name="glue.go")
     if kit.glue != "cpp":
         raise CannotStart(f"the kit names a glue generator this core does not have: {kit.glue}")
-    found = build_files(project, source_roots)
+    found = refused_build_files(project, source_roots)
     if found:
-        raise CannotStart(
-            f"{found[0]} is a build file. The C++ kit compiles the source roots with g++ and does not run a "
-            "build system yet, so a project that needs one cannot be checked."
-        )
+        raise CannotStart(f"{found[0]} {REFUSED_BUILD_FILE}")
     return _cpp_glue(kit, project, source_roots, bindings)
 
 

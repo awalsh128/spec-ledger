@@ -105,6 +105,15 @@ def test_a_project_with_a_build_file_cannot_start_and_the_reason_says_so(project
     assert "src/CMakeLists.txt" in str(raised.value)
 
 
+def test_generate_with_a_cmake_file_in_the_top_folder_writes_the_glue(project):
+    (project / "CMakeLists.txt").write_text("project(pricing)\n", encoding="utf-8")
+    (project / "src" / "CMakeLists.txt").write_text("add_library(pricing pricing.cpp)\n", encoding="utf-8")
+
+    glue = generate(load_kit(kit_directory("cpp")), project, ["src"], ())
+
+    assert glue.roots == "src\n"
+
+
 def test_a_kit_without_a_glue_writes_none(project):
     assert generate(load_kit(kit_directory("python")), project, ["src"], ()) is None
 

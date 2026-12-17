@@ -133,6 +133,21 @@ def test_a_failed_compile_is_a_check_that_did_not_start_with_its_first_error(jvm
     )
 
 
+def test_run_after_a_failed_compile_gives_the_same_reason_without_compiling_again(jvm_project, monkeypatch):
+    commands = fake_docker(monkeypatch, lambda command: (1, b"", b"error: no such symbol\n"))
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+
+    reasons = []
+    with runner:
+        for _ in range(2):
+            with pytest.raises(CannotStart) as raised:
+                runner.run(["{}"], Seeds(random=1, hash=1))
+            reasons.append(str(raised.value))
+
+    assert reasons == ["the code did not compile: error: no such symbol"] * 2
+    assert len(commands) == 1
+
+
 def test_two_runners_of_one_project_compile_it_once(jvm_project, monkeypatch):
     def answer(command):
         if is_compile(command):
@@ -269,3 +284,104 @@ def test_the_compile_has_its_own_time_limit_longer_than_a_run(jvm_project, monke
 class FakeFinished:
     stopped = None
     status = 0
+
+
+# --- a kit that builds with the project's own build file -----------------------------------------------------
+
+
+@pytest.fixture
+def cmake_project(tmp_path):
+    """A CMake project with CMake files in a subfolder, in a folder CMake generated, and in an installed package."""
+    files = {
+        "CMakeLists.txt": "project(shop)\n",
+        "src/CMakeLists.txt": "add_library(shop shop.cpp)\n",
+        "src/shop.cpp": "int shop() { return 1; }\n",
+        "src/config.h.in": "#define RATE @RATE@\n",
+        "build/CMakeCache.txt": "",
+        "build/_deps/fmt-src/CMakeLists.txt": "project(fmt)\n",
+        "node_modules/addon/CMakeLists.txt": "project(addon)\n",
+        "spec.md": "Shop.\n",
+        "spec-ledger.yaml": "specs: [spec.md]\nsource_roots: [src]\n",
+    }
+    for relative, text in files.items():
+        (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / relative).write_text(text, encoding="utf-8")
+    return tmp_path
+
+
+def image_contexts(monkeypatch):
+    """Fakes `docker build`, and records the files of each build context, as paths relative to it."""
+    contexts = []
+
+    def run(command, **kwargs):
+        if command[:2] == ["docker", "build"]:
+            context = Path(command[-1])
+            contexts.append({path.relative_to(context).as_posix() for path in context.rglob("*") if path.is_file()})
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    return contexts
+
+
+def cpp_runner(project):
+    return DockerRunner(project, load_config(project), kit=load_kit(kit_directory("cpp")))
+
+
+def test_cmake_image_gets_the_projects_cmake_files_and_none_of_its_sources(cmake_project, monkeypatch):
+    contexts = image_contexts(monkeypatch)
+
+    with cpp_runner(cmake_project) as runner:
+        runner.environment_hash()
+
+    project_files = {name for name in contexts[0] if name.startswith("project/")}
+    assert project_files == {"project/CMakeLists.txt", "project/src/CMakeLists.txt", "project/src/config.h.in"}
+
+
+def test_cmake_image_of_a_project_built_in_its_own_top_folder_still_gets_its_cmake_files(
+    cmake_project, monkeypatch
+):
+    contexts = image_contexts(monkeypatch)
+    (cmake_project / "CMakeCache.txt").write_text("", encoding="utf-8")
+
+    with cpp_runner(cmake_project) as runner:
+        runner.environment_hash()
+
+    assert "project/CMakeLists.txt" in contexts[0]
+
+
+def test_cmake_image_gets_a_top_level_cmake_file_that_is_a_link(cmake_project, monkeypatch):
+    contexts = image_contexts(monkeypatch)
+    (cmake_project / "CMakeLists.txt").rename(cmake_project / "shared.txt")
+    (cmake_project / "CMakeLists.txt").symlink_to("shared.txt")
+
+    with cpp_runner(cmake_project) as runner:
+        runner.environment_hash()
+
+    assert "project/CMakeLists.txt" in contexts[0]
+
+
+def test_cpp_project_without_a_top_level_cmake_file_builds_no_image(cmake_project, monkeypatch):
+    contexts = image_contexts(monkeypatch)
+    (cmake_project / "CMakeLists.txt").unlink()
+
+    with cpp_runner(cmake_project) as runner:
+        runner.environment_hash()
+
+    assert contexts == []
+
+
+def test_failed_cmake_compile_reports_the_whole_message_without_the_call_stack(cmake_project, monkeypatch):
+    output = (
+        b"-- Configuring incomplete, errors occurred!\n"
+        b"CMake Error at CMakeLists.txt:3 (add_library):\n  Cannot find source file:\n\n    src/gone.cpp\n\n"
+        b"Call Stack (most recent call first):\n  CMakeLists.txt:3\n"
+    )
+    fake_docker(monkeypatch, lambda command: (1, b"", output))
+
+    with cpp_runner(cmake_project) as runner, pytest.raises(CannotStart) as raised:
+        runner.run(["{}"], Seeds(random=1, hash=1))
+
+    assert str(raised.value) == (
+        "the code did not compile: CMake Error at CMakeLists.txt:3 (add_library): "
+        "Cannot find source file: src/gone.cpp"
+    )

@@ -30,6 +30,7 @@ class Config:
     specs: tuple[str, ...]
     source_roots: tuple[str, ...]
     limits: Limits
+    cmake_target: str | None = None  # the library a CMake project's calls link against, when it has several
 
 
 def load_config(root: Path) -> Config:
@@ -47,7 +48,7 @@ def parse_config(root: Path, document: object, path: Path) -> Config:
     Raises ConfigError."""
     if not isinstance(document, dict):
         raise ConfigError(f"{path}: expected a mapping")
-    unknown = document.keys() - {"specs", "source_roots", "limits"}
+    unknown = document.keys() - {"specs", "source_roots", "limits", "cmake"}
     if unknown:
         raise ConfigError(f"{path}: unknown key {', '.join(sorted(map(str, unknown)))}")
 
@@ -62,7 +63,19 @@ def parse_config(root: Path, document: object, path: Path) -> Config:
         specs=_expand(root, _paths(document, "specs", path), path),
         source_roots=_paths(document, "source_roots", path),
         limits=Limits(**limits),
+        cmake_target=_cmake_target(document, path),
     )
+
+
+def _cmake_target(document: dict, path: Path) -> str | None:
+    """The target the `cmake` section names, or None without the section."""
+    if "cmake" not in document:
+        return None
+    cmake = document["cmake"]
+    target = cmake.get("target") if isinstance(cmake, dict) and cmake.keys() == {"target"} else None
+    if not isinstance(target, str) or not target:
+        raise ConfigError(f"{path}: cmake: expected one key, target, with the name of a library target")
+    return target
 
 
 def _expand(root: Path, entries: tuple[str, ...], config_path: Path) -> tuple[str, ...]:

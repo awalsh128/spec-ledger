@@ -117,7 +117,7 @@ Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker f
 | TypeScript | Node 22 image, `package.json` | [erasable syntax](https://nodejs.org/api/typescript.html) only: no `enum`, `namespace` or parameter properties |
 | Java | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
 | Kotlin | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
-| C++ | nothing beyond its sources | compiled directly with [g++](https://gcc.gnu.org/); no [CMake](https://cmake.org/), [Make](https://www.gnu.org/software/make/) or [Meson](https://mesonbuild.com/), and no third-party libraries yet; no `float`, `date` or `datetime` values yet |
+| C++ | its sources, and a `CMakeLists.txt` in the top folder if it has one | built by [CMake](https://cmake.org/) with FetchContent libraries, or directly with [g++](https://gcc.gnu.org/) without one; no [Make](https://www.gnu.org/software/make/), [Meson](https://mesonbuild.com/), vcpkg or Conan yet; no `float`, `date` or `datetime` values yet |
 | Go | `go.mod` at the top of the project | built with [Go](https://go.dev/) 1.27; exported top-level functions only, not methods or generic functions; no [cgo](https://pkg.go.dev/cmd/cgo) or [workspaces](https://go.dev/ref/mod#workspaces) |
 
 Each limit is explained in the [user guide](docs/user-guide.md#what-can-be-bound).

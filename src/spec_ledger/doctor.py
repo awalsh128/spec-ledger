@@ -15,7 +15,7 @@ from spec_ledger.config import ConfigError, load_config
 from spec_ledger.detect import kits_used
 from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.runners.docker_runner import BASE_IMAGE
-from spec_ledger.runners.glue import build_files
+from spec_ledger.runners.glue import REFUSED_BUILD_FILE, refused_build_files
 
 MINIMUM_PYTHON = (3, 12)
 REGISTRY_HOST = "registry-1.docker.io"
@@ -100,13 +100,12 @@ def checks_as_json(checks: list[Check]) -> dict:
 
 
 def _build_system(project: Path) -> list[Check]:
-    """A C++ project with its own build file cannot be checked yet, and the check says so here, before a container
-    is started. Listed only for such a project."""
+    """A C++ project whose build file the kit cannot use is reported here, before a container is started. Listed only for such a project."""
     try:
         config = load_config(project)
     except (ConfigError, OSError):
         return []
-    found = build_files(project, list(config.source_roots))
+    found = refused_build_files(project, list(config.source_roots))
     if not found or not _has_cpp_source(project, config.source_roots):
         return []
     return [
@@ -114,8 +113,7 @@ def _build_system(project: Path) -> list[Check]:
             "build system",
             "failed",
             False,
-            f"{found[0]} is a build file: the C++ kit compiles the source roots with g++ and does not run a build "
-            "system yet, so the C++ bindings cannot start",
+            f"{found[0]} {REFUSED_BUILD_FILE}, so the C++ bindings cannot start",
         )
     ]
 

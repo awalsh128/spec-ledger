@@ -2,7 +2,8 @@
 ; block comment (KDoc) just before them. A Kotlin top-level function is in the class named for its file, which
 ; the binding's call names. Class members are left out. Each parameter is a match of its own, grouped by the
 ; parameters node it sits in. A function is matched once with its comment and once without, and the two matches
-; are merged by the core.
+; are merged by the core. `type` is the grammar's supertype of every written type, so a nullable or function type
+; is captured too, and drafting leaves one the kit does not map as TODO.
 
 (source_file
   (block_comment) @function.docstring
@@ -11,7 +12,7 @@
     (modifiers)? @function.modifiers
     name: (identifier) @function.name
     (function_value_parameters) @function.parameters
-    (":" . (user_type) @function.returns)?) @function
+    (":" . (type) @function.returns)?) @function
   (#not-match? @function.modifiers "private|internal|protected"))
 
 (source_file
@@ -19,10 +20,10 @@
     (modifiers)? @function.modifiers
     name: (identifier) @function.name
     (function_value_parameters) @function.parameters
-    (":" . (user_type) @function.returns)?) @function
+    (":" . (type) @function.returns)?) @function
   (#not-match? @function.modifiers "private|internal|protected"))
 
 (function_value_parameters
   (parameter
     (identifier) @parameter.name
-    (user_type) @parameter.type) @parameter)
+    (type) @parameter.type) @parameter)

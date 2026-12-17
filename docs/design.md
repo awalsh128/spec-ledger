@@ -258,7 +258,7 @@ The id of a check (an example or an invariant) is never reused (Q-41). The tool 
 
 Recorded failures go in a second committed file that the tool writes, the [failures file](#trust-status) (Q-29). Apart from these two and the configuration file, which is also kept (Q-51), what the tool writes sits in a state directory that git ignores: candidates, open questions, evidence, search records, remembered discarded blocks and the event log. Deleting it loses things that may not come back the same: a new sample can differ, and the event log is measurement data that nothing rebuilds. Recorded failures survive it.
 
-Phase 1 has no editor for invariants or hand-written examples; Phase 2 adds one (Q-26). The person writes them in the ledger file and the loader validates them, so a clause reaches "property-checked" only through an invariant written that way.
+Phase 1 has no editor for invariants; Phase 2 adds one (Q-26). The person writes them in the ledger file and the loader validates them, so a clause reaches "property-checked" only through an invariant written that way. Examples can be written in the file too, or added on the review page with **Add an example**; changing or removing one still means editing the file. (Corrected 2026-12-17: this paragraph said examples had no editor either.)
 
 The user's own coding agent sees decisions only if it reads the ledger file. `init` prints a line for the user to add to their agent instructions, asking the agent to read the ledger beside each spec and not to edit the spec, the ledger or the failures file. The tool does not edit those instructions itself. This is how it works with agents such as Claude Code and Cursor, through plain files and no plugin; neither has been tried.
 

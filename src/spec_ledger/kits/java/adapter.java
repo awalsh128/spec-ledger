@@ -6,7 +6,8 @@
 // Each case runs on a worker thread. A case still running at its limit gets a timeout reply and the adapter
 // exits: a JVM thread cannot be stopped safely, so the rest of the batch gets no reply and is judged as an error.
 // Inputs are decoded to the parameter types, and the return value is tagged with the declared output types. Both
-// are strict: an unknown tag or field, or a value that does not fit its parameter, is a crash.
+// are strict: an unknown tag or field, or a value that does not fit its parameter, is a crash. A list is a
+// java.util.List, and a record is the function's own Java record or Kotlin data class, matched by field name.
 
 import java.io.BufferedReader;
 import java.io.FileDescriptor;
@@ -14,10 +15,15 @@ import java.io.FileOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintStream;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Parameter;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.RecordComponent;
+import java.lang.reflect.Type;
+import java.lang.reflect.WildcardType;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -27,6 +33,7 @@ import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -224,15 +231,16 @@ public class Adapter {
             if (!inputs.containsKey(name)) {
                 throw new WireError("the inputs do not fit the function: no input for " + name);
             }
-            values[i] = decode(inputs.get(name), parameters[i].getType());
+            values[i] = decode(inputs.get(name), parameters[i].getParameterizedType());
         }
         return values;
     }
 
     // --- values on the wire -------------------------------------------------------------------------------
 
-    /** The Java value for a tagged input, of the parameter's type. */
-    static Object decode(Object tagged, Class<?> target) {
+    /** The Java value for a tagged input, of the parameter's type. The declared type keeps the item type of a
+     * list, which the class alone does not. */
+    static Object decode(Object tagged, Type declared) {
         Map<String, Object> value = tagged instanceof Map<?, ?> map ? object(map) : null;
         if (value == null || !(value.get("type") instanceof String type)) {
             throw new WireError("an input is not a tagged value");
@@ -243,6 +251,7 @@ public class Adapter {
         }
         onlyKeys(value, type, "type", "value");
         Object text = value.get("value");
+        Class<?> target = classOf(declared);
         return switch (type) {
             case "bool" -> decodeBool(text, target);
             case "int" -> decodeInt(text, target);
@@ -251,7 +260,8 @@ public class Adapter {
             case "str" -> decodeText(text, target);
             case "date" -> decodeDate(text, target);
             case "datetime" -> decodeDateTime(text, target);
-            case "list", "dict" -> throw new WireError("the JVM kits take no " + type + " inputs yet");
+            case "list" -> decodeList(text, declared);
+            case "dict" -> decodeRecord(text, target);
             default -> throw new WireError("unknown value type " + type);
         };
     }
@@ -333,6 +343,140 @@ public class Adapter {
         }
     }
 
+    private static Object decodeList(Object value, Type declared) {
+        if (!(value instanceof List<?> items)) {
+            throw new WireError("list value is not an array");
+        }
+        if (!(declared instanceof ParameterizedType list) || list.getRawType() != List.class) {
+            throw new WireError("list value does not fit the parameter: it takes a " + declared.getTypeName()
+                    + ", not a List with an item type");
+        }
+        Type itemType = list.getActualTypeArguments()[0];
+        if (itemType instanceof WildcardType wildcard) {
+            // Kotlin compiles a List of an open type to List<? extends T>.
+            itemType = wildcard.getUpperBounds()[0];
+        }
+        List<Object> decoded = new ArrayList<>();
+        for (Object item : items) {
+            decoded.add(decode(item, itemType));
+        }
+        return decoded;
+    }
+
+    private static Object decodeRecord(Object value, Class<?> target) {
+        Map<String, Object> fields = object(value);
+        RecordShape shape = RecordShape.of(target);
+        if (!fields.keySet().equals(shape.readers().keySet())) {
+            throw new WireError("record value does not fit the parameter: " + target.getSimpleName()
+                    + " has the fields " + shape.readers().keySet() + ", not " + fields.keySet());
+        }
+        List<Object> arguments = new ArrayList<>();
+        for (Map.Entry<String, Method> field : shape.readers().entrySet()) {
+            arguments.add(decode(fields.get(field.getKey()), field.getValue().getGenericReturnType()));
+        }
+        return shape.create(arguments);
+    }
+
+    /** The class of a declared type, without its type arguments. */
+    private static Class<?> classOf(Type declared) {
+        if (declared instanceof Class<?> type) {
+            return type;
+        }
+        if (declared instanceof ParameterizedType type) {
+            return classOf(type.getRawType());
+        }
+        throw new WireError("the kit cannot pass a value of type " + declared.getTypeName());
+    }
+
+    /** How to build and read a Java record or a Kotlin data class: the constructor that takes every field, and
+     * the method that reads each field, by field name in constructor order. */
+    record RecordShape(Constructor<?> constructor, Map<String, Method> readers) {
+        /** Throws WireError for any other class. */
+        static RecordShape of(Class<?> type) {
+            RecordShape shape = type.isRecord() ? ofJavaRecord(type) : ofDataClass(type);
+            // A record may be package-private, which does not stop the project's own code from using it.
+            shape.constructor().setAccessible(true);
+            shape.readers().values().forEach(reader -> reader.setAccessible(true));
+            return shape;
+        }
+
+        private static RecordShape ofJavaRecord(Class<?> type) {
+            Map<String, Method> readers = new LinkedHashMap<>();
+            for (RecordComponent component : type.getRecordComponents()) {
+                readers.put(component.getName(), component.getAccessor());
+            }
+            try {
+                return new RecordShape(type.getDeclaredConstructor(typesOf(readers.values())), readers);
+            } catch (NoSuchMethodException error) {
+                throw new WireError(type.getSimpleName() + " has no constructor for its fields");
+            }
+        }
+
+        /** Kotlin gives a data class a component1, component2, ... method for each field, in constructor order.
+         * The names come from the constructor's parameters, which the compile step keeps. */
+        private static RecordShape ofDataClass(Class<?> type) {
+            List<Method> components = componentsOf(type);
+            Constructor<?> constructor;
+            try {
+                constructor = type.getConstructor(typesOf(components));
+            } catch (NoSuchMethodException error) {
+                throw notARecord(type);
+            }
+            Parameter[] parameters = constructor.getParameters();
+            if (parameters.length == 0 || !parameters[0].isNamePresent()) {
+                throw notARecord(type);
+            }
+            Map<String, Method> readers = new LinkedHashMap<>();
+            for (int i = 0; i < parameters.length; i++) {
+                readers.put(parameters[i].getName(), components.get(i));
+            }
+            return new RecordShape(constructor, readers);
+        }
+
+        private static List<Method> componentsOf(Class<?> type) {
+            List<Method> components = new ArrayList<>();
+            while (true) {
+                try {
+                    components.add(type.getMethod("component" + (components.size() + 1)));
+                } catch (NoSuchMethodException error) {
+                    return components;
+                }
+            }
+        }
+
+        private static WireError notARecord(Class<?> type) {
+            return new WireError(type.getSimpleName() + " is not a Java record or a Kotlin data class");
+        }
+
+        private static Class<?>[] typesOf(Collection<Method> readers) {
+            return readers.stream().map(Method::getReturnType).toArray(Class<?>[]::new);
+        }
+
+        Object create(List<Object> arguments) {
+            try {
+                return constructor.newInstance(arguments.toArray());
+            } catch (InvocationTargetException error) {
+                throw new WireError("the input could not be built: " + constructor.getDeclaringClass().getSimpleName()
+                        + " threw " + error.getCause().getClass().getSimpleName());
+            } catch (ReflectiveOperationException error) {
+                throw new WireError("the input could not be built: " + describe(error));
+            }
+        }
+
+        /** The value of each field of `value`, by name. */
+        Map<String, Object> read(Object value) {
+            Map<String, Object> fields = new LinkedHashMap<>();
+            for (Map.Entry<String, Method> reader : readers.entrySet()) {
+                try {
+                    fields.put(reader.getKey(), reader.getValue().invoke(value));
+                } catch (ReflectiveOperationException error) {
+                    throw new WireError("the field " + reader.getKey() + " cannot be read");
+                }
+            }
+            return fields;
+        }
+    }
+
     /** The wire value for what the function returned: bare for one declared output, a mapping for several. With
      * no declared outputs the value is tagged by what it is at run time. */
     static Map<String, Object> encodeReturn(Object returned, Map<String, Object> outputs) {
@@ -409,9 +553,7 @@ public class Adapter {
     }
 
     private static Map<String, Object> record(Object value, Map<String, Object> fields) {
-        if (!(value instanceof Map<?, ?> map)) {
-            throw new WireError("expected an object for a record");
-        }
+        Map<?, ?> map = value instanceof Map<?, ?> given ? given : RecordShape.of(value.getClass()).read(value);
         Map<String, Object> encoded = new LinkedHashMap<>();
         for (String name : fields.keySet()) {
             if (!map.containsKey(name)) {

@@ -102,6 +102,32 @@ public class Overloads {
 }
 """
 
+SHAPES = """\
+package com.example;
+
+import java.util.List;
+
+public class Shapes {
+    public record Pair(String a, String b) {}
+
+    public static List<String> names(List<String> value) {
+        return value;
+    }
+
+    public static List<Integer> counts(List<Integer> value) {
+        return value;
+    }
+
+    public static Pair pair(Pair value) {
+        return value;
+    }
+
+    public static List<Pair> pairs(List<Pair> value) {
+        return value;
+    }
+}
+"""
+
 DISCOUNT = """\
 package com.example
 
@@ -258,6 +284,7 @@ def run_adapter(tmp_path, requests, settings=None):
     (source / "com" / "example").mkdir(parents=True, exist_ok=True)
     (source / "com" / "example" / "Pricing.java").write_text(PRICING, encoding="utf-8")
     (source / "com" / "example" / "Overloads.java").write_text(OVERLOADS, encoding="utf-8")
+    (source / "com" / "example" / "Shapes.java").write_text(SHAPES, encoding="utf-8")
     adapter = kit_directory("java")
     image = load_kit(adapter).image
     settings = json.dumps(settings or SETTINGS)
@@ -343,6 +370,70 @@ def test_adapter_passes_a_string_through(tmp_path):
     (reply,) = run_adapter(tmp_path, [case("1", "com.example.Pricing:greet", {"name": tagged("str", "ana")})])
 
     assert reply["value"] == tagged("str", "hi ana")
+
+
+STR = {"type": "str"}
+PAIR = {"type": "record", "fields": {"a": STR, "b": STR}}
+PAIR_XY = tagged("dict", {"a": tagged("str", "x"), "b": tagged("str", "y")})
+
+
+@pytest.mark.parametrize(
+    ("function", "value", "declared"),
+    [
+        pytest.param("names", tagged("list", []), {"type": "list", "items": STR}, id="empty-list"),
+        pytest.param(
+            "names",
+            tagged("list", [tagged("str", "b"), tagged("str", "a")]),
+            {"type": "list", "items": STR},
+            id="list-of-str-in-order",
+        ),
+        pytest.param(
+            "counts",
+            tagged("list", [tagged("int", "1")]),
+            {"type": "list", "items": {"type": "int"}},
+            id="list-of-int",
+        ),
+        pytest.param("pair", PAIR_XY, PAIR, id="record"),
+        pytest.param(
+            "pairs", tagged("list", [PAIR_XY]), {"type": "list", "items": PAIR}, id="list-of-records"
+        ),
+    ],
+)
+def test_adapter_returns_a_list_or_record_input_unchanged(tmp_path, function, value, declared):
+    request = case("1", f"com.example.Shapes:{function}", {"value": value}, outputs={"result": declared})
+
+    (reply,) = run_adapter(tmp_path, [request])
+
+    assert reply["outcome"] == "value" and reply["value"] == value
+
+
+@pytest.mark.parametrize(
+    ("function", "value"),
+    [
+        # Java erases List<String> at run time, so the adapter must check each item itself.
+        pytest.param("names", tagged("list", [tagged("int", "1")]), id="item-of-another-type"),
+        pytest.param("counts", tagged("list", [tagged("int", "2147483648")]), id="item-past-32-bits"),
+        pytest.param("names", PAIR_XY, id="record-for-a-list"),
+        pytest.param("pair", tagged("list", []), id="list-for-a-record"),
+        pytest.param("pair", tagged("dict", {"a": tagged("str", "x")}), id="missing-field"),
+        pytest.param(
+            "pair",
+            tagged("dict", {"a": tagged("str", "x"), "b": tagged("str", "y"), "c": tagged("str", "z")}),
+            id="extra-field",
+        ),
+        pytest.param(
+            "pair",
+            tagged("dict", {"a": tagged("str", "x"), "b": tagged("int", "1")}),
+            id="field-of-another-type",
+        ),
+    ],
+)
+def test_adapter_refuses_a_list_or_record_that_does_not_fit_the_parameter_as_a_crash(
+    tmp_path, function, value
+):
+    (reply,) = run_adapter(tmp_path, [case("1", f"com.example.Shapes:{function}", {"value": value})])
+
+    assert reply["outcome"] == "crash" and reply["detail"]
 
 
 def test_adapter_refuses_an_unknown_request_field_as_a_crash(tmp_path):

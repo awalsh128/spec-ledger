@@ -212,7 +212,7 @@ Rules for the file, from the loader and [design: record formats](design.md#recor
 - `expect` lists the output fields to match, or names an error: `expect: { raises: InvalidCoupon }`, where the binding lists `errors: [InvalidCoupon]`. Fields left out are not checked, and `check --strict` counts them.
 - An invariant is a boolean expression over input and output names, with arithmetic, comparisons, `and`/`or`/`not`, and `abs`, `min`, `max`, `len`. It is parsed, never passed to `eval`. If an output shares an input's name, write the output as `out_<name>`.
 - Ids are unique per ledger and are never reused. Two examples with the same `given` and different `expect` are a record error.
-- Phase 1 has no editor for examples and invariants: you write them in this file ([design](design.md#record-formats)).
+- Invariants have no editor: you write them in this file. Examples you can write here or [add on the page](#add-an-example-on-the-page), which cannot change one once it is written.
 
 ### 4. Bind a clause to an existing function
 
@@ -313,7 +313,7 @@ In this run the first invariant, `len(vendor) <= len(name)`, was wrong, not the 
 - 🌐 **Five languages, each with its own limits.** `init --detect` proposes each language's source folder, and `doctor` checks each language's image.
   - **Python:** the default. Methods and async functions are not covered.
   - **TypeScript:** runs on a Node 22 image, and the code must be erasable syntax only: no `enum`, `namespace` or parameter properties.
-  - **Java and Kotlin:** the project needs its Gradle wrapper (`gradlew`). The build runs only through it, so without it the build step fails. They take no list or record inputs yet: a function with one is reported with a reason.
+  - **Java and Kotlin:** the project needs its Gradle wrapper (`gradlew`). The build runs only through it, so without it the build step fails. A list is a `List` with an item type, such as `List<String>`. A record is a Java `record` or a Kotlin `data class` whose fields have the names the binding gives them. A `Map` parameter is not taken: a function with one is reported with a reason.
   - **C++:** compiled directly with g++, with no CMake, Make or Meson build system and no third-party libraries yet. A project with one of those build files is refused, and `doctor` names the file. It takes int, bool, str and decimal, but not float, date or datetime yet, and no enum, optional, list or record: a function with one of those is reported with a reason. A function must be declared once: overloads are refused. A binding names it by its header path and its qualified name, such as `lib/price:shop::discount`.
 - 📥 **Importable functions only** (Q-10), called with the value types above. Code that needs an object, stored state, the clock, a file or a service needs a wrapper function in your repository that takes all of that as plain inputs, or its clauses stay `unchecked`. A rule about "now" needs the time as an input. The container has no network and no host files.
 - 📁 **Only the source roots are copied** into the container. Code outside them is not there.
@@ -666,7 +666,7 @@ From another repository, the same step is `uses: awalsh128/spec-ledger/action@<c
 - 🐳 **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it. Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays failing. `check` and `report` exit 1 when Docker cannot be reached and a clause has something to run. Other container engines are not supported.
 - 🌐 **Five languages, each with its limits**, and a closed set of value types ([above](#what-can-be-bound)).
 - 📚 **Spec layouts.** Kiro, Spec Kit and OpenSpec files and generic Markdown are read, and the reader is tested on real public specs of each ([fixtures](../tests/fixtures/specs/README.md)). The whole loop was run on one spec per framework ([Spec Kit and OpenSpec](#-spec-kit-and-openspec)). OpenSpec change proposals are not read, and the root `SPEC.md` layout has not been run on a real project. A rule in a table, two rules in a sentence and a rule across blocks are not split for you.
-- ✍️ **No editor for examples and invariants.** You write them in the ledger file. The page can only accept clauses, confirm bindings and text, answer questions and confirm removals.
+- ✍️ **No editor for invariants.** You write them in the ledger file. The page can [add an example](#add-an-example-on-the-page), but changing or removing one means editing the file.
 - 🔍 **A search finds only what the sampled candidates disagree on.** When they all agree, no question is raised, and the clause can still read verified. The [trial results](side-by-side-results.md) show such agreement.
 - 👤 **Authorship is not established.** A decision, a `confirmed` hash and a ledger edit can be written by a person or an agent with a shell, and the tool cannot tell. Read the diff of every ledger change; the `[records not committed]` flag is the only mark.
 

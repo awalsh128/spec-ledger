@@ -117,7 +117,7 @@ A traceability link is a claim that someone made. Spec Ledger's link is a clause
 ## When should I not use Spec Ledger?
 
 - **Your code is not in a supported language.** Spec Ledger supports Python, TypeScript, Java, Kotlin and C++, each with its own limits: TypeScript must be erasable syntax on Node 22; Java and Kotlin need the Gradle wrapper (`gradlew`); C++ is compiled with g++ and needs no CMake, Make or Meson and no third-party libraries yet. See the [user guide's limits](user-guide.md#-limits).
-- **The functions you need to check take values the binding cannot express.** A function that needs an object, stored state, the clock, a file or a service needs a wrapper that takes those as inputs. Otherwise its clauses stay `unchecked`.
+- **The functions you need to check take values the binding cannot express.** A function that needs an object it cannot build from plain inputs, stored state, the clock, a file or a service needs a wrapper that takes those as inputs. Otherwise its clauses stay `unchecked`.
 - **You want crashes found.** Use a fuzzer.
 - **You cannot run Docker.** `check`, `search` and a current `report` need it.
 - **You want a finished tool.** It is pre-release, not on a package registry, and has had no outside users yet. The live search has not been run end to end ([user guide](user-guide.md#the-live-sampler)).

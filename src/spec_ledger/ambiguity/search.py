@@ -28,7 +28,14 @@ from spec_ledger.judging.properties import judge_case
 from spec_ledger.ambiguity.questions import RAISES, SEARCHED, Question, is_settled, store_search
 from spec_ledger.spec.records import accepted_examples, binding_of, record_errors, sharing
 from spec_ledger.runners.runner import CannotStart, Runner, Seeds
-from spec_ledger.ambiguity.sampler import TEMPLATE_VERSION, Sample, Sampler, build_prompt, extract_code
+from spec_ledger.ambiguity.sampler import (
+    TEMPLATE_VERSION,
+    Sample,
+    Sampler,
+    build_prompt,
+    candidate_name,
+    extract_code,
+)
 from spec_ledger.store import STATE_DIR, replace_file, state_dir
 from spec_ledger.spec.values import parse_value
 
@@ -147,7 +154,7 @@ def source_problem(source: str, binding: Binding) -> str | None:
         tree = ast.parse(source)
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return "does not parse"
-    module, _, function = binding.call.partition(":")
+    function = candidate_name(binding)
     imported = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
@@ -338,6 +345,15 @@ def _run_source(source: str, binding: Binding, probes: list[Probe], limits: Limi
         return _answers(runner, binding, probes, RUN_SEEDS[0])
 
 
+def _callable_source(source: str, binding: Binding) -> str:
+    """The candidate's module, holding what the binding calls. A candidate writes a method as a plain function,
+    so for a method a class of the right name is added that holds it."""
+    class_name, _, method = binding.call.partition(":")[2].rpartition(".")
+    if not class_name:
+        return source
+    return f"{source}\n\nclass {class_name}:\n    {method} = staticmethod({method})\n"
+
+
 @contextmanager
 def _runner_of(source: str, binding: Binding, limits: Limits) -> Iterator[Runner]:
     """A candidate runs like repository code: in a container with no network, holding only itself."""
@@ -345,7 +361,7 @@ def _runner_of(source: str, binding: Binding, limits: Limits) -> Iterator[Runner
         module = binding.call.partition(":")[0]
         path = Path(directory, "src", *module.split("."))
         path.parent.mkdir(parents=True)
-        path.with_suffix(".py").write_text(source, encoding="utf-8")
+        path.with_suffix(".py").write_text(_callable_source(source, binding), encoding="utf-8")
         config = Config(specs=(), source_roots=("src",), limits=limits)
         with DockerRunner(Path(directory), config) as runner:
             yield runner

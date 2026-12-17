@@ -14,7 +14,7 @@ from spec_ledger.judging.checks import binding_hash, check_clause, check_project
 from spec_ledger.judging.failures import load_failures
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.runners import container_runner
-from spec_ledger.runners.runner import CannotStart, RunnerOutput
+from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 
 
 def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):
@@ -319,3 +319,61 @@ def test_check_clause_module_that_fails_to_import_names_the_module_and_the_error
 
     assert check.result == "error"
     assert "import of maths failed: ValueError: no config found" in check.reason
+
+
+def source_root(tmp_path, source):
+    """A source root on disk that holds maths.py."""
+    root = tmp_path / "source"
+    root.mkdir()
+    (root / "maths.py").write_text(source, encoding="utf-8")
+    return root
+
+
+def test_check_clause_plain_function_beside_a_module_named_like_a_standard_one_passes(tmp_path):
+    # asyncio imports logging, so loading asyncio for every project would put the standard one in its place.
+    root = source_root(tmp_path, "import logging\n\ndef double(n):\n    return n * logging.FACTOR\n")
+    (root / "logging.py").write_text("FACTOR = 2\n", encoding="utf-8")
+    runner = LocalHarnessRunner(root)
+    runner.source_modules = ("maths", "logging")
+
+    check = check_clause(write_ledger(tmp_path), "c1", runner)
+
+    assert check.result == "pass", check.reason
+
+
+METHOD_SOURCE = """\
+import functools
+from functools import partial
+
+
+class Maths:
+    def by_position(self, n, /):
+        return n * 2
+
+    held = partial(int, 42)
+
+    @functools.cached_property
+    def stored(self):
+        return 42
+
+    class Inner:
+        pass
+"""
+
+
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        pytest.param("by_position", "needs n by position", id="positional-only"),
+        pytest.param("held", "not a method", id="callable-attribute"),
+        pytest.param("stored", "not a method", id="cached-property"),
+        pytest.param("Inner", "not a method", id="class"),
+    ],
+)
+def test_run_attribute_that_is_not_callable_by_name_cannot_start(tmp_path, name, reason):
+    request = json.dumps({"id": "1", "call": f"maths:Maths.{name}", "inputs": {"n": {"type": "int", "value": "1"}}})
+    runner = LocalHarnessRunner(source_root(tmp_path, METHOD_SOURCE))
+
+    (reply,) = runner.run([request], Seeds(random=1, hash=1)).lines
+
+    assert reason in json.loads(reply)["cannot_start"]

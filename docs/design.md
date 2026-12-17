@@ -45,7 +45,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 | Q-7 | How is run code isolated, and how are ledger edits caught? | A container with no network, and a git check that flags uncommitted ledger changes |
 | Q-8 | Which additions to the record format are accepted? | The Markdown anchor, expected errors, and the "either is fine" and "not a real question" answers. No severity tag. Q-55 adds a third answer |
 | Q-9 | How is the claim against prose review tested? | A small timed comparison, with pass bars the owner approves before testing |
-| Q-10 | Which code can be checked? | Importable Python functions that use a closed set of value types |
+| Q-10 | Which code can be checked? | Importable Python functions that use a closed set of value types. Corrected 2026-12-17: also methods, named `module:Class.method`, and async functions ([Binding](#binding)) |
 | Q-11 | How strict are statuses and evidence? | Added statuses "source changed", "failing" and "unchecked", and added evidence keys. Q-46 changes the status table |
 | Q-12 | What is sampled? | Each bound function. The person confirms which clause a disagreement belongs to |
 | Q-13 | Where are questions answered? | Only on the review page, which hides which reading the repository code follows |
@@ -196,7 +196,7 @@ Accepted by the owner from 2026-11-27 to 2026-11-30. Q and F numbers identify th
 
 Phase 1 reads Markdown specs, finds inputs on which sampled implementations disagree, asks the person about them, records the answers and shows a per-clause trust report ([proposal, Summary](proposal.md#summary)). It is written in Python and checks Python (Q-5). Following AGENTS.md, it builds no new spec language and no C back end. Gherkin files and a proof or bounded-checking tier are not part of Phase 1 and come later if at all (Q-17).
 
-It checks functions that can be imported and called with the value types listed under [Binding](#binding). Code that needs other objects, stored state or outside services needs a wrapper function in the repository, or its clauses stay unchecked. Performance, interface feel and integration quirks do not fit examples and are out of scope ([proposal, risks](proposal.md#risks-and-open-questions)).
+It checks functions that can be imported and called with the value types listed under [Binding](#binding). Code that needs objects a binding cannot build, stored state or outside services needs a wrapper function in the repository, or its clauses stay unchecked. Performance, interface feel and integration quirks do not fit examples and are out of scope ([proposal, risks](proposal.md#risks-and-open-questions)).
 
 It needs two things from the user: Docker, in which both the checked code and Claude Code run, and a Claude Code sign-in that works inside a container (Q-15, Q-16).
 
@@ -331,13 +331,15 @@ An example cannot run without knowing which function to call, how `given` maps t
 
 | Item | Why it is needed |
 | --- | --- |
-| Entry point (`module:function`) | Names the function to call |
+| Entry point (`module:function`, or `module:Class.method` in Python) | Names the function or method to call |
 | Input names and types | Parses `given`, generates probes |
 | Input domain (ranges, allowed values, cross-field limits) | Without it, probes and property checks use inputs the spec never meant, such as a negative subtotal |
 | Output names and types | Compares outputs, resolves names in invariants |
 | Exceptions that are valid outcomes | Separates a deliberate rejection from a crash |
 
 The function takes the inputs as keyword arguments. It returns a mapping or dataclass with the output fields, or a single value when the binding declares one output. Cross-field limits use the invariant syntax below.
+
+**Methods and async functions** (Python, added 2026-12-17). A static or class method takes its own inputs. An instance method also takes its constructor's parameters as inputs, under their own names and listed first, and the runner builds a new object for each case. An error raised by the constructor is the call's outcome, as one raised by the method is. A coroutine is awaited with `asyncio` under the case's time limit. The binding does not record which kind of callable it names: the code decides, and the code hash covers it. The runner gives no result, with the reason, for a call whose inputs it cannot know or pass by name: a property, a nested class, a constructor with `*args` or `**kwargs`, positional-only parameters, or a name shared by the constructor and the method.
 
 Values cross the call as plain Python objects: `bool`, `int`, `decimal.Decimal`, `float`, `str` (also for enumerations), `datetime.date`, timezone-aware `datetime.datetime`, `list`, `dict` for records and `None` for an absent optional. Errors are matched by exception class name, so a candidate, which cannot import project types, defines a class with the listed name.
 
@@ -943,7 +945,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - File formats: configuration, state directory, cross-field limits, anchors of merged and split clauses, readings that raise an error, per-invariant counts, and how a ledger records which earlier decisions count after a text change.
 - Numbers: probe and shrink budgets, case count, time and memory limits, repeats, session cap, and how questions are batched.
 - Float precision. Arithmetic mixing a float and a decimal now makes an invariant "error", and a function that rightly returns infinity cannot be verified.
-- Asynchronous functions and methods; Python versions and operating systems.
+- Python versions and operating systems.
 - "Spec already says this" when no shown reading is what the spec says.
 - The interviews: what to count when a shared spec yields no clause. For a participant who shares more than one spec, the interview guide (kept outside the repository) counts the first one they choose, which it labels our judgment.
 - The stop bar: whether the 20 disagreements are in total or for each user.

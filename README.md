@@ -113,7 +113,7 @@ Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker f
 
 | Language | Project needs | Limits |
 | --- | --- | --- |
-| Python | nothing beyond its sources | importable functions; methods and async functions are not covered |
+| Python | nothing beyond its sources | importable functions, methods (`module:Class.method`) and async functions; no properties or nested classes |
 | TypeScript | Node 22 image, `package.json` | [erasable syntax](https://nodejs.org/api/typescript.html) only: no `enum`, `namespace` or parameter properties |
 | Java | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
 | Kotlin | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |

@@ -14,6 +14,8 @@ artefact = "/run/spec-ledger/source"
 # grammar: the Python package whose language() the query runs against; bundled by packaging/.
 signatures = "signatures.scm"
 grammar = "tree_sitter_python"
+# async_functions: the adapter awaits an async function, so drafting offers them.
+async_functions = true
 
 # types: how drafting writes each annotation, by its last dotted name. Anything else is left as TODO.
 [types]

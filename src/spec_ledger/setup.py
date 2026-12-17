@@ -78,6 +78,8 @@ def _draft(path: Path, call: str, name: str, signatures: list[Signature], kit: K
     function = named[0] if named else None
     if function is None:
         raise ValueError(f"no function {name} in {path.name}")
+    if function.refusal:
+        raise ValueError(function.refusal)
     inputs = "".join(f"    {each.name}: {_type(each.annotation, kit)}\n" for each in function.parameters)
     return (
         "binding:\n"

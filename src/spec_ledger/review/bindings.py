@@ -20,7 +20,7 @@ from spec_ledger.spec.reader import ensure_readable
 from spec_ledger.spec.records import clause_by_id, record_errors
 from spec_ledger.spec.values import SCALAR_NAMES
 
-CALL_PATTERN = re.compile(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*")
+CALL_PATTERN = re.compile(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*(\.[A-Za-z_]\w*)?")
 TYPE_NAMES = (*SCALAR_NAMES, "list", "optional", "record")
 BINDING_KEYS = ("call", "inputs", "outputs", "errors")
 SUGGESTIONS = 5
@@ -34,7 +34,8 @@ FILLER = frozenset(
 
 @dataclass(frozen=True)
 class Candidate:
-    """A function that may be the one a clause is about. `call` is `module:function`."""
+    """A function that may be the one a clause is about. `call` is `module:function` or
+    `module:Class.method`."""
 
     call: str
     score: int
@@ -42,7 +43,7 @@ class Candidate:
 
 
 def suggest_functions(root: Path, clause_text: str) -> list[Candidate]:
-    """Public functions under the source roots whose name or docstring shares words with the clause, best first.
+    """Public functions and methods under the source roots whose name or docstring shares words with the clause, best first.
     Only reads source files as text: nothing is imported or run."""
     wanted = _words(clause_text)
     kits = {extension: kit for kit in shipped_kits() for extension in kit.extensions}
@@ -76,7 +77,7 @@ def _candidates_in(base: Path, path: Path, wanted: set[str], kit: Kit) -> list[C
     )
     candidates = []
     for function in signatures:
-        if function.name.startswith("_"):
+        if function.refusal or any(part.startswith("_") for part in function.name.split(".")):
             continue
         docstring = inspect.cleandoc(function.docstring)
         summary = docstring.splitlines()[:1]
@@ -170,7 +171,7 @@ def _check_shape(binding: object) -> None:
     if unknown:
         raise ValueError(f"not a binding field: {', '.join(sorted(map(str, unknown)))}")
     if not isinstance(binding.get("call"), str) or not CALL_PATTERN.fullmatch(binding["call"]):
-        raise ValueError("call must be module:function")
+        raise ValueError("call must be module:function or module:Class.method")
     for side in ("inputs", "outputs"):
         types = binding.get(side)
         if not isinstance(types, dict) or not types:

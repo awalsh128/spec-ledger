@@ -6,7 +6,7 @@ back unchanged. Three rules follow from the plan:
 1. A kit that takes a type must return the same value: `pass` for each edge case. A kit that does not
    support a type, or cannot take a value (an int outside 32 bits in C++), must give a reason: never a
    silent `fail`.
-2. Every kit passes the shared cases for the types all five kits declare: int, bool and str.
+2. Every kit passes the shared cases for the types all six kits declare: int, bool and str.
 3. A wrong expected value fails, so the comparison itself is tested in every kit that supports the type.
 
 Types covered: the scalars of spec/values.py (bool, int, str, decimal, float, date, datetime), and the composite
@@ -32,7 +32,7 @@ from spec_ledger.spec.ledger import load_ledger
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
 SCALARS = ("int", "bool", "str", "decimal", "float", "date", "datetime")
-SHARED = ("int", "bool", "str")  # declared by all five kits
+SHARED = ("int", "bool", "str")  # declared by all six kits
 
 # The edge cases for each type, as spec text, and a value that differs from each (the negative control).
 EDGE = {
@@ -205,6 +205,32 @@ inline bool echo_bool(bool value) { return value; }
 inline std::string echo_str(const std::string& value) { return value; }
 """
 
+GO_ECHO = """\
+package echo
+
+import (
+	"math/big"
+	"time"
+)
+
+type Pair struct {
+	A string `json:"a"`
+	B string `json:"b"`
+}
+
+func Echo_int(value int) int                      { return value }
+func Echo_bool(value bool) bool                   { return value }
+func Echo_str(value string) string                { return value }
+func Echo_decimal(value *big.Rat) *big.Rat        { return value }
+func Echo_float(value float64) float64            { return value }
+func Echo_date(value time.Time) time.Time         { return value }
+func Echo_datetime(value time.Time) time.Time     { return value }
+func Echo_enum(value string) string               { return value }
+func Echo_optional(value *string) *string         { return value }
+func Echo_list(value []string) []string           { return value }
+func Echo_record(value Pair) Pair                 { return value }
+"""
+
 # The Gradle wrapper and build script the JVM kits need, as the JVM check test writes them.
 GRADLE_WRAPPER = Path(__file__).parent / "fixtures" / "jvm-gradle-wrapper"
 GRADLE_BUILD = """\
@@ -225,13 +251,15 @@ KITS = {
     "java": ("com/example/Echo.java", "com.example.Echo", JAVA_ECHO, "src/main/java"),
     "kotlin": ("com/example/Echo.kt", "com.example.Echo", KOTLIN_ECHO, "src/main/kotlin"),
     "cpp": ("echo.h", "echo", CPP_ECHO, "src"),
+    "go": ("echo/echo.go", "echo", GO_ECHO, "src"),
 }
 
 
 def function(kit: str, value_type: str) -> str:
     """The binding call for a type's echo function in a kit."""
     _, module, _, _ = KITS[kit]
-    return f"{module}:echo_{value_type}"
+    prefix = "Echo" if kit == "go" else "echo"  # Go exports a function by its capital letter
+    return f"{module}:{prefix}_{value_type}"
 
 
 def clauses_for(kit: str) -> list[tuple[str, str, str, list[tuple[str, str, str]]]]:
@@ -293,6 +321,8 @@ def write_project(root: Path, kit: str) -> None:
         (root / "gradlew").chmod(0o755)
         (root / "build.gradle.kts").write_text(GRADLE_BUILD, encoding="utf-8")
         (root / "settings.gradle.kts").write_text('rootProject.name = "echo"\n', encoding="utf-8")
+    if kit == "go":
+        (root / "go.mod").write_text("module example.com/echo\n\ngo 1.24\n", encoding="utf-8")
     (root / "spec.md").write_text("Echo.\n", encoding="utf-8")
     (root / "spec-ledger.yaml").write_text(
         f"specs: [spec.md]\nsource_roots: [{source_root}]\n"
@@ -380,6 +410,7 @@ MUST_PASS = {
     "typescript": COMPOSITES,
     "java": COMPOSITES,
     "kotlin": COMPOSITES,
+    "go": COMPOSITES,
 }
 
 

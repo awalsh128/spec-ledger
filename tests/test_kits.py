@@ -3,7 +3,7 @@
 from pathlib import Path
 
 import pytest
-from spec_ledger.kits import KitError, kit_directory, kit_for_module, load_kit, module_files
+from spec_ledger.kits import KitError, files_of_module, kit_directory, kit_for_module, load_kit, module_files, module_of
 
 from spec_ledger.setup import draft_binding
 
@@ -97,3 +97,49 @@ def test_java_drafting_refuses_an_overloaded_name(tmp_path):
 
     with pytest.raises(ValueError, match="overloaded"):
         draft_binding(tmp_path, "Sizes:size")
+
+
+@pytest.fixture
+def go_root(tmp_path):
+    for name in ("pricing/b.go", "pricing/a.go", "pricing/a_test.go", "pricing/notes.txt", "outside.go"):
+        (tmp_path / "root" / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / "root" / name).touch()
+    (tmp_path / "root" / "sub").mkdir()
+    return tmp_path / "root"
+
+
+@pytest.mark.parametrize(
+    ("module", "names"),
+    [
+        pytest.param("pricing", ["a.go", "b.go"], id="every-source-file-in-order"),
+        pytest.param(".", ["outside.go"], id="the-root-itself"),
+        pytest.param("absent", [], id="no-folder"),
+        pytest.param("sub/../pricing", [], id="dotted-path"),
+    ],
+)
+def test_go_module_is_the_source_files_of_its_folder(go_root, module, names):
+    files = files_of_module(load_kit(kit_directory("go")), go_root, module)
+
+    assert [path.name for path in files] == names
+
+
+def test_files_of_module_never_leaves_the_source_root(go_root):
+    files = files_of_module(load_kit(kit_directory("go")), go_root / "sub", "../pricing")
+
+    assert files == []
+
+
+@pytest.mark.parametrize(
+    ("kit", "file", "module"),
+    [
+        ("go", "internal/rates/rates.go", "internal/rates"),
+        ("go", "version.go", "."),
+        ("go", "rates/rates_test.go", None),
+        ("go", "vendor/example.com/lib/lib.go", None),
+        ("python", "pkg/__init__.py", "pkg"),
+        ("kotlin", "com/example/Discount.kt", "com.example.DiscountKt"),
+        ("cpp", "lib/price.h", "lib/price"),
+    ],
+)
+def test_module_of_names_a_file_as_a_binding_does(kit, file, module):
+    assert module_of(load_kit(kit_directory(kit)), Path(file)) == module

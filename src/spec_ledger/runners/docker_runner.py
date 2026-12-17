@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -31,6 +32,7 @@ MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
+TERMINAL_COLOR = re.compile(r"\x1b\[[0-9;]*m")  # Docker's legacy builder colors what a step prints
 IMAGE_REPOSITORY = "spec-ledger-deps"  # the name `check` tags its dependency images with
 
 
@@ -140,7 +142,8 @@ class DockerRunner:
                     skipped.add(name)
             return skipped
 
-        shutil.copytree(source, target, ignore=ignore)
+        # The compile tree takes every root at its project path, so one root may sit inside another (`.`, `src`).
+        shutil.copytree(source, target, ignore=ignore, dirs_exist_ok=True)
 
     def environment_hash(self) -> str:
         """The image identifier, which also fixes its Python and installed distributions, and the limits.
@@ -240,7 +243,7 @@ class DockerRunner:
         if glue is not None:
             glue_dir = work / f"glue-{uuid.uuid4().hex}"
             glue_dir.mkdir()
-            (glue_dir / "glue.cpp").write_text(glue.source, encoding="utf-8")
+            (glue_dir / glue.file_name).write_text(glue.source, encoding="utf-8")
             (glue_dir / "roots.txt").write_text(glue.roots, encoding="utf-8")
             for path in (glue_dir, *glue_dir.iterdir()):
                 path.chmod(0o755 if path.is_dir() else 0o644)
@@ -372,11 +375,13 @@ def _compile_failure(finished: "_Finished") -> str:
 
 
 def _build_failure(output: bytes) -> str:
-    """The first error a failed image build printed, such as Gradle's 'What went wrong' or a 'Could not'
-    message, which BuildKit may prefix with its step. Falls back to the last line, which is Docker's generic
+    """The first error a failed image build printed, such as Gradle's 'What went wrong', a 'Could not'
+    message or a `go: ` line, which BuildKit may prefix with its step. Falls back to the last line, which is Docker's generic
     'failed to solve' summary."""
-    lines = output.decode(errors="replace").splitlines()
+    lines = TERMINAL_COLOR.sub("", output.decode(errors="replace")).splitlines()
     for index, line in enumerate(lines):
+        if "go: " in line and "go: downloading" not in line:
+            return line.strip()  # Go says it all in one line
         if "What went wrong" in line or "error:" in line or "Could not " in line:
             return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
     return _last_line(output)

@@ -235,6 +235,20 @@ def test_a_kit_build_failure_reports_the_first_gradle_error_not_docker_summary(j
         runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
 
 
+def test_a_kit_build_failure_reports_gos_own_line_without_colors_or_downloads(jvm_project, monkeypatch):
+    step_output = (
+        b"\x1b[91mgo: downloading example.com/a v1.0.0\n\x1b[0m"
+        b"\x1b[91mgo: example.com/b@v1.0.0: not found\n\x1b[0mThe legacy builder is deprecated.\n"
+    )
+    fake_build(monkeypatch, iter([(1, b"", step_output)]))
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+
+    with runner, pytest.raises(CannotStart) as raised:
+        runner._docker_build(jvm_project)
+
+    assert str(raised.value) == "the image did not build: go: example.com/b@v1.0.0: not found"
+
+
 def test_the_compile_has_its_own_time_limit_longer_than_a_run(jvm_project, monkeypatch):
     seconds_given = []
 

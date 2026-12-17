@@ -9,6 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from spec_ledger.kits import Kit, module_files
+from spec_ledger.runners.go_glue import go_source
 from spec_ledger.runners.runner import CannotStart
 from spec_ledger.signatures import DoesNotParse, Signature, functions_in
 from spec_ledger.spec.ledger import Binding
@@ -27,6 +28,7 @@ class Glue:
 
     source: str
     roots: str
+    file_name: str = "glue.cpp"
 
 
 def build_files(project: Path, source_roots: list[str]) -> list[str]:
@@ -44,6 +46,8 @@ def generate(kit: Kit, project: Path, source_roots: list[str], bindings: tuple[B
     cannot be compiled by the kit at all."""
     if not kit.glue:
         return None
+    if kit.glue == "go":
+        return Glue(go_source(kit, project, source_roots, bindings), roots="", file_name="glue.go")
     if kit.glue != "cpp":
         raise CannotStart(f"the kit names a glue generator this core does not have: {kit.glue}")
     found = build_files(project, source_roots)

@@ -10,8 +10,8 @@ from tree_sitter import Language, Parser, Query, QueryCursor
 
 from spec_ledger.kits import Kit, KitError
 
-# Quotes of a string literal, and the delimiters of a block comment (javadoc, KDoc), read as a docstring.
-QUOTES = re.compile(r"""^[rRbBuU]*("{3}|'{3}|"|')|("{3}|'{3}|"|')$|^/\*\*?|\*/$""")
+# Quotes of a string literal, and the delimiters of a comment (javadoc, KDoc, //), read as a docstring.
+QUOTES = re.compile(r"""^[rRbBuU]*("{3}|'{3}|"|')|("{3}|'{3}|"|')$|^/\*\*?|\*/$|^// ?""")
 
 
 class DoesNotParse(ValueError):
@@ -103,10 +103,8 @@ def functions_in(source: bytes, kit: Kit) -> list[Signature]:
 def _note(found: _Found, captures: dict) -> None:
     """Add one match to what was found."""
     if "function.name" in captures:
-        known = found.functions.setdefault(_span(captures["function"][0]), captures)
-        if "function.docstring" in captures:
-            # A pattern that does not take the docstring also matches a function that has one.
-            known["function.docstring"] = captures["function.docstring"]
+        key = _span(captures["function"][0])
+        found.functions[key] = _merged(found.functions.get(key, {}), captures)
     elif "class" in captures:
         _note_class(found, captures)
     elif "class.top" in captures:
@@ -143,6 +141,23 @@ def _note_class(found: _Found, captures: dict) -> None:
         known.fields.append(Parameter(captures["field.name"][0].text.decode(), annotation))
     known.is_dataclass |= "class.dataclass" in captures
     known.made_elsewhere |= "class.made_elsewhere" in captures
+
+
+def _merged(known: dict, captures: dict) -> dict:
+    """One function's captures from two matches: a pattern may read only its docstring or its result. Of two
+    docstrings the longer is kept, because a run of comments also matches from its later lines."""
+    merged = {**captures, **known}
+    docstrings = [each["function.docstring"] for each in (known, captures) if "function.docstring" in each]
+    if docstrings:
+        merged["function.docstring"] = max(docstrings, key=len)
+    return merged
+
+
+def variables_in(source: bytes, kit: Kit) -> set[str]:
+    """The package-level variables the kit's query captures as `@variable`. A binding can list one as an error."""
+    parser, query = _compiled(kit.grammar, (kit.directory / kit.signatures).read_text(encoding="utf-8"))
+    matches = QueryCursor(query).matches(parser.parse(source).root_node)
+    return {node.text.decode() for _, captures in matches for node in captures.get("variable", [])}
 
 
 @lru_cache(maxsize=8)
@@ -186,7 +201,7 @@ def _signature(captures: dict, found: _Found) -> Signature:
         returns = captures["function.returns"][0].text.decode()
     docstring = ""
     if "function.docstring" in captures:
-        docstring = _unquoted(captures["function.docstring"][0].text.decode())
+        docstring = _docstring(captures["function.docstring"])
     return Signature(name, tuple(inputs), returns, docstring, refusal)
 
 
@@ -282,6 +297,17 @@ def _in_source_order(matches: list[dict], capture: str) -> list[dict]:
 
 def _span(node) -> tuple[int, int]:
     return (node.start_byte, node.end_byte)
+
+
+def _docstring(nodes: list) -> str:
+    """The docstring's text. A run of `//` comments on neighbouring lines is one docstring, as Go writes it, and
+    comments further above the function are not part of it."""
+    run = [nodes[-1]]
+    for node in reversed(nodes[:-1]):
+        if node.end_point.row + 1 != run[0].start_point.row:
+            break
+        run.insert(0, node)
+    return "\n".join(_unquoted(node.text.decode()) for node in run)
 
 
 def _unquoted(text: str) -> str:

@@ -87,6 +87,7 @@ def run_doctor(project: Path, probe: Probe, python_version: tuple[int, int] = sy
         network,
         *kit_images,
         *_build_system(project),
+        *_go_mod(project),
     ]
 
 
@@ -115,6 +116,21 @@ def _build_system(project: Path) -> list[Check]:
             False,
             f"{found[0]} is a build file: the C++ kit compiles the source roots with g++ and does not run a build "
             "system yet, so the C++ bindings cannot start",
+        )
+    ]
+
+
+def _go_mod(project: Path) -> list[Check]:
+    """Go code is built as a module. Listed only for a project with Go code and no go.mod at its top."""
+    if "go" not in kits_used(project) or (project / "go.mod").is_file():
+        return []
+    return [
+        Check(
+            "go.mod",
+            "failed",
+            False,
+            "no go.mod at the top of the project, so the Go bindings cannot start",
+            "go mod init <module path>",
         )
     ]
 
@@ -166,7 +182,7 @@ def _image(probe: Probe) -> Check:
 
 
 # The label each kit's image check carries, as a person names the language.
-KIT_LABELS = {"typescript": "TypeScript", "java": "Java", "kotlin": "Kotlin", "cpp": "C++"}
+KIT_LABELS = {"typescript": "TypeScript", "java": "Java", "kotlin": "Kotlin", "cpp": "C++", "go": "Go"}
 
 
 def _kit_image(name: str, probe: Probe, docker: Check) -> Check:

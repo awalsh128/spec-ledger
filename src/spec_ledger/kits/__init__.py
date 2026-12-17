@@ -5,6 +5,7 @@ import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from dataclasses import field as dataclass_field
+from fnmatch import fnmatch
 from pathlib import Path
 
 REQUIRED_FIELDS = ("name", "extensions", "source_roots", "build", "run", "artefact")
@@ -24,6 +25,8 @@ OPTIONAL_FIELDS = (
     "async_functions",
     "glue",
     "module_separator",
+    "module_is_folder",
+    "not_modules",
 )
 
 
@@ -74,6 +77,12 @@ class Kit:
     # What separates the parts of a module name in a binding: `.` for `com.example.Pricing`, `/` for a header
     # path such as `lib/price`.
     module_separator: str = "."
+    # A module is a folder and every source file in it (a Go package), not one file. The source root itself is
+    # the module `.`.
+    module_is_folder: bool = False
+    # Patterns of source files that belong to no module a binding can name (Go's test files and `vendor/`),
+    # matched against the path under the source root. `*` also matches `/`.
+    not_modules: tuple[str, ...] = ()
 
 
 def kit_directory(name: str) -> Path:
@@ -81,7 +90,7 @@ def kit_directory(name: str) -> Path:
     return Path(__file__).with_name(name)
 
 
-SHIPPED_KITS = ("python", "typescript", "java", "kotlin", "cpp")
+SHIPPED_KITS = ("python", "typescript", "java", "kotlin", "cpp", "go")
 
 
 def shipped_kits() -> list[Kit]:
@@ -95,15 +104,42 @@ def kit_for_module(project: Path, source_roots: Sequence[str], module: str) -> K
     if module:
         for kit in shipped_kits():
             for source_root in source_roots:
-                for tail in module_files(kit, module):
-                    if (project / source_root / tail).is_file():
-                        return kit
+                if files_of_module(kit, project / source_root, module):
+                    return kit
     return load_kit(python_kit_directory())
+
+
+def files_of_module(kit: Kit, source_root: Path, module: str) -> list[Path]:
+    """The files under `source_root` that hold `module` in this kit, in the order to look. A kit whose module is
+    a folder gives every source file in it; any other kit's first file is the one the module means."""
+    if not kit.module_is_folder:
+        return [source_root / tail for tail in module_files(kit, module) if (source_root / tail).is_file()]
+    relative = Path(*module.split(kit.module_separator))
+    if ".." in relative.parts:
+        return []  # a module outside the source root is not the project's to bind
+    return [
+        path
+        for path in sorted((source_root / relative).glob("*"))
+        if path.suffix in kit.extensions and path.is_file() and module_of(kit, path.relative_to(source_root))
+    ]
+
+
+def module_of(kit: Kit, relative: Path) -> str | None:
+    """The module name a binding uses for the source file at `relative` under a source root, or None for a file
+    that belongs to no module."""
+    if any(fnmatch(relative.as_posix(), pattern) for pattern in kit.not_modules):
+        return None
+    if kit.module_is_folder:
+        return kit.module_separator.join(relative.parent.parts) or "."
+    name = kit.module_separator.join(relative.with_suffix("").parts)
+    return name.removesuffix(kit.module_separator + "__init__") + kit.facade_suffix
 
 
 def module_files(kit: Kit, module: str) -> list[Path]:
     """The files, relative to a source root, that may hold `module` in this kit, in the order to look."""
     relative = Path(*module.split(kit.module_separator))
+    if not relative.name:
+        return []  # `.` is a folder's name, not a file's
     stems = [relative]
     if kit.facade_suffix and relative.name.endswith(kit.facade_suffix) and relative.name != kit.facade_suffix:
         stems.append(relative.with_name(relative.name[: -len(kit.facade_suffix)]))
@@ -155,6 +191,8 @@ def load_kit(directory: Path) -> Kit:
         async_functions=_flag(path, document, "async_functions"),
         glue=_text(path, document, "glue") if "glue" in document else "",
         module_separator=_text(path, document, "module_separator") if "module_separator" in document else ".",
+        module_is_folder=_flag(path, document, "module_is_folder"),
+        not_modules=_texts(path, document, "not_modules") if "not_modules" in document else (),
     )
 
 

@@ -123,6 +123,11 @@ jobs:
         run: docker pull "$(uv run python -c 'import tomllib; print(tomllib.load(open("src/spec_ledger/kits/cpp/kit.toml", "rb"))["image"])')"
         shell: bash
 
+      # The Go kit compiles with the golang image; it is read from the go kit, never copied.
+      - name: Pull the Go container test image
+        run: docker pull "$(uv run python -c 'import tomllib; print(tomllib.load(open("src/spec_ledger/kits/go/kit.toml", "rb"))["image"])')"
+        shell: bash
+
       - name: Run the full suite
         run: uv run pytest -rs 2>&1 | tee "$RUNNER_TEMP/suite.log"
         shell: bash

@@ -73,6 +73,7 @@ KIT_PROJECT_FILES = {
     "python": ("pyproject.toml",),
     "typescript": ("package.json",),
     "cpp": ("CMakeLists.txt", "Makefile", "meson.build"),
+    "go": ("go.mod",),
 }
 
 
@@ -141,6 +142,13 @@ def _cpp_roots(root: Path) -> tuple[list[str], list[str]]:
     return _folder_roots(root, "src", "C++")
 
 
+def _go_roots(root: Path) -> tuple[list[str], list[str]]:
+    # Packages import each other by their path from go.mod, so its folder is the root.
+    if (root / "go.mod").is_file():
+        return ["."], ["source roots: . (the folder that holds go.mod)"]
+    return [], ["source roots: none for Go; it needs a go.mod at the top of the project"]
+
+
 def _folder_roots(root: Path, folder: str, label: str) -> tuple[list[str], list[str]]:
     """The kit's conventional folder when it exists, or a note that the person must name the sources."""
     if is_folder_inside(root, folder):
@@ -155,6 +163,7 @@ KIT_ROOTS: dict[str, Callable[[Path], tuple[list[str], list[str]]]] = {
     "java": _java_roots,
     "kotlin": _kotlin_roots,
     "cpp": _cpp_roots,
+    "go": _go_roots,
 }
 
 

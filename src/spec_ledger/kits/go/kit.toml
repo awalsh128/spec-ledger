@@ -1,0 +1,61 @@
+# The Go kit. The core reads these fields. Two programs run in the check container: adapter.go speaks the
+# protocol, and starts cases.go, linked with the project's packages, once for each case.
+#
+# module_is_folder: a binding names a package by its folder, so `internal/rates:Doubled` is a function in any
+#                   file of internal/rates, and `.` is the package in the source root itself.
+# not_modules: files that are never drafted or suggested.
+# build: the image's dependency step, run with network: the modules go.mod names, unless vendor/ has them. A
+#        go.mod this Go cannot read is left for the compile step, which reports why.
+# compile: runs once per check with no network. It builds both programs into the output.
+# glue: names the generator the core runs for the bindings of this kit (see runners/go_glue.py).
+# run: the command inside the check container. The core appends one argument: the settings as JSON.
+# image: golang 1.27.5 on Debian bookworm, pinned by digest.
+name = "go"
+extensions = [".go"]
+source_roots = []
+module_is_folder = true
+module_separator = "/"
+not_modules = ["*_test.go", "vendor/*"]
+dependency_files = ["go.mod", "go.sum", "vendor/**/*"]
+build = "if [ ! -d vendor ] && go list -m > /dev/null 2>&1; then go mod download; fi && chmod -R a+rX /run/spec-ledger"
+compile = "sh /run/spec-ledger/kit/compile.sh"
+glue = "go"
+run = "/run/spec-ledger/out/adapter"
+artefact = "/run/spec-ledger/source"
+image = "golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f"
+signatures = "signatures.scm"
+grammar = "tree_sitter_go"
+
+# GOTOOLCHAIN: a module for a newer Go is refused, where the default would download that Go.
+# CGO_ENABLED, GOWORK: cgo and workspaces are not supported, so neither changes the build.
+[environment]
+GOMODCACHE = "/opt/spec-ledger/go-modules"
+GOTOOLCHAIN = "local"
+CGO_ENABLED = "0"
+GOWORK = "off"
+
+# types: how drafting writes each annotation. A package's type counts by its last part, so Rat is big.Rat.
+# time.Time is left as TODO: it may be a date or a datetime.
+[types]
+int = "{ type: int }"
+int8 = "{ type: int }"
+int16 = "{ type: int }"
+int32 = "{ type: int }"
+int64 = "{ type: int }"
+uint = "{ type: int }"
+uint8 = "{ type: int }"
+uint16 = "{ type: int }"
+uint32 = "{ type: int }"
+uint64 = "{ type: int }"
+bool = "{ type: bool }"
+string = "{ type: str }"
+float64 = "{ type: float, places: TODO }"
+Decimal = "{ type: decimal, places: TODO }"
+Rat = "{ type: decimal, places: TODO }"
+"*big.Rat" = "{ type: decimal, places: TODO }"
+"*string" = "{ type: optional, of: { type: str } }"
+"*int" = "{ type: optional, of: { type: int } }"
+"*bool" = "{ type: optional, of: { type: bool } }"
+"[]string" = "{ type: list, items: { type: str } }"
+"[]int" = "{ type: list, items: { type: int } }"
+"[]bool" = "{ type: list, items: { type: bool } }"

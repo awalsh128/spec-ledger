@@ -11,7 +11,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from spec_ledger.config import NOT_SPECS, load_config
-from spec_ledger.kits import Kit, module_of, shipped_kits
+from spec_ledger.kits import Kit, files_of_module, module_of, shipped_kits
 from spec_ledger.setup import draft_binding
 from spec_ledger.signatures import DoesNotParse, functions_in
 from spec_ledger.spec.ledger import Binding, LedgerError, ledger_path, load_ledger
@@ -20,7 +20,9 @@ from spec_ledger.spec.reader import ensure_readable
 from spec_ledger.spec.records import clause_by_id, record_errors
 from spec_ledger.spec.values import SCALAR_NAMES
 
-CALL_PATTERN = re.compile(r"[A-Za-z_][\w.]*:[A-Za-z_]\w*(\.[A-Za-z_]\w*)?")
+# A call in any kit's language: the module is `.` or names joined by `.` or `/`, and the function is a name, a
+# C++ name in its namespaces (`shop::price`) or `Class.method`. Nothing that is not a name gets into the ledger.
+CALL_PATTERN = re.compile(r"(\.|[\w-]+([./][\w-]+)*):[A-Za-z_]\w*(::[A-Za-z_]\w*)*(\.[A-Za-z_]\w*)?")
 TYPE_NAMES = (*SCALAR_NAMES, "list", "optional", "record")
 BINDING_KEYS = ("call", "inputs", "outputs", "errors")
 SUGGESTIONS = 5
@@ -166,7 +168,7 @@ def _check_shape(binding: object) -> None:
     if unknown:
         raise ValueError(f"not a binding field: {', '.join(sorted(map(str, unknown)))}")
     if not isinstance(binding.get("call"), str) or not CALL_PATTERN.fullmatch(binding["call"]):
-        raise ValueError("call must be module:function or module:Class.method")
+        raise ValueError("call must be module:function, with the module and function written as names")
     for side in ("inputs", "outputs"):
         types = binding.get(side)
         if not isinstance(types, dict) or not types:
@@ -186,16 +188,17 @@ def _check_type(where: str, value_type: object) -> None:
 
 
 def _check_module_is_ours(root: Path, call: str) -> None:
-    """The call's module must be a file under a source root, so a forged request cannot bind `os:system`. That the
-    function is in it is not required here: a missing one is an error when the example runs."""
-    module = call.partition(":")[0].split(".")
+    """The call's module must be source under a source root in some kit's language, so a forged request cannot
+    bind `os:system`. That the function is in it is not required here: a missing one is an error when the
+    example runs."""
+    module = call.partition(":")[0]
     for source_root in load_config(root).source_roots:
         base = (root / source_root).resolve()
-        for tail in (Path(*module).with_suffix(".py"), Path(*module) / "__init__.py"):
-            file = (base / tail).resolve()
-            if file.is_file() and file.is_relative_to(base):
+        for kit in shipped_kits():
+            # A file linked in from outside the source root is not the project's.
+            if any(file.resolve().is_relative_to(base) for file in files_of_module(kit, base, module)):
                 return
-    raise ValueError(f"no module {'.'.join(module)} under the source roots")
+    raise ValueError(f"no module {module} under the source roots")
 
 
 def _try_it_on_a_copy(path: Path, read: str, clause: str, write) -> None:

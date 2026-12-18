@@ -173,3 +173,24 @@ def test_suggest_functions_skips_a_source_file_that_is_a_link_out_of_the_root(un
     (unbound / "src" / "linked.py").symlink_to(outside)
 
     assert all(not each.call.startswith("linked:") for each in suggest_functions(unbound, "ship order"))
+
+
+GO_FEE_CODE = "package rates\n\n// Fee is the shipping fee for an order total.\nfunc Fee(total int) int { return 0 }\n"
+
+
+def test_page_save_from_the_form_fields_of_a_suggested_go_function_writes_it_unconfirmed(page, unbound):
+    (unbound / "src" / "shipping.py").unlink()
+    (unbound / "src" / "rates").mkdir()
+    (unbound / "src" / "rates" / "fee.go").write_text(GO_FEE_CODE, encoding="utf-8")
+    _, offered = page("/clauses")
+    fields = {
+        "spec": "shipping.md", "clause": "c1", "call": "rates:Fee",
+        "in.total.type": "int", "in.total.min": "0", "in.total.max": "500",
+        "out.0.name": "fee", "out.0.type": "int", "errors": "",
+    }  # fmt: skip
+
+    status, _ = page("/binding/save", fields)
+
+    binding = ledger_of(unbound).clauses[0].binding
+    assert "rates:Fee" in offered
+    assert (status, binding.call, binding.confirmed) == (200, "rates:Fee", None)

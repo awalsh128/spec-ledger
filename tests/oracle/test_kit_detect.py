@@ -1,10 +1,11 @@
 """Plan PR 6: `init --detect` proposes source roots for each shipped kit a folder uses, and `doctor` checks
-the image of each kit the project uses. A CMake project is reported as not supported yet. A Python-only
-project's doctor output does not change.
+the image of each kit the project uses. A CMake project is supported when its CMakeLists.txt is in the project's
+top folder; one that is only in a subfolder is reported as not supported. A Python-only project's doctor output
+does not change.
 
 New public surface these tests pin:
   detect(root).source_roots -> the source roots proposed for each kit the folder uses, no duplicates
-  detect(root).notes -> human notes; a CMake project has a note that says CMake is not supported yet
+  detect(root).notes -> human notes; a CMakeLists.txt only in a subfolder has a note that says it is not supported
   run_doctor(project, probe, python_version) -> one check per kit the project uses, named "<kit> image",
       whose fix is the `docker pull` of the kit's pinned image when the image is missing
 """
@@ -107,7 +108,26 @@ def test_python_and_typescript_project_proposes_both_source_roots(project):
     assert set(detect(project).source_roots) == {"py", "src"}
 
 
-def test_cmake_project_proposes_no_source_root_and_says_cmake_is_not_supported(project):
+def test_cmake_project_proposes_its_source_and_header_folders(project):
+    write(project, "CMakeLists.txt", "project(pricing)\n")
+    write(project, "src/pricing.cpp", "int price() { return 1; }\n")
+    write(project, "include/shop/pricing.h", "int price();\n")
+
+    proposal = detect(project)
+
+    assert set(proposal.source_roots) == {"src", "include"}
+    assert not any("not supported" in note for note in proposal.notes)
+
+
+def test_doctor_does_not_report_a_build_system_for_a_top_level_cmake_file(project):
+    write(project, "CMakeLists.txt", "project(pricing)\n")
+    write(project, "pricing.cpp", "int price() { return 1; }\n")
+    write(project, "spec-ledger.yaml", "specs: [spec.md]\nsource_roots: [.]\n")
+
+    assert "build system" not in by_name(run_doctor(project, Machine(), SUPPORTED))
+
+
+def test_cmake_file_only_in_a_subfolder_proposes_no_source_root_and_says_it_is_not_supported(project):
     write(project, "src/CMakeLists.txt", "project(pricing)\n")
     write(project, "src/pricing.cpp", "int price() { return 1; }\n")
 

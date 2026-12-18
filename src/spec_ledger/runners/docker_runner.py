@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -11,11 +12,12 @@ import time
 import tomllib
 import uuid
 from dataclasses import asdict, dataclass, replace
+from fnmatch import fnmatch
 from pathlib import Path
 
-from spec_ledger.config import Config
+from spec_ledger.config import NOT_SPECS, Config
 from spec_ledger.kits import Kit, load_kit, python_kit_directory
-from spec_ledger.runners.glue import Glue, generate
+from spec_ledger.runners.glue import CPP_PROJECT_BUILD_FILE, Glue, generate
 from spec_ledger.runners.kit_runner import RUN_DIR, kit_compile_command, kit_run_command
 from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 
@@ -28,11 +30,15 @@ COMPILE_SECONDS = 600
 # failure that outlasts back-to-back tries can clear within a minute.
 BUILD_RETRY_SECONDS = (15, 45)
 KIT_BUILD_ATTEMPTS = len(BUILD_RETRY_SECONDS) + 1
+CMAKE_ERROR_LINES = 8  # enough for the message of one CMake error, blank lines included
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
 TERMINAL_COLOR = re.compile(r"\x1b\[[0-9;]*m")  # Docker's legacy builder colors what a step prints
+KIT_IMAGE_DIR = "/opt/spec-ledger/kit"  # where the image build finds the files of a kit with `tools`
+ANY_FOLDER = "**/"  # starts a dependency file pattern that applies in every folder of the project
+BUILD_TREE_MARKER = "CMakeCache.txt"  # in a folder a build tool generated, whose files are not the project's
 IMAGE_REPOSITORY = "spec-ledger-deps"  # the name `check` tags its dependency images with
 
 
@@ -119,7 +125,9 @@ class DockerRunner:
         self.source_modules = tuple(sorted(modules))
         self._dependency_hash = _hash_dependencies(self.project, self._dependency_patterns())
         roots = [[name, _hash_tree(self._copy / str(n))] for n, name in enumerate(self.config.source_roots)]
-        content = json.dumps([roots, self._dependency_hash])
+        # The target decides which of the project's code runs, so choosing another makes the evidence stale.
+        chosen = [self.config.cmake_target] if self._cmake_target() else []
+        content = json.dumps([roots, self._dependency_hash, *chosen])
         self.code_hash = hashlib.sha256(content.encode()).hexdigest()
         # The container's user is not ours, so the copy must be readable by anyone.
         for path in (self._copy, *self._copy.rglob("*")):
@@ -219,13 +227,19 @@ class DockerRunner:
 
     def _compiled_output(self, image: str) -> tuple[Path, str]:
         """The directory the kit's compile step wrote for this project, with its hash, compiling first if no
-        runner has."""
+        runner has. A compile that failed is not tried again: every clause of the check shares its reason."""
         glue = generate(self.kit, self.project, self.config.source_roots, self.bindings)
         key = (image, self.code_hash, self.kit.compile, glue)
         if key not in self._compiled:
-            output = self._compile(image, glue)
-            self._compiled[key] = (output, _hash_tree(output))
-        return self._compiled[key]
+            try:
+                output = self._compile(image, glue)
+                self._compiled[key] = (output, _hash_tree(output))
+            except CannotStart as error:
+                self._compiled[key] = error
+        compiled = self._compiled[key]
+        if isinstance(compiled, CannotStart):
+            raise compiled
+        return compiled
 
     def _compile(self, image: str, glue: Glue | None) -> Path:
         """Compiles the source roots in a container with no network. Its output stays in this runner's
@@ -249,7 +263,13 @@ class DockerRunner:
                 path.chmod(0o755 if path.is_dir() else 0o644)
         name = f"spec-ledger-compile-{uuid.uuid4().hex}"
         command = kit_compile_command(
-            self._kit, image=image, tree=tree, output=output, name=name, glue=glue_dir
+            self._kit,
+            image=image,
+            tree=tree,
+            output=output,
+            name=name,
+            environment={"SPEC_LEDGER_CMAKE_TARGET": self._cmake_target()},
+            glue=glue_dir,
         )
         try:
             finished = _run_capped(command, b"", COMPILE_SECONDS, self.output_limit)
@@ -263,7 +283,18 @@ class DockerRunner:
         return output
 
     def _dependency_patterns(self) -> tuple[str, ...]:
+        if not self._uses_dependency_files():
+            return ()
         return self.kit.dependency_files or DEPENDENCY_FILES
+
+    def _uses_dependency_files(self) -> bool:
+        """False for a kit that needs a build file in the project's top folder, when there is none."""
+        return not self.kit.build_file or (self.project / self.kit.build_file).is_file()
+
+    def _cmake_target(self) -> str:
+        """The target the configuration names, or "" when it names none or the kit is not building with CMake."""
+        builds_with_cmake = self.kit.build_file == CPP_PROJECT_BUILD_FILE and self._uses_dependency_files()
+        return (self.config.cmake_target or "") if builds_with_cmake else ""
 
     def _built_image(self) -> str:
         """The base image with the project's dependencies, never the project itself."""
@@ -300,20 +331,25 @@ class DockerRunner:
 
     def _build_kit_image(self) -> str:
         """The kit's image with its `build` run under /run/spec-ledger, where the code's imports look up."""
-        files = _dependency_paths(self.project, self.kit.dependency_files)
+        files = _dependency_paths(self.project, self._dependency_patterns())
         if not files:
             return self.base_image
         context = Path(self._workspace.name) / "image"
         context.mkdir()
         for path in files:
             # Kept at their project paths: a wrapper's jar sits in a subfolder the build reads from.
-            target = context / path.relative_to(self.project)
+            target = context / "project" / path.relative_to(self.project)
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
         environment = "".join(f'ENV {name}="{value}"\n' for name, value in self.kit.environment.items())
+        tools = ""
+        if self.kit.tools:
+            shutil.copytree(self._kit.directory, context / "kit")
+            # Before the label, so projects and later builds of this one share the installed tools.
+            tools = f"COPY kit {KIT_IMAGE_DIR}/\nRUN {self.kit.tools}\n"
         (context / "Dockerfile").write_text(
-            f"FROM {self.base_image}\nLABEL spec-ledger.dependencies={self._dependency_hash}\n"
-            f"{environment}WORKDIR {RUN_DIR}\nCOPY . {RUN_DIR}/\nRUN {self.kit.build}\n",
+            f"FROM {self.base_image}\n{tools}LABEL spec-ledger.dependencies={self._dependency_hash}\n"
+            f"{environment}WORKDIR {RUN_DIR}\nCOPY project {RUN_DIR}/\nRUN {self.kit.build}\n",
             encoding="utf-8",
         )
         return self._docker_build(context, attempts=KIT_BUILD_ATTEMPTS)
@@ -355,12 +391,16 @@ class DockerRunner:
 
     def _has_dependencies(self) -> bool:
         if self.kit.dependency_files:
-            return bool(_dependency_paths(self.project, self.kit.dependency_files))
+            return bool(_dependency_paths(self.project, self._dependency_patterns()))
         return bool(dependency_lines(self.project))
 
     def _image_tag(self) -> str:
-        """Names the image by the base image and the dependency files it was built from."""
-        digest = hashlib.sha256(json.dumps([self.base_image, self._dependency_hash]).encode()).hexdigest()
+        """Names the image by the base image and the dependency files it was built from, and by the kit's files
+        when they are part of it."""
+        parts = [self.base_image, self._dependency_hash]
+        if self.kit.tools:
+            parts.append(_hash_tree(self._kit.directory))
+        digest = hashlib.sha256(json.dumps(parts).encode()).hexdigest()
         return f"{IMAGE_REPOSITORY}:{digest}"
 
 
@@ -369,9 +409,22 @@ def _compile_failure(finished: "_Finished") -> str:
     the last line when it printed none."""
     lines = (finished.stdout + finished.stderr).decode(errors="replace").splitlines()
     for index, line in enumerate(lines):
+        if "CMake Error" in line:
+            return _cmake_error(lines[index:])
         if line.startswith(("e: ", "* What went wrong")) or "error:" in line:
             return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
     return _last_line(finished.stderr or finished.stdout)
+
+
+def _cmake_error(lines: list[str]) -> str:
+    """The CMake error that starts on the first line, with the message CMake prints below it. The message may hold
+    blank lines, and ends where the call stack starts."""
+    message = [line.strip() for line in lines[:CMAKE_ERROR_LINES] if line.strip()]
+    for index, line in enumerate(message):
+        if line.startswith("Call Stack"):
+            message = message[:index]
+            break
+    return " ".join(message)
 
 
 def _build_failure(output: bytes) -> str:
@@ -380,6 +433,8 @@ def _build_failure(output: bytes) -> str:
     'failed to solve' summary."""
     lines = TERMINAL_COLOR.sub("", output.decode(errors="replace")).splitlines()
     for index, line in enumerate(lines):
+        if "CMake Error" in line:
+            return _cmake_error(lines[index:])
         if "go: " in line and "go: downloading" not in line:
             return line.strip()  # Go says it all in one line
         if "What went wrong" in line or "error:" in line or "Could not " in line:
@@ -392,8 +447,35 @@ def _hash_dependencies(project: Path, patterns: tuple[str, ...] = DEPENDENCY_FIL
 
 
 def _dependency_paths(project: Path, patterns: tuple[str, ...]) -> list[Path]:
-    """The dependency files in the project's top folder, sorted by name."""
-    return sorted({path for pattern in patterns for path in project.glob(pattern) if path.is_file()})
+    """The dependency files in the project's top folder, and in every folder for a pattern that starts with `**/`,
+    sorted by name."""
+    found = set()
+    anywhere = [pattern.removeprefix(ANY_FOLDER) for pattern in patterns if pattern.startswith(ANY_FOLDER)]
+    if anywhere:
+        found |= _files_anywhere(project, anywhere)
+    for pattern in patterns:
+        if not pattern.startswith(ANY_FOLDER):
+            found |= {path for path in project.glob(pattern) if path.is_file()}
+    return sorted(found)
+
+
+def _files_anywhere(project: Path, names: list[str]) -> set[Path]:
+    """The project's own files whose name matches a pattern. Below the top folder, links are left out, as they are
+    from the run copy, and so are build folders. The top folder always counts: its build file decides how the project
+    is built, so missing it would check another build without saying so."""
+    found = set()
+    for folder, subfolders, files in os.walk(project):
+        in_top_folder = Path(folder) == project
+        if BUILD_TREE_MARKER in files and not in_top_folder:
+            subfolders.clear()
+            continue
+        subfolders[:] = [name for name in subfolders if name not in NOT_SPECS]
+        for name in files:
+            path = Path(folder) / name
+            is_own = in_top_folder or not path.is_symlink()
+            if is_own and any(fnmatch(name, pattern) for pattern in names):
+                found.add(path)
+    return found
 
 
 def _hash_tree(directory: Path) -> str:

@@ -502,13 +502,32 @@ Inputs inputsOf(const Json* found) {
     return inputs;
 }
 
-const Entry* findEntry(const std::string& call) {
+// The request's inputs as the glue writes a binding's: `name:type`, sorted by name and joined by commas.
+std::string inputNames(const Inputs& inputs) {
+    std::string names;
+    for (const auto& input : inputs) {
+        names += (names.empty() ? "" : ",") + input.first + ":" + input.second.type;
+    }
+    return names;
+}
+
+// The row for a call. Several bindings may name one function, so the row with the request's inputs comes first;
+// without one, the first row for the call answers, and its handler says which input is missing or mistyped.
+const Entry* findEntry(const std::string& call, const Inputs& inputs) {
+    const std::string names = inputNames(inputs);
+    const Entry* sameCall = nullptr;
     for (std::size_t i = 0; i < ENTRY_COUNT; ++i) {
-        if (call == ENTRIES[i].call) {
+        if (call != ENTRIES[i].call) {
+            continue;
+        }
+        if (names == ENTRIES[i].inputs) {
             return &ENTRIES[i];
         }
+        if (sameCall == nullptr) {
+            sameCall = &ENTRIES[i];
+        }
     }
-    return nullptr;
+    return sameCall;
 }
 
 // Answers one request line. A line that is not a request is answered as a crash with no id.
@@ -534,7 +553,7 @@ void handle(const std::string& line, const std::vector<std::string>& roots, int 
         id = idField->text;
         Inputs inputs = inputsOf(request.find("inputs"));
 
-        const Entry* entry = findEntry(callField->text);
+        const Entry* entry = findEntry(callField->text, inputs);
         if (entry == nullptr) {
             std::string text;
             serialize(object({{"cannot_start", jstr("function not found: " + callField->text)}}), text);

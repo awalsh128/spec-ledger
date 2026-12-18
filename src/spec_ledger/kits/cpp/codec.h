@@ -34,6 +34,7 @@ struct Entry {
     int root;                          // which source root holds the file, as an index into the settings' roots
     Tagged (*handler)(const Inputs&);  // nullptr when the call cannot start
     const char* refusal;               // the reason, when the call cannot start
+    const char* inputs;                // the binding's inputs as `name:type`, sorted by name and joined by commas
 };
 
 // The table the glue writes, and its size.

@@ -1,18 +1,27 @@
 # The C++ kit. The core reads these fields; the adapter (adapter.cpp, with codec.h) is built in the compile step.
 #
-# A project is its source roots, compiled directly with g++ (no build file, no third-party libraries yet). A root
-# with its own build file (CMakeLists.txt, Makefile, meson.build) cannot start: the kit says so.
-# compile: runs once per check with no network. It compiles every .cpp under the source roots and the glue file
-#          the core writes from the ledger's bindings, and links them with the adapter into the output.
+# A project with a CMakeLists.txt in its top folder (build_file) is built by CMake, and the calls link against one
+# of its library targets. Any other project is its source roots, compiled directly with g++, with no third-party
+# libraries; a source root with its own build file (Makefile, meson.build, CMakeLists.txt) cannot start.
+# tools: installs CMake in the image of a CMake project, pinned by SHA-256.
+# build: the same image's dependency step, with the network. It configures the project from its CMake files alone
+#        (dependency_files), which downloads what FetchContent declares.
+# compile: runs once per check with no network. It builds the project, the glue file the core writes from the
+#          ledger's bindings and the adapter, and links them into the output.
+# compile_cache: the CMake project, its build folder and its downloads, copied from the image for each compile.
 # glue: names the generator the core runs for the bindings of this kit (see runners/cpp_glue.py).
 # run: the command inside the check container. The core appends one argument: the settings as JSON.
-# image: the gcc image both steps run in, pinned by digest. Its g++ is the compiler; CXXFLAGS sets the standard.
+# image: the gcc image every step starts from, pinned by digest. Its g++ is the compiler.
 # module_separator: a binding names a header by its path, so `lib/price:doubled` is lib/price.h.
 name = "cpp"
 extensions = [".h", ".hpp", ".cpp", ".cc"]
 source_roots = []
-build = "true"
+build_file = "CMakeLists.txt"
+dependency_files = ["**/CMakeLists.txt", "**/*.cmake", "**/*.in"]
+tools = "sh /opt/spec-ledger/kit/install-cmake.sh"
+build = "sh /opt/spec-ledger/kit/fetch.sh"
 compile = "sh /run/spec-ledger/kit/compile.sh"
+compile_cache = "/opt/spec-ledger/cmake"
 glue = "cpp"
 run = "/run/spec-ledger/out/adapter"
 artefact = "/run/spec-ledger/source"
@@ -22,7 +31,8 @@ image = "gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a489
 signatures = "signatures.scm"
 grammar = "tree_sitter_cpp"
 
-# The standard and the flags of every compile in the step. C++20 is the least the kit's sources rely on.
+# The flags when the kit compiles with g++ itself. C++20 is the least the kit's sources rely on. A CMake project
+# keeps its own standard and flags, so the CMake steps unset this.
 [environment]
 CXXFLAGS = "-std=c++20 -O1 -Wall"
 

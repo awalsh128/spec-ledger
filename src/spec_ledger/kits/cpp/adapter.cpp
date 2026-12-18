@@ -511,23 +511,48 @@ std::string inputNames(const Inputs& inputs) {
     return names;
 }
 
-// The row for a call. Several bindings may name one function, so the row with the request's inputs comes first;
-// without one, the first row for the call answers, and its handler says which input is missing or mistyped.
-const Entry* findEntry(const std::string& call, const Inputs& inputs) {
+// The request's declared outputs as the glue writes a binding's: `name:type`, sorted by name and joined by
+// commas. Empty when the request names none.
+std::string outputNames(const Json* outputs) {
+    std::map<std::string, std::string> types;
+    if (outputs != nullptr && outputs->kind == Json::Object) {
+        for (const auto& member : outputs->members) {
+            const Json* type = member.second.find("type");
+            types[member.first] = type != nullptr && type->kind == Json::String ? type->text : "";
+        }
+    }
+    std::string names;
+    for (const auto& output : types) {
+        names += (names.empty() ? "" : ",") + output.first + ":" + output.second;
+    }
+    return names;
+}
+
+// The row for a call. Several bindings may name one function, so the row with the request's inputs and outputs
+// comes first, then the first row with its inputs. Without either, the first row for the call answers, and its
+// handler says which input is missing or mistyped.
+const Entry* findEntry(const std::string& call, const Inputs& inputs, const std::string& outputs) {
     const std::string names = inputNames(inputs);
+    const Entry* sameInputs = nullptr;
     const Entry* sameCall = nullptr;
     for (std::size_t i = 0; i < ENTRY_COUNT; ++i) {
         if (call != ENTRIES[i].call) {
             continue;
         }
-        if (names == ENTRIES[i].inputs) {
-            return &ENTRIES[i];
-        }
         if (sameCall == nullptr) {
             sameCall = &ENTRIES[i];
         }
+        if (names != ENTRIES[i].inputs) {
+            continue;
+        }
+        if (outputs == ENTRIES[i].outputs) {
+            return &ENTRIES[i];
+        }
+        if (sameInputs == nullptr) {
+            sameInputs = &ENTRIES[i];
+        }
     }
-    return sameCall;
+    return sameInputs != nullptr ? sameInputs : sameCall;
 }
 
 // Answers one request line. A line that is not a request is answered as a crash with no id.
@@ -553,7 +578,7 @@ void handle(const std::string& line, const std::vector<std::string>& roots, int 
         id = idField->text;
         Inputs inputs = inputsOf(request.find("inputs"));
 
-        const Entry* entry = findEntry(callField->text, inputs);
+        const Entry* entry = findEntry(callField->text, inputs, outputNames(request.find("outputs")));
         if (entry == nullptr) {
             std::string text;
             serialize(object({{"cannot_start", jstr("function not found: " + callField->text)}}), text);

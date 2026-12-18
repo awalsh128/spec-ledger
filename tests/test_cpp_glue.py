@@ -124,7 +124,7 @@ def test_the_table_ends_with_a_sentinel_row_and_the_count(project):
     assert glue.source.rstrip().endswith(
         "const std::size_t ENTRY_COUNT = sizeof ENTRIES / sizeof ENTRIES[0];"
     )
-    assert '{"", "", "", 0, nullptr, "no binding of this kit has that call", ""}' in glue.source
+    assert '{"", "", "", 0, nullptr, "no binding of this kit has that call", "", ""}' in glue.source
 
 
 def test_two_bindings_of_one_function_each_get_a_row_with_their_own_inputs(project):
@@ -139,5 +139,5 @@ def test_two_bindings_of_one_function_each_get_a_row_with_their_own_inputs(proje
     )
 
     refused, called = [line for line in entry_lines(glue) if line.startswith('    {"pricing:price"')]
-    assert refused.endswith('"coupon:int,total:int"},') and "nullptr, " in refused
-    assert called.endswith('call_1, nullptr, "coupon:int,subtotal:int"},')
+    assert refused.endswith('"coupon:int,total:int", "out:int"},') and "nullptr, " in refused
+    assert called.endswith('call_1, nullptr, "coupon:int,subtotal:int", "out:int"},')

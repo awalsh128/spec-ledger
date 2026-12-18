@@ -35,6 +35,7 @@ struct Entry {
     Tagged (*handler)(const Inputs&);  // nullptr when the call cannot start
     const char* refusal;               // the reason, when the call cannot start
     const char* inputs;                // the binding's inputs as `name:type`, sorted by name and joined by commas
+    const char* outputs;               // the binding's outputs, written the same way
 };
 
 // The table the glue writes, and its size.

@@ -21,6 +21,7 @@ OPTIONAL_FIELDS = (
     "environment",
     "facade_suffix",
     "refuse_overloads",
+    "async_functions",
     "glue",
     "module_separator",
 )
@@ -64,6 +65,9 @@ class Kit:
     # Drafting refuses a name defined more than once in a file, where the language does not say which one a
     # call means. Off by default, which keeps the first definition.
     refuse_overloads: bool = False
+    # Drafting reads async functions too, because the adapter awaits them. Off by default, which leaves them
+    # out.
+    async_functions: bool = False
     # A generator the core runs to write a file the compile step needs from the ledger's bindings, named by the
     # kit (`cpp`). Empty for a kit that needs none.
     glue: str = ""
@@ -148,6 +152,7 @@ def load_kit(directory: Path) -> Kit:
         environment=_table(path, document, "environment") if "environment" in document else {},
         facade_suffix=_text(path, document, "facade_suffix") if "facade_suffix" in document else "",
         refuse_overloads=_flag(path, document, "refuse_overloads"),
+        async_functions=_flag(path, document, "async_functions"),
         glue=_text(path, document, "glue") if "glue" in document else "",
         module_separator=_text(path, document, "module_separator") if "module_separator" in document else ".",
     )

@@ -282,3 +282,18 @@ def test_search_project_another_functions_examples_do_not_break_the_search(proje
     results = search_project(project, FakeSampler("nonsense("), count=2)
 
     assert [result.reason for result in results] == [""]
+
+
+@needs_docker
+def test_search_project_method_binding_compares_candidates_written_as_plain_functions(project):
+    ledger = project / "shipping.ledger.yaml"
+    old = binding_hash(binding_of(project))
+    ledger.write_text(ledger.read_text().replace("shipping:fee", "shipping:Order.fee"), encoding="utf-8")
+    ledger.write_text(ledger.read_text().replace(old, binding_hash(binding_of(project))), encoding="utf-8")
+    sampler = FakeSampler(STRICT, INCLUSIVE)
+
+    (found,) = search_project(project, sampler, count=2)
+
+    assert "def fee(total: int)" in sampler.prompts[0]
+    assert (found.state, found.usable) == ("completed", 2)
+    assert found.disagreements[0].inputs == {"total": "100"}

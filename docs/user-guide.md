@@ -311,14 +311,20 @@ In this run the first invariant, `len(vendor) <= len(name)`, was wrong, not the 
 ### What can be bound
 
 - 🌐 **Five languages, each with its own limits.** `init --detect` proposes each language's source folder, and `doctor` checks each language's image.
-  - **Python:** the default. Methods and async functions are not covered.
+  - **Python:** the default. A binding can name a function (`pricing:discount`), a method (`pricing:Discount.apply`) or an async one, named the same way and awaited with `asyncio`.
+    - A static or class method takes its own inputs. An instance method also takes its constructor's inputs, listed first under the constructor's own names, and each case gets a new object. An input with a default can be left out of the binding.
+    - An error the constructor raises counts as the result, like one the method raises.
+    - Only the returned value is judged. A method that changes its object and returns nothing needs a wrapper.
+    - Not called, with the reason given: a property, a method of a nested class, a constructor that takes `*args` or `**kwargs`, an instance method or constructor with positional-only parameters, and a method that shares an input name with its constructor.
+    - `bind` drafts a constructor only from the class's own `__init__` or its `@dataclass` fields. For a constructor that is inherited or made by another decorator, write the binding by hand.
+    - Async code written for Trio, and async generators, need a wrapper.
   - **TypeScript:** runs on a Node 22 image, and the code must be erasable syntax only: no `enum`, `namespace` or parameter properties.
   - **Java and Kotlin:** the project needs its Gradle wrapper (`gradlew`). The build runs only through it, so without it the build step fails. A list is a `List` with an item type, such as `List<String>`. A record is a Java `record` or a Kotlin `data class` whose fields have the names the binding gives them. A `Map` parameter is not taken: a function with one is reported with a reason. The receiver of a Kotlin extension function is its first input, named `$this$<function>` (`$this$shout` for `fun String.shout()`); examples can use it, but invariants cannot refer to it yet.
   - **C++:** compiled directly with g++, with no CMake, Make or Meson build system and no third-party libraries yet. A project with one of those build files is refused, and `doctor` names the file. It takes int, bool, str and decimal, but not float, date or datetime yet, and no enum, optional, list or record: a function with one of those is reported with a reason. A function must be declared once: overloads are refused. A binding names it by its header path and its qualified name, such as `lib/price:shop::discount`.
-- 📥 **Importable functions only** (Q-10), called with the value types above. Code that needs an object, stored state, the clock, a file or a service needs a wrapper function in your repository that takes all of that as plain inputs, or its clauses stay `unchecked`. A rule about "now" needs the time as an input. The container has no network and no host files.
+- 📥 **Importable code only** (Q-10), called with the value types above. Code that needs an object the binding cannot build, stored state, the clock, a file or a service needs a wrapper function in your repository that takes all of that as plain inputs, or its clauses stay `unchecked`. A rule about "now" needs the time as an input. The container has no network and no host files.
 - 📁 **Only the source roots are copied** into the container. Code outside them is not there.
 - 📦 **Dependencies** come from `uv.lock` if there is one (PyPI packages only; a git, URL or private-index package is refused), otherwise from `requirements*.txt` and `pyproject.toml` `dependencies`. `poetry.lock` and `Pipfile.lock` are not read, and `check` says so. This was confirmed with a function that imports `python-dateutil` declared in `pyproject.toml`: the image installed it and the example passed. The image is built with network access once; your code then runs without it.
-- Methods, async functions and Python versions other than 3.12 are not covered ([design, open points](design.md#other-points)).
+- Python versions other than 3.12 are not covered ([design, open points](design.md#other-points)).
 
 ## 📚 Spec Kit and OpenSpec
 

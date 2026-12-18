@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
-from spec_ledger.spec.ledger import Ledger
+from spec_ledger.spec.ledger import Binding, Ledger
 from spec_ledger.spec.records import accepted_examples, binding_of, sharing
 from spec_ledger.spec.values import ValueType
 
@@ -54,7 +54,8 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
     if reversed_order:
         clauses = clauses[::-1]
 
-    module, _, function = binding.call.partition(":")
+    module = binding.call.partition(":")[0]
+    function = candidate_name(binding)
     parameters = ", ".join(f"{name}: {_python_type(t)}" for name, t in binding.inputs.items())
     lines = [
         "Write one Python function that follows the rules below, using only the standard library.",
@@ -87,6 +88,12 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
     if records:
         lines.extend(["\nExamples and decisions already made:", *records])
     return "\n".join(lines) + "\n"
+
+
+def candidate_name(binding: Binding) -> str:
+    """The plain function a candidate defines. For a method that is its last name: a candidate takes the
+    constructor's inputs and the method's together, so it needs no class."""
+    return binding.call.partition(":")[2].rpartition(".")[2]
 
 
 def extract_code(text: str) -> str | None:

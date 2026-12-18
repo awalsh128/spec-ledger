@@ -6,7 +6,7 @@ value, no example and no decision. Suggesting functions reads names and docstrin
 
 New public surface these tests pin (module `spec_ledger.review.bindings`):
   save_binding(root, spec, clause, binding: dict) -> None   # raises ValueError, writing nothing
-  suggest_functions(root, clause_text) -> list[Candidate]   # Candidate.call is "module:function"
+  suggest_functions(root, clause_text) -> list[Candidate]   # "module:function" or "module:Class.method"
   POST /binding/save, fields: spec, clause, binding (JSON text); shows "/" afterwards
 """
 
@@ -134,6 +134,16 @@ def test_save_binding_writes_it_unconfirmed(project):
     assert binding.confirmed is None
 
 
+def test_save_binding_for_a_method_writes_it_unconfirmed(project):
+    unbound(project)
+
+    save_binding(project.root, "pricing.md", "c1", {**FORM, "call": "pricing:Discount.price"})
+
+    binding = load_ledger(project.ledger).clauses[0].binding
+    assert binding.call == "pricing:Discount.price"
+    assert binding.confirmed is None
+
+
 def test_save_binding_with_an_example_still_runs_nothing_until_confirmed(project):
     unbound(project, DEMO_EXAMPLE)
     save_binding(project.root, "pricing.md", "c1", FORM)
@@ -190,6 +200,8 @@ def test_save_binding_never_replaces_a_confirmed_one(project):
     "bad",
     [
         pytest.param({**FORM, "call": "nocolon"}, id="call-without-a-function"),
+        pytest.param({**FORM, "call": "pricing:Outer.Inner.price"}, id="call-in-a-nested-class"),
+        pytest.param({**FORM, "call": "pricing:Discount."}, id="call-without-a-method"),
         pytest.param({**FORM, "inputs": {"x": {"type": "banana"}}}, id="unknown-type"),
         pytest.param({**FORM, "confirmed": "a" * 64}, id="carries-its-own-confirmation"),
         pytest.param({**FORM, "inputs": {}}, id="no-inputs"),

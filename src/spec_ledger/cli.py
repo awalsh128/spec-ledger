@@ -68,7 +68,7 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     init.add_argument("--yes", action="store_true", help="with --detect, write without asking")
 
     bind = commands.add_parser("bind", help="draft a binding from a function's signature")
-    bind.add_argument("call", help="module:function")
+    bind.add_argument("call", help="module:function, or module:Class.method")
     bind.add_argument("project", nargs="?", type=Path, default=Path("."))
 
     confirm = commands.add_parser("binding-hash", help="print the value that confirms each binding")

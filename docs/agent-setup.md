@@ -143,9 +143,10 @@ None of these commands writes to the project.
    Name the module as it is imported from a source root: with `source_roots: [src]`, the function `late_fee` in
    `src/fees.py` is `fees:late_fee`, not `src.fees:late_fee`. It prints YAML and writes nothing. Keep the draft for your report. Note what the person must complete: the
    input domain (`min`, `max`, `values`), a name for each output in place of `result`, the errors the function
-   raises on purpose, and any `{ type: TODO }`. Only importable, plain functions can be bound: methods, async
-   functions and code that needs state, the clock, files or a service need a wrapper function first. Writing a
-   wrapper is code; ask before you add one.
+   raises on purpose, and any `{ type: TODO }`. In Python, a method is named
+   `package.module:Class.method`, and an instance method's draft lists its constructor's inputs first. An async
+   function is bound like any other. Code that needs stored state, the clock, files or a service needs a wrapper
+   function first, and so does a method whose draft is refused. Writing a wrapper is code; ask before you add one.
 
 The review page can draft bindings for the person too, from the Clauses view.
 

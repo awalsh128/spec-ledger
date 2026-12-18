@@ -1,15 +1,17 @@
 """`init` and `bind`: draft what the person then reviews. Neither runs project code or a model."""
 
 import io
+import re
 from pathlib import Path
 
 from ruamel.yaml import YAML
 
 from spec_ledger.config import CONFIG_NAME, Config, load_config, parse_config
 from spec_ledger.detect import is_folder_inside
-from spec_ledger.kits import Kit, module_files, shipped_kits
+from spec_ledger.kits import Kit, files_of_module, shipped_kits
 from spec_ledger.signatures import DoesNotParse, Signature, functions_in
 
+DOTTED_NAME = re.compile(r"\w+(\.\w+)+")
 AGENT_LINE = (
     "Read the ledger file (*.ledger.yaml) beside each spec. "
     "Do not edit a spec, its ledger or its failures file."
@@ -54,30 +56,36 @@ def draft_binding(root: Path, call: str) -> str:
     """A binding read from the function's signature, to paste under a clause and complete."""
     module, _, name = call.partition(":")
     candidates = (
-        (root / source_root / tail, kit)
+        (files_of_module(kit, root / source_root, module), kit)
         for kit in shipped_kits()
         for source_root in load_config(root).source_roots
-        for tail in module_files(kit, module)
     )
-    found = next(((candidate, kit) for candidate, kit in candidates if candidate.is_file()), None)
+    found = next(((files, kit) for files, kit in candidates if files), None)
     if found is None:
         raise ValueError(f"no module {module} under the source roots")
-    path, kit = found
+    files, kit = found
+    if kit.module_is_folder:
+        signatures = [signature for path in files for signature in _signatures(path, kit)]
+        return _draft(module, call, name, signatures, kit)
+    return _draft(files[0].name, call, name, _signatures(files[0], kit), kit)
+
+
+def _signatures(path: Path, kit: Kit) -> list[Signature]:
     try:
-        signatures = functions_in(path.read_bytes(), kit)
+        return functions_in(path.read_bytes(), kit)
     except DoesNotParse as error:
         raise ValueError(f"{path.name} does not parse") from error
-    return _draft(path, call, name, signatures, kit)
 
 
-def _draft(path: Path, call: str, name: str, signatures: list[Signature], kit: Kit) -> str:
+def _draft(place: str, call: str, name: str, signatures: list[Signature], kit: Kit) -> str:
+    """The draft's text. `place` is the file or folder the signatures come from, for the messages."""
     named = [each for each in signatures if each.name == name]
     if kit.refuse_overloads and len(named) > 1:
         # Which one a call means is not in the file, so the person picks the function by another name.
-        raise ValueError(f"{name} is overloaded in {path.name}: {len(named)} functions have that name")
+        raise ValueError(f"{name} is overloaded in {place}: {len(named)} functions have that name")
     function = named[0] if named else None
     if function is None:
-        raise ValueError(f"no function {name} in {path.name}")
+        raise ValueError(f"no function {name} in {place}")
     if function.refusal:
         raise ValueError(function.refusal)
     inputs = "".join(f"    {each.name}: {_type(each.annotation, kit)}\n" for each in function.parameters)
@@ -95,5 +103,7 @@ def _draft(path: Path, call: str, name: str, signatures: list[Signature], kit: K
 def _type(annotation: str, kit: Kit) -> str:
     """The spec type for an annotation, from the kit's `types` table. A dotted name counts by its last part:
     datetime.date is date. A name the table does not know is left for the person."""
-    written = "".join(annotation.split()).rsplit(".", 1)[-1]
+    written = "".join(annotation.split())
+    if DOTTED_NAME.fullmatch(written):  # `[]big.Rat` is a list, so it does not count by its last part
+        written = written.rsplit(".", 1)[-1]
     return kit.types.get(written, "{ type: TODO }")

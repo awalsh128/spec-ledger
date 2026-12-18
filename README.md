@@ -14,7 +14,7 @@
 </p>
 
 Spec Ledger is a command-line tool and local review page for projects whose behaviour is written down in
-Markdown specs, in Python, TypeScript, Java, Kotlin or C++. It reads a spec into clauses, samples candidate
+Markdown specs, in Python, TypeScript, Java, Kotlin, C++ or Go. It reads a spec into clauses, samples candidate
 implementations, finds the inputs where they disagree, and records your answers as examples and decisions. It
 runs on [uv](https://docs.astral.sh/uv/) and runs code under test in [Docker](https://docs.docker.com/).
 
@@ -118,6 +118,7 @@ Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker f
 | Java | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
 | Kotlin | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
 | C++ | nothing beyond its sources | compiled directly with [g++](https://gcc.gnu.org/); no [CMake](https://cmake.org/), [Make](https://www.gnu.org/software/make/) or [Meson](https://mesonbuild.com/), and no third-party libraries yet; no `float`, `date` or `datetime` values yet |
+| Go | `go.mod` at the top of the project | built with [Go](https://go.dev/) 1.27; exported top-level functions only, not methods or generic functions; no [cgo](https://pkg.go.dev/cmd/cgo) or [workspaces](https://go.dev/ref/mod#workspaces) |
 
 Each limit is explained in the [user guide](docs/user-guide.md#what-can-be-bound).
 

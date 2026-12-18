@@ -11,7 +11,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from spec_ledger.config import NOT_SPECS, load_config
-from spec_ledger.kits import Kit, shipped_kits
+from spec_ledger.kits import Kit, module_of, shipped_kits
 from spec_ledger.setup import draft_binding
 from spec_ledger.signatures import DoesNotParse, functions_in
 from spec_ledger.spec.ledger import Binding, LedgerError, ledger_path, load_ledger
@@ -59,7 +59,8 @@ def suggest_functions(root: Path, clause_text: str) -> list[Candidate]:
 
 def _candidates_in(base: Path, path: Path, wanted: set[str], kit: Kit) -> list[Candidate]:
     relative = path.relative_to(base)
-    if set(relative.parts) & {*NOT_SPECS, "__pycache__"}:
+    module = module_of(kit, relative)
+    if module is None or set(relative.parts) & {*NOT_SPECS, "__pycache__"}:
         return []
     try:
         if not path.resolve().is_relative_to(base) or path.stat().st_size > MAX_SOURCE_BYTES:
@@ -69,12 +70,6 @@ def _candidates_in(base: Path, path: Path, wanted: set[str], kit: Kit) -> list[C
         signatures = functions_in(source, kit)
     except (OSError, UnicodeDecodeError, DoesNotParse):
         return []
-    module = (
-        kit.module_separator.join(relative.with_suffix("").parts).removesuffix(
-            kit.module_separator + "__init__"
-        )
-        + kit.facade_suffix
-    )
     candidates = []
     for function in signatures:
         if function.refusal or any(part.startswith("_") for part in function.name.split(".")):

@@ -36,6 +36,11 @@ analysis = Analysis(
         (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "codec.h"), "spec_ledger/kits/cpp"),
         (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "compile.sh"), "spec_ledger/kits/cpp"),
         (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "signatures.scm"), "spec_ledger/kits/cpp"),
+        (str(SOURCE / "spec_ledger" / "kits" / "go" / "kit.toml"), "spec_ledger/kits/go"),
+        (str(SOURCE / "spec_ledger" / "kits" / "go" / "adapter.go"), "spec_ledger/kits/go"),
+        (str(SOURCE / "spec_ledger" / "kits" / "go" / "cases.go"), "spec_ledger/kits/go"),
+        (str(SOURCE / "spec_ledger" / "kits" / "go" / "compile.sh"), "spec_ledger/kits/go"),
+        (str(SOURCE / "spec_ledger" / "kits" / "go" / "signatures.scm"), "spec_ledger/kits/go"),
     ]
     # `spec-ledger --version` reads the installed package's metadata.
     + copy_metadata("spec-ledger"),
@@ -44,7 +49,7 @@ analysis = Analysis(
     hiddenimports=collect_submodules("spec_ledger")
     + collect_submodules("pygls")
     + collect_submodules("lsprotocol")
-    + ["tree_sitter_python", "tree_sitter_typescript", "tree_sitter_java", "tree_sitter_kotlin", "tree_sitter_cpp"],
+    + ["tree_sitter_python", "tree_sitter_typescript", "tree_sitter_java", "tree_sitter_kotlin", "tree_sitter_cpp", "tree_sitter_go"],
 )
 archive = PYZ(analysis.pure)
 executable = EXE(

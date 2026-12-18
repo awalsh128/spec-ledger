@@ -14,6 +14,7 @@ from spec_ledger.detect import detect
 from spec_ledger.doctor import CommandResult, run_doctor
 
 CPP_IMAGE = "gcc@sha256:ae5dd864170e7b0829922d8f25a9bf69443d304ef2b86aef6f86b858a4899779"
+GO_IMAGE = "golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f"
 TYPESCRIPT_IMAGE = "node@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070"
 SUPPORTED = (3, 12)
 LEDGER = "specs: [spec.md]\nsource_roots: [src]\nlimits:\n  case_seconds: 2\n  process_seconds: 600\n"
@@ -81,6 +82,22 @@ def test_plain_cpp_project_proposes_src(project):
     assert detect(project).source_roots == ("src",)
 
 
+def test_go_module_proposes_the_folder_that_holds_its_go_mod(project):
+    write(project, "go.mod", "module example.com/shop\n\ngo 1.24\n")
+    write(project, "pricing/pricing.go", "package pricing\n")
+
+    assert detect(project).source_roots == (".",)
+
+
+def test_go_files_without_a_go_mod_propose_no_source_root_and_say_why(project):
+    write(project, "pricing/pricing.go", "package pricing\n")
+
+    proposal = detect(project)
+
+    assert proposal.source_roots == ()
+    assert any("go.mod" in note for note in proposal.notes)
+
+
 def test_python_and_typescript_project_proposes_both_source_roots(project):
     write(project, "pyproject.toml", '[tool.setuptools.packages.find]\nwhere = ["py"]\n')
     write(project, "py/pricing.py", "def price():\n    return 1\n")
@@ -108,6 +125,26 @@ def test_doctor_checks_the_image_of_the_cpp_kit_a_project_uses(project):
 
     assert check.status == "ok"
     assert any(CPP_IMAGE in command for command in machine.ran)
+
+
+def test_doctor_checks_the_image_of_the_go_kit_a_project_uses(project):
+    write(project, "go.mod", "module example.com/shop\n\ngo 1.24\n")
+    write(project, "pricing/pricing.go", "package pricing\n")
+    machine = Machine()
+
+    check = by_name(run_doctor(project, machine, SUPPORTED))["Go image"]
+
+    assert check.status == "ok"
+    assert any(GO_IMAGE in command for command in machine.ran)
+
+
+def test_doctor_reports_go_files_without_a_go_mod(project):
+    write(project, "pricing/pricing.go", "package pricing\n")
+
+    check = by_name(run_doctor(project, Machine(), SUPPORTED))["go.mod"]
+
+    assert check.status == "failed"
+    assert "go mod init" in check.fix
 
 
 def test_a_missing_kit_image_is_reported_with_its_pull_command(project):

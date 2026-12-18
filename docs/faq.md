@@ -4,7 +4,7 @@ Spec Ledger is early and pre-release (see the [user guide's limits](user-guide.m
 
 ## The short answer
 
-Spec Ledger reads a Markdown spec into clauses and reports, for each clause, how far your code is known to honour it, and against which code. For Python, TypeScript, Java, Kotlin and C++, in our judgment no tool we know of combines these four things:
+Spec Ledger reads a Markdown spec into clauses and reports, for each clause, how far your code is known to honour it, and against which code. For Python, TypeScript, Java, Kotlin, C++ and Go, in our judgment no tool we know of combines these four things:
 
 - **A trust status per clause, tied to the spec text.** Each clause has one headline status, such as `example-verified` or `property-checked`, and its line names the code it was checked against. A clause's anchor hashes its text and headings.
 - **Checks from examples and invariants that a person accepted, run in a sandbox.** Your code runs in a Docker container with no network, on a read-only copy of the source roots.
@@ -116,7 +116,7 @@ A traceability link is a claim that someone made. Spec Ledger's link is a clause
 
 ## When should I not use Spec Ledger?
 
-- **Your code is not in a supported language.** Spec Ledger supports Python, TypeScript, Java, Kotlin and C++, each with its own limits: TypeScript must be erasable syntax on Node 22; Java and Kotlin need the Gradle wrapper (`gradlew`); C++ is compiled with g++ and needs no CMake, Make or Meson and no third-party libraries yet. See the [user guide's limits](user-guide.md#-limits).
+- **Your code is not in a supported language.** Spec Ledger supports Python, TypeScript, Java, Kotlin, C++ and Go, each with its own limits: TypeScript must be erasable syntax on Node 22; Java and Kotlin need the Gradle wrapper (`gradlew`); C++ is compiled with g++ and needs no CMake, Make or Meson and no third-party libraries yet; Go needs a `go.mod` and takes no methods or generic functions. See the [user guide's limits](user-guide.md#-limits).
 - **The functions you need to check take values the binding cannot express.** A function that needs an object it cannot build from plain inputs, stored state, the clock, a file or a service needs a wrapper that takes those as inputs. Otherwise its clauses stay `unchecked`.
 - **You want crashes found.** Use a fuzzer.
 - **You cannot run Docker.** `check`, `search` and a current `report` need it.

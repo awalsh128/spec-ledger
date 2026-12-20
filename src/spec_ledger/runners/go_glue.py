@@ -15,6 +15,7 @@ from spec_ledger.runners.runner import CannotStart
 from spec_ledger.signatures import DoesNotParse, Signature, functions_in, variables_in
 from spec_ledger.spec.ledger import Binding
 
+GO_MODULE_FILE = "go.mod"  # at the top of the project: Go builds the project as the module it names
 MODULE_LINE = re.compile(r'^module\s+"?([^\s"]+)"?', re.MULTILINE)
 PACKAGE_MAIN = re.compile(rb"^package\s+main\b", re.MULTILINE)
 
@@ -81,7 +82,7 @@ def go_source(kit: Kit, project: Path, source_roots: list[str], bindings: tuple[
 
 def _module_path(project: Path) -> str:
     try:
-        text = (project / "go.mod").read_text(encoding="utf-8")
+        text = (project / GO_MODULE_FILE).read_text(encoding="utf-8")
     except FileNotFoundError:
         raise CannotStart(
             "the project has no go.mod at its top, so its Go code cannot be built (run `go mod init`)"

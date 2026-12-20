@@ -9,7 +9,7 @@ from pathlib import Path
 
 from spec_ledger.config import NOT_SPECS, ConfigError, parse_config
 from spec_ledger.kits import SHIPPED_KITS, kit_directory, load_kit
-from spec_ledger.runners.glue import CPP_PROJECT_BUILD_FILE
+from spec_ledger.runners.go_glue import GO_MODULE_FILE
 
 # Known spec layouts, most specific first. Each is a pattern relative to the project and the tool it comes from.
 SPEC_LAYOUTS = (
@@ -74,7 +74,7 @@ KIT_PROJECT_FILES = {
     "python": ("pyproject.toml",),
     "typescript": ("package.json",),
     "cpp": ("CMakeLists.txt", "Makefile", "meson.build"),
-    "go": ("go.mod",),
+    "go": (GO_MODULE_FILE,),
 }
 
 
@@ -136,17 +136,18 @@ def _kotlin_roots(root: Path) -> tuple[list[str], list[str]]:
 
 
 def _cpp_roots(root: Path) -> tuple[list[str], list[str]]:
-    if (root / CPP_PROJECT_BUILD_FILE).is_file():
+    build_file = load_kit(kit_directory("cpp")).build_file
+    if (root / build_file).is_file():
         return _cmake_roots(root)
     _, names = _files_seen(root)
-    if CPP_PROJECT_BUILD_FILE in names:
+    if build_file in names:
         return [], ["source roots: none; CMake is not supported without a CMakeLists.txt in the project's top folder"]
     return _folder_roots(root, "src", "C++")
 
 
 def _go_roots(root: Path) -> tuple[list[str], list[str]]:
     # Packages import each other by their path from go.mod, so its folder is the root.
-    if (root / "go.mod").is_file():
+    if (root / GO_MODULE_FILE).is_file():
         return ["."], ["source roots: . (the folder that holds go.mod)"]
     return [], ["source roots: none for Go; it needs a go.mod at the top of the project"]
 

@@ -68,24 +68,14 @@ def _matched_files(problem: str) -> bool:
     return "nothing matches" not in problem and "no such file" not in problem
 
 
-# Project files that mark a kit as used before it has sources. Java and Kotlin have none: a Gradle build file
-# is shared by both, so they count by their sources alone.
-KIT_PROJECT_FILES = {
-    "python": ("pyproject.toml",),
-    "typescript": ("package.json",),
-    "cpp": ("CMakeLists.txt", "Makefile", "meson.build"),
-    "go": (GO_MODULE_FILE,),
-}
-
-
 def kits_used(root: Path) -> list[str]:
     """The shipped kits the folder uses, in shipped order. A kit is used when the folder has a file of one of
-    its extensions, or one of its project files."""
+    its extensions, or one of its project files (the kit's `project_files`)."""
     suffixes, names = _files_seen(root)
     used = []
     for name in SHIPPED_KITS:
         kit = load_kit(kit_directory(name))
-        if set(kit.extensions) & suffixes or set(KIT_PROJECT_FILES.get(name, ())) & names:
+        if set(kit.extensions) & suffixes or set(kit.project_files) & names:
             used.append(name)
     return used
 

@@ -36,6 +36,7 @@ from spec_ledger.ambiguity.sampler import (
     candidate_name,
     extract_code,
 )
+from spec_ledger.kits import parse_call
 from spec_ledger.store import STATE_DIR, replace_file, state_dir
 from spec_ledger.spec.values import parse_value
 
@@ -348,17 +349,17 @@ def _run_source(source: str, binding: Binding, probes: list[Probe], limits: Limi
 def _callable_source(source: str, binding: Binding) -> str:
     """The candidate's module, holding what the binding calls. A candidate writes a method as a plain function,
     so for a method a class of the right name is added that holds it."""
-    class_name, _, method = binding.call.partition(":")[2].rpartition(".")
-    if not class_name:
+    call = parse_call(binding.call)
+    if not call.owner:
         return source
-    return f"{source}\n\nclass {class_name}:\n    {method} = staticmethod({method})\n"
+    return f"{source}\n\nclass {call.owner}:\n    {call.function} = staticmethod({call.function})\n"
 
 
 @contextmanager
 def _runner_of(source: str, binding: Binding, limits: Limits) -> Iterator[Runner]:
     """A candidate runs like repository code: in a container with no network, holding only itself."""
     with tempfile.TemporaryDirectory(prefix="spec-ledger-candidate-") as directory:
-        module = binding.call.partition(":")[0]
+        module = parse_call(binding.call).module
         path = Path(directory, "src", *module.split("."))
         path.parent.mkdir(parents=True)
         path.with_suffix(".py").write_text(_callable_source(source, binding), encoding="utf-8")

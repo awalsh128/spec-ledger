@@ -502,17 +502,26 @@ Inputs inputsOf(const Json* found) {
     return inputs;
 }
 
-// The request's inputs as the glue writes a binding's: `name:type`, sorted by name and joined by commas.
-std::string inputNames(const Inputs& inputs) {
+// Names and types as the glue writes a binding's (cpp_glue.py's _names_key): `name:type`, in the map's order
+// (sorted by name) and joined by commas.
+std::string joinedNames(const std::map<std::string, std::string>& types) {
     std::string names;
-    for (const auto& input : inputs) {
-        names += (names.empty() ? "" : ",") + input.first + ":" + input.second.type;
+    for (const auto& each : types) {
+        names += (names.empty() ? "" : ",") + each.first + ":" + each.second;
     }
     return names;
 }
 
-// The request's declared outputs as the glue writes a binding's: `name:type`, sorted by name and joined by
-// commas. Empty when the request names none.
+// The request's inputs as the glue writes a binding's.
+std::string inputNames(const Inputs& inputs) {
+    std::map<std::string, std::string> types;
+    for (const auto& input : inputs) {
+        types[input.first] = input.second.type;
+    }
+    return joinedNames(types);
+}
+
+// The request's declared outputs as the glue writes a binding's. Empty when the request names none.
 std::string outputNames(const Json* outputs) {
     std::map<std::string, std::string> types;
     if (outputs != nullptr && outputs->kind == Json::Object) {
@@ -521,11 +530,7 @@ std::string outputNames(const Json* outputs) {
             types[member.first] = type != nullptr && type->kind == Json::String ? type->text : "";
         }
     }
-    std::string names;
-    for (const auto& output : types) {
-        names += (names.empty() ? "" : ",") + output.first + ":" + output.second;
-    }
-    return names;
+    return joinedNames(types);
 }
 
 // The row for a call. Several bindings may name one function, so the row with the request's inputs and outputs

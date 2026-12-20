@@ -365,7 +365,7 @@ public class Adapter {
 
     private static Object decodeRecord(Object value, Class<?> target) {
         Map<String, Object> fields = object(value);
-        RecordShape shape = RecordShape.of(target);
+        RecordShape shape = SHAPES.get(target);
         if (!fields.keySet().equals(shape.readers().keySet())) {
             throw new WireError("record value does not fit the parameter: " + target.getSimpleName()
                     + " has the fields " + shape.readers().keySet() + ", not " + fields.keySet());
@@ -387,6 +387,15 @@ public class Adapter {
         }
         throw new WireError("the kit cannot pass a value of type " + declared.getTypeName());
     }
+
+    /** Each record class's shape, read once and shared by decoding and encoding. A class that is no record
+     * throws WireError on every get, because ClassValue keeps no value for it. */
+    private static final ClassValue<RecordShape> SHAPES = new ClassValue<>() {
+        @Override
+        protected RecordShape computeValue(Class<?> type) {
+            return RecordShape.of(type);
+        }
+    };
 
     /** How to build and read a Java record or a Kotlin data class: the constructor that takes every field, and
      * the method that reads each field, by field name in constructor order. */
@@ -553,7 +562,7 @@ public class Adapter {
     }
 
     private static Map<String, Object> record(Object value, Map<String, Object> fields) {
-        Map<?, ?> map = value instanceof Map<?, ?> given ? given : RecordShape.of(value.getClass()).read(value);
+        Map<?, ?> map = value instanceof Map<?, ?> given ? given : SHAPES.get(value.getClass()).read(value);
         Map<String, Object> encoded = new LinkedHashMap<>();
         for (String name : fields.keySet()) {
             if (!map.containsKey(name)) {

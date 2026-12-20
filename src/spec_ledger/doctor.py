@@ -14,7 +14,7 @@ from typing import Literal, Protocol
 from spec_ledger.config import ConfigError, load_config
 from spec_ledger.detect import kits_used
 from spec_ledger.kits import kit_directory, load_kit
-from spec_ledger.runners.cpp_glue import REFUSED_BUILD_FILE, refused_build_files
+from spec_ledger.runners.cpp_glue import refused_build_file, refused_build_files
 from spec_ledger.runners.docker_runner import BASE_IMAGE
 from spec_ledger.runners.go_glue import GO_MODULE_FILE
 
@@ -114,7 +114,7 @@ def _build_system(project: Path) -> list[Check]:
             "build system",
             "failed",
             False,
-            f"{found[0]} {REFUSED_BUILD_FILE}, so the C++ bindings cannot start",
+            f"{refused_build_file(found[0])}, so the C++ bindings cannot start",
         )
     ]
 
@@ -180,16 +180,13 @@ def _image(probe: Probe) -> Check:
     return Check("image", "failed", True, f"{BASE_IMAGE} is not present", f"docker pull {BASE_IMAGE}")
 
 
-# The label each kit's image check carries, as a person names the language.
-KIT_LABELS = {"typescript": "TypeScript", "java": "Java", "kotlin": "Kotlin", "cpp": "C++", "go": "Go"}
-
-
 def _kit_image(name: str, probe: Probe, docker: Check) -> Check:
     """Whether a kit's pinned image is present. The kit runs with `--pull never`: a missing image blocks."""
-    label = f"{KIT_LABELS[name]} image"
+    kit = load_kit(kit_directory(name))
+    label = f"{kit.label} image"
     if docker.status != "ok":
         return _skipped(label, "Docker is not reachable")
-    image = load_kit(kit_directory(name)).image
+    image = kit.image
     found = probe.run(["docker", "image", "inspect", "--format", "{{.Id}}", image])
     if found is not None and found.returncode == 0:
         return Check(label, "ok", False, f"{image} is present")

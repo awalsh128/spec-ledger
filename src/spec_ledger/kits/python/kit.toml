@@ -4,7 +4,11 @@
 # build: the dependency install the core runs in the build container. PR 1 still runs it from Python code;
 #        the field records the command for the kit format.
 # run: the command inside the check container. The core appends one argument: the settings as JSON.
+# label: the language as a person names it, in doctor's checks.
 name = "python"
+label = "Python"
+# project_files: files that mark the kit as used before the project has sources.
+project_files = ["pyproject.toml"]
 extensions = [".py"]
 source_roots = []
 build = "pip install --target /out/deps -r requirements.txt"

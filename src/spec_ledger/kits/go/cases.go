@@ -104,15 +104,13 @@ func main() {
 	check(json.Unmarshal(line, &asked))
 
 	found := find(asked)
-	modules := map[string]string{}
-	if found.refusal == "" {
-		modules[found.module] = settings.Roots[found.root] + "/" + found.file
-	}
-	send(out, modules)
 	if found.refusal != "" {
+		send(out, map[string]string{})
 		send(out, map[string]string{"cannot_start": found.refusal})
 		return
 	}
+	modules := map[string]string{found.module: settings.Roots[found.root] + "/" + found.file}
+	send(out, modules)
 	answered := answer(found, asked)
 	answered.ID, answered.Modules = asked.ID, modules
 	send(out, answered)

@@ -53,3 +53,10 @@
 ; Package variables: a binding can list one, such as ErrExpired, as an error.
 (source_file (var_declaration (var_spec name: (identifier) @variable)))
 (source_file (var_declaration (var_spec_list (var_spec name: (identifier) @variable))))
+
+; Functions with type parameters, by name: a binding cannot call one, because it does not say which type to
+; use.
+(source_file (function_declaration name: (identifier) @function.generic type_parameters: (_)))
+
+; The package's name: `main` cannot be imported.
+(source_file (package_clause (package_identifier) @package))

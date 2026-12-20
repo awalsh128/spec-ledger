@@ -8,7 +8,7 @@ from ruamel.yaml import YAML
 
 from spec_ledger.config import CONFIG_NAME, Config, load_config, parse_config
 from spec_ledger.detect import is_folder_inside
-from spec_ledger.kits import Kit, files_of_module, shipped_kits
+from spec_ledger.kits import Kit, files_of_module, parse_call, shipped_kits
 from spec_ledger.signatures import DoesNotParse, Signature, functions_in
 
 DOTTED_NAME = re.compile(r"\w+(\.\w+)+")
@@ -54,7 +54,8 @@ def config_text(specs: list[str], source_roots: list[str]) -> str:
 
 def draft_binding(root: Path, call: str) -> str:
     """A binding read from the function's signature, to paste under a clause and complete."""
-    module, _, name = call.partition(":")
+    parsed = parse_call(call)
+    module, name = parsed.module, parsed.name
     candidates = (
         (files_of_module(kit, root / source_root, module), kit)
         for kit in shipped_kits()

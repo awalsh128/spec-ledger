@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from spec_ledger.config import Config
-from spec_ledger.kits import Kit, kit_directory, load_kit, module_files
+from spec_ledger.kits import Kit, kit_directory, load_kit, module_files, parse_call
 from spec_ledger.runners.runner import CannotStart
 from spec_ledger.signatures import DoesNotParse, Signature, functions_in
 from spec_ledger.spec.ledger import Binding
@@ -22,10 +22,14 @@ CPP_OUTPUT_TYPES = ("int", "bool", "str", "decimal")
 CPP_HEADER_SUFFIXES = (".h", ".hpp")
 # Files that mean a source root has its own build system, which the C++ kit does not run from there.
 CPP_BUILD_FILES = ("CMakeLists.txt", "Makefile", "meson.build")
-REFUSED_BUILD_FILE = (
-    "is a build file the C++ kit cannot use: it runs a build system only for a CMakeLists.txt in the project's top "
-    "folder"
-)
+
+
+def refused_build_file(path: str) -> str:
+    """Why the build file at `path`, relative to the project, stops the C++ kit."""
+    return (
+        f"{path} is a build file the C++ kit cannot use: it runs a build system only for a CMakeLists.txt in "
+        "the project's top folder"
+    )
 
 
 def refused_build_files(project: Path, source_roots: list[str]) -> list[str]:
@@ -67,7 +71,7 @@ def cpp_source(kit: Kit, project: Path, source_roots: list[str], bindings: tuple
     """The text of glue.cpp. Raises CannotStart when a source root has a build file the kit cannot use."""
     found = refused_build_files(project, source_roots)
     if found:
-        raise CannotStart(f"{found[0]} {REFUSED_BUILD_FILE}")
+        raise CannotStart(refused_build_file(found[0]))
 
     calls = [_call_for(kit, project, source_roots, binding, index) for index, binding in enumerate(bindings)]
     handlers = [call.handler for call in calls if call.handler]
@@ -96,7 +100,8 @@ def cpp_source(kit: Kit, project: Path, source_roots: list[str], bindings: tuple
 
 def _call_for(kit: Kit, project: Path, source_roots: list[str], binding: Binding, index: int) -> _Call:
     """The table row for one binding: a call when the glue can make it, otherwise a row that cannot start."""
-    module, _, name = binding.call.partition(":")
+    call = parse_call(binding.call)
+    module, name = call.module, call.name
     located = _header_of(kit, project, source_roots, module)
     if located is None:
         return _Call(_refused(binding, module, 0, f"no header for module {module} in the source roots"))

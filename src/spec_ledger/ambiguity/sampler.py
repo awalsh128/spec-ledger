@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
+from spec_ledger.kits import parse_call
 from spec_ledger.spec.ledger import Binding, Ledger
 from spec_ledger.spec.records import accepted_examples, binding_of, sharing
 from spec_ledger.spec.values import ValueType
@@ -54,7 +55,7 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
     if reversed_order:
         clauses = clauses[::-1]
 
-    module = binding.call.partition(":")[0]
+    module = parse_call(binding.call).module
     function = candidate_name(binding)
     parameters = ", ".join(f"{name}: {_python_type(t)}" for name, t in binding.inputs.items())
     lines = [
@@ -93,7 +94,7 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
 def candidate_name(binding: Binding) -> str:
     """The plain function a candidate defines. For a method that is its last name: a candidate takes the
     constructor's inputs and the method's together, so it needs no class."""
-    return binding.call.partition(":")[2].rpartition(".")[2]
+    return parse_call(binding.call).function
 
 
 def extract_code(text: str) -> str | None:

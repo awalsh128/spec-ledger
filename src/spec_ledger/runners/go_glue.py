@@ -10,14 +10,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from spec_ledger.kits import Kit, files_of_module
+from spec_ledger.kits import Kit, files_of_module, parse_call
 from spec_ledger.runners.runner import CannotStart
-from spec_ledger.signatures import DoesNotParse, Signature, functions_in, variables_in
+from spec_ledger.signatures import DoesNotParse, Signature, captured_in, functions_in
 from spec_ledger.spec.ledger import Binding
 
 GO_MODULE_FILE = "go.mod"  # at the top of the project: Go builds the project as the module it names
 MODULE_LINE = re.compile(r'^module\s+"?([^\s"]+)"?', re.MULTILINE)
-PACKAGE_MAIN = re.compile(rb"^package\s+main\b", re.MULTILINE)
 
 
 class _Refused(Exception):
@@ -98,8 +97,9 @@ def _module_path(project: Path) -> str:
 def _target(
     kit: Kit, project: Path, source_roots: list[str], module_path: str, binding: Binding, errors: list[str]
 ) -> _Target:
-    module, _, name = binding.call.partition(":")
-    if "." in name:
+    call = parse_call(binding.call)
+    module, name = call.module, call.name
+    if call.owner:
         raise _Refused(f"{name} is a method; the Go kit calls exported top-level functions only")
     if not name[:1].isupper():
         raise _Refused(f"{name} is not exported, so no other package can call it")
@@ -114,9 +114,9 @@ def _target(
         raise _Refused(f"package {module} cannot be read: {error}") from None
     definitions = _definitions(kit, sources, name)
     if not definitions:
-        raise _Refused(_why_missing(sources, module, name))
+        raise _Refused(_why_missing(kit, sources, module, name))
     path = definitions[0].path
-    if PACKAGE_MAIN.search(sources[path]):
+    if "main" in captured_in(sources[path], kit, "package"):
         raise _Refused(f"{module} is package main, which cannot be imported")
     return _Target(
         root=root,
@@ -124,7 +124,10 @@ def _target(
         import_path="/".join([module_path, *folder.parts]),
         parameters=_parameters(binding, definitions, name),
         error_variables=frozenset(
-            name for source in sources.values() for name in variables_in(source, kit) if name in errors
+            variable
+            for source in sources.values()
+            for variable in captured_in(source, kit, "variable")
+            if variable in errors
         ),
     )
 
@@ -150,9 +153,8 @@ def _definitions(kit: Kit, sources: dict[Path, bytes], name: str) -> list[_Defin
     return found
 
 
-def _why_missing(sources: dict[Path, bytes], module: str, name: str) -> str:
-    generic = re.compile(rb"^func\s+" + re.escape(name.encode()) + rb"\s*\[", re.MULTILINE)
-    if any(generic.search(source) for source in sources.values()):
+def _why_missing(kit: Kit, sources: dict[Path, bytes], module: str, name: str) -> str:
+    if any(name in captured_in(source, kit, "function.generic") for source in sources.values()):
         return f"{name} is generic, and a binding does not say which type to use"
     return f"function not found: no function {name} in package {module}"
 
@@ -170,14 +172,16 @@ def _parameters(binding: Binding, definitions: list[_Definition], name: str) -> 
 
 
 def _row(call: str, target: _Target, alias: str, errors: list[str]) -> str:
-    module, _, name = call.partition(":")
-    listed = ", ".join(
-        f"{{{_text(each)}, {f'{alias}.{each}' if each in target.error_variables else 'nil'}}}"
-        for each in errors
-    )
+    parsed = parse_call(call)
+    entries = []
+    for each in errors:
+        # An error that is no variable of the package is matched by the name of its type.
+        value = f"{alias}.{each}" if each in target.error_variables else "nil"
+        entries.append(f"{{{_text(each)}, {value}}}")
+    listed = ", ".join(entries)
     return (
-        f"\t{{call: {_text(call)}, module: {_text(module)}, root: {target.root}, "
-        f"file: {_text(target.file)}, function: {alias}.{name}, "
+        f"\t{{call: {_text(call)}, module: {_text(parsed.module)}, root: {target.root}, "
+        f"file: {_text(target.file)}, function: {alias}.{parsed.name}, "
         f"parameters: {_texts(target.parameters)}, errors: []listedError{{{listed}}}}},"
     )
 

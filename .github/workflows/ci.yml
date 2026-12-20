@@ -108,24 +108,15 @@ jobs:
       - name: Pull the container test image
         run: docker pull python:3.12-slim
 
-      # The TypeScript container tests need the kit's image locally; it is read from the kit, never copied.
-      - name: Pull the TypeScript container test image
-        run: docker pull "$(uv run python -c 'import tomllib; print(tomllib.load(open("src/spec_ledger/kits/typescript/kit.toml", "rb"))["image"])')"
-        shell: bash
-
-      # The JVM kits share one JDK image; it is read from the java kit, never copied.
-      - name: Pull the JVM container test image
-        run: docker pull "$(uv run python -c 'import tomllib; print(tomllib.load(open("src/spec_ledger/kits/java/kit.toml", "rb"))["image"])')"
-        shell: bash
-
-      # The C++ kit compiles with the gcc image; it is read from the cpp kit, never copied.
-      - name: Pull the C++ container test image
-        run: docker pull "$(uv run python -c 'import tomllib; print(tomllib.load(open("src/spec_ledger/kits/cpp/kit.toml", "rb"))["image"])')"
-        shell: bash
-
-      # The Go kit compiles with the golang image; it is read from the go kit, never copied.
-      - name: Pull the Go container test image
-        run: docker pull "$(uv run python -c 'import tomllib; print(tomllib.load(open("src/spec_ledger/kits/go/kit.toml", "rb"))["image"])')"
+      # Each kit's container tests need its pinned image locally; it is read from the kit, never copied.
+      - name: Pull the kit container test images
+        run: |
+          uv run python -c '
+          import glob, tomllib
+          paths = sorted(glob.glob("src/spec_ledger/kits/*/kit.toml"))
+          kits = [tomllib.load(open(path, "rb")) for path in paths]
+          print("\n".join(sorted({kit["image"] for kit in kits if "image" in kit})))
+          ' | while read -r image; do docker pull "$image"; done
         shell: bash
 
       - name: Run the full suite

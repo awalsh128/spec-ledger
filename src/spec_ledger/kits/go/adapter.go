@@ -100,7 +100,7 @@ func answer(cases string, line []byte, limit time.Duration) []byte {
 	}
 	outcome := "crash"
 	// A case that never said where its module is was stopped while the project loaded, before the call began.
-	if problem == errTimeout && modules != nil {
+	if errors.Is(problem, errTimeout) && modules != nil {
 		outcome = "timeout"
 	}
 	return encoded(reply{ID: asked.ID, Modules: modules, Outcome: outcome, Detail: problem.Error()})
@@ -145,12 +145,13 @@ func runCase(cases string, line []byte, limit time.Duration) (modules, answered 
 	if err == nil {
 		answered, err = readLine(replies)
 	}
-	if errors.Is(err, io.EOF) {
+	exitedByItself := errors.Is(err, io.EOF)
+	if exitedByItself {
 		// The process is ending by itself. Waiting first keeps its exit status and all of its stderr.
 		command.Wait()
 	}
 	syscall.Kill(-command.Process.Pid, syscall.SIGKILL)
-	if err == nil || !errors.Is(err, io.EOF) {
+	if !exitedByItself {
 		command.Wait()
 	}
 	switch {

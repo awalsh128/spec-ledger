@@ -29,6 +29,8 @@ OPTIONAL_FIELDS = (
     "not_modules",
     "build_file",
     "tools",
+    "label",
+    "project_files",
 )
 
 
@@ -91,6 +93,34 @@ class Kit:
     # A command run in the image build with the network, before any project file is copied in, to install what
     # the kit's `build` and `compile` need. It finds the kit's files in /opt/spec-ledger/kit.
     tools: str = ""
+    # The language as a person names it (`C++`), in doctor's checks. The kit's name when the kit gives none.
+    label: str = ""
+    # Files that mark the kit as used in a project before it has sources (`go.mod`), matched by name in any
+    # folder. A Gradle build file is shared by Java and Kotlin, so neither lists one.
+    project_files: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Call:
+    """What a binding calls, written `module:function` or `module:Class.method`. `owner` is the class, "" for
+    a plain function; a C++ `ns::name` is one function."""
+
+    module: str
+    owner: str
+    function: str
+
+    @property
+    def name(self) -> str:
+        """The function as a kit's signatures name it: `function`, or `Class.method`."""
+        return f"{self.owner}.{self.function}" if self.owner else self.function
+
+
+def parse_call(text: str) -> Call:
+    """The parts of a binding's call. The module is what comes before the first `:`, and the owner what comes
+    before the last `.` after it."""
+    module, _, name = text.partition(":")
+    owner, _, function = name.rpartition(".")
+    return Call(module, owner, function)
 
 
 def kit_directory(name: str) -> Path:
@@ -203,6 +233,8 @@ def load_kit(directory: Path) -> Kit:
         not_modules=_texts(path, document, "not_modules") if "not_modules" in document else (),
         build_file=_text(path, document, "build_file") if "build_file" in document else "",
         tools=_text(path, document, "tools") if "tools" in document else "",
+        label=_text(path, document, "label") if "label" in document else _text(path, document, "name"),
+        project_files=_texts(path, document, "project_files") if "project_files" in document else (),
     )
 
 

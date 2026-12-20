@@ -61,7 +61,7 @@ class DockerRunner:
         output_limit: int = OUTPUT_LIMIT,
         build: bool = True,
         kit: Kit | None = None,
-        compiled: dict | None = None,
+        compiled: dict[tuple, "_Compiled"] | None = None,
         bindings: tuple = (),
     ):
         self.project = project.resolve()
@@ -235,13 +235,13 @@ class DockerRunner:
         if key not in self._compiled:
             try:
                 output = self._compile(image, glue)
-                self._compiled[key] = (output, _hash_tree(output))
+                self._compiled[key] = _Compiled(output, _hash_tree(output))
             except CannotStart as error:
-                self._compiled[key] = error
+                self._compiled[key] = _Compiled(failure=error)
         compiled = self._compiled[key]
-        if isinstance(compiled, CannotStart):
-            raise compiled
-        return compiled
+        if compiled.failure is not None:
+            raise compiled.failure
+        return compiled.output, compiled.hash
 
     def _compile(self, image: str, glue: Glue | None) -> Path:
         """Compiles the source roots in a container with no network. Its output stays in this runner's
@@ -553,6 +553,16 @@ def _read_dependency_file(path: Path) -> str:
         return path.read_text(encoding="utf-8")
     except (OSError, UnicodeDecodeError) as error:
         raise CannotStart(f"{path.name} cannot be read: {error}") from error
+
+
+@dataclass(frozen=True)
+class _Compiled:
+    """One compile step's result, shared by the runners of a check: the output directory and its hash, or why
+    the step failed (then `output` is None)."""
+
+    output: Path | None = None
+    hash: str = ""
+    failure: CannotStart | None = None
 
 
 @dataclass(frozen=True)

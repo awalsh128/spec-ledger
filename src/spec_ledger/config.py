@@ -71,10 +71,13 @@ def _cmake_target(document: dict, path: Path) -> str | None:
     """The target the `cmake` section names, or None without the section."""
     if "cmake" not in document:
         return None
+    problem = f"{path}: cmake: expected one key, target, with the name of a library target"
     cmake = document["cmake"]
-    target = cmake.get("target") if isinstance(cmake, dict) and cmake.keys() == {"target"} else None
+    if not isinstance(cmake, dict) or cmake.keys() != {"target"}:
+        raise ConfigError(problem)
+    target = cmake["target"]
     if not isinstance(target, str) or not target:
-        raise ConfigError(f"{path}: cmake: expected one key, target, with the name of a library target")
+        raise ConfigError(problem)
     return target
 
 

@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Protocol, Self
 
 from spec_ledger.config import Config
-from spec_ledger.kits import Kit, kit_for_module, load_kit, python_kit_directory
+from spec_ledger.kits import Kit, kit_for_module, load_kit, parse_call, python_kit_directory
 from spec_ledger.runners.docker_runner import DockerRunner
 from spec_ledger.runners.runner import CannotStart, Runner, RunnerOutput, Seeds
 from spec_ledger.spec.ledger import Binding, Clause, Ledger, LedgerError, ledger_path, load_ledger
@@ -72,7 +72,7 @@ class KitRunners:
         self._stack.close()
 
     def runner_for(self, call: str) -> Runner:
-        kit = kit_for_module(self._project, self._config.source_roots, call.partition(":")[0])
+        kit = kit_for_module(self._project, self._config.source_roots, parse_call(call).module)
         if kit.name not in self._runners:
             self._runners[kit.name] = self._open(kit)
         return self._runners[kit.name]
@@ -84,7 +84,7 @@ class KitRunners:
         )
 
     def _kit_of(self, call: str) -> Kit:
-        return kit_for_module(self._project, self._config.source_roots, call.partition(":")[0])
+        return kit_for_module(self._project, self._config.source_roots, parse_call(call).module)
 
     def _open(self, kit: Kit) -> Runner:
         try:

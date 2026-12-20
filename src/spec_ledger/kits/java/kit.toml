@@ -9,7 +9,10 @@
 # the compiled classes and runtime jars, mounted read-only into the check containers.
 # run: the command inside the check container. The core appends one argument: the settings as JSON.
 # image: the JDK image both containers start from, pinned by digest.
+# label: the language as a person names it, in doctor's checks.
 name = "java"
+label = "Java"
+# No project_files: a Gradle build file is shared with Kotlin, so the kit counts by its sources alone.
 extensions = [".java"]
 source_roots = []
 build = "if grep -qi kotlin build.gradle* settings.gradle*; then mkdir -p src/main/kotlin && echo 'fun warmup() = 0' > src/main/kotlin/Warmup.kt && sh ./gradlew --no-daemon --console=plain -Pkotlin.compiler.execution.strategy=in-process compileKotlin; fi && sh ./gradlew --no-daemon --console=plain dependencies --configuration runtimeClasspath && rm -rf src build .gradle && chown -R 65534:65534 /opt/spec-ledger/gradle-home"

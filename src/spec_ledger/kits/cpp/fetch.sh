@@ -5,13 +5,13 @@
 # CMakeLists.txt has run, not CMake's exit status. Without that file, cmake-error.sh reports why.
 set -eu
 . "$(dirname "$0")/cmake-error.sh"
-ROOT=/opt/spec-ledger/cmake
-FETCHED=$ROOT/fetched
+CMAKE_ROOT=/opt/spec-ledger/cmake
+FETCHED=$CMAKE_ROOT/fetched
 unset CXXFLAGS
 
-mkdir -p "$ROOT"
-cp -R . "$ROOT/project"
-cmake -Wno-dev -S "$ROOT/project" -B "$ROOT/build" \
+mkdir -p "$CMAKE_ROOT"
+cp -R . "$CMAKE_ROOT/project"
+cmake -Wno-dev -S "$CMAKE_ROOT/project" -B "$CMAKE_ROOT/build" \
     -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=/opt/spec-ledger/kit/spec-ledger.cmake \
     -DSPEC_LEDGER_FETCHED="$FETCHED" > /tmp/configure.log 2>&1 || true
 if [ ! -f "$FETCHED" ]; then
@@ -20,4 +20,4 @@ if [ ! -f "$FETCHED" ]; then
 fi
 rm /tmp/configure.log
 # The compile step runs as this user and writes to a copy of the folder.
-chown -R 65534:65534 "$ROOT"
+chown -R 65534:65534 "$CMAKE_ROOT"

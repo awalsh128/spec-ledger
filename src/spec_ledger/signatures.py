@@ -9,6 +9,7 @@ from functools import lru_cache
 from tree_sitter import Language, Parser, Query, QueryCursor
 
 from spec_ledger.kits import Kit, KitError
+from spec_ledger.methods import Class, WrittenParameters, method_inputs
 
 # Quotes of a string literal, and the delimiters of a comment (javadoc, KDoc, //), read as a docstring.
 QUOTES = re.compile(r"""^[rRbBuU]*("{3}|'{3}|"|')|("{3}|'{3}|"|')$|^/\*\*?|\*/$|^// ?""")
@@ -49,31 +50,12 @@ class _ParameterList:
 
 
 @dataclass
-class _Class:
-    """What a class's source says about building an object of it."""
-
-    name: str
-    constructor: tuple[int, int] | None = None  # the span of its own constructor's parameters
-    fields: list[Parameter] = field(default_factory=list)  # annotated fields, which a dataclass takes
-    is_dataclass: bool = False
-    made_elsewhere: bool = False  # a base class or a decorator may supply the constructor
-
-
-@dataclass(frozen=True)
-class _Inputs:
-    """What a call needs, and why a binding cannot make it ("" when it can)."""
-
-    parameters: list[Parameter]
-    refusal: str = ""
-
-
-@dataclass
 class _Found:
     """What the query matched in one file, keyed by the span of the node each fact is about."""
 
     functions: dict[tuple[int, int], dict] = field(default_factory=dict)
     parameters: dict[tuple[int, int], _ParameterList] = field(default_factory=dict)
-    classes: dict[tuple[int, int], _Class] = field(default_factory=dict)
+    classes: dict[tuple[int, int], Class] = field(default_factory=dict)
     top_classes: set[tuple[int, int]] = field(default_factory=set)
     marks: dict[tuple[int, int], set[str]] = field(default_factory=dict)  # a method's `method.*` captures
 
@@ -133,7 +115,7 @@ def _parameter_list(found: _Found, node) -> _ParameterList:
 def _note_class(found: _Found, captures: dict) -> None:
     node = captures["class"][0]
     name = node.child_by_field_name("name").text.decode()
-    known = found.classes.setdefault(_span(node), _Class(name))
+    known = found.classes.setdefault(_span(node), Class(name))
     if "class.constructor" in captures:
         known.constructor = _span(captures["class.constructor"][0])
     if "field.name" in captures:
@@ -153,11 +135,12 @@ def _merged(known: dict, captures: dict) -> dict:
     return merged
 
 
-def variables_in(source: bytes, kit: Kit) -> set[str]:
-    """The package-level variables the kit's query captures as `@variable`. A binding can list one as an error."""
+def captured_in(source: bytes, kit: Kit, capture: str) -> set[str]:
+    """The text of every node the kit's query captures as `@<capture>`, such as Go's package-level variables
+    (`variable`), which a binding can list as errors."""
     parser, query = _compiled(kit.grammar, (kit.directory / kit.signatures).read_text(encoding="utf-8"))
     matches = QueryCursor(query).matches(parser.parse(source).root_node)
-    return {node.text.decode() for _, captures in matches for node in captures.get("variable", [])}
+    return {node.text.decode() for _, captures in matches for node in captures.get(capture, [])}
 
 
 @lru_cache(maxsize=8)
@@ -191,9 +174,12 @@ def _signature(captures: dict, found: _Found) -> Signature:
     inputs.extend(_parameters(listed))
     refusal = ""
     if "class" in captures:
-        owner = found.classes.get(_class_span(captures)) or _Class(captures["class.name"][0].text.decode())
+        owner = found.classes.get(_class_span(captures)) or Class(captures["class.name"][0].text.decode())
         marks = found.marks.get(_span(captures["function"][0]), set())
-        needed = _method_inputs(name, listed, owner, marks, found)
+        constructor = None
+        if owner.constructor is not None:
+            constructor = _written(found.parameters.get(owner.constructor, _ParameterList()))
+        needed = method_inputs(name, _written(listed), owner, constructor, marks)
         inputs, refusal = needed.parameters, needed.refusal
         name = f"{owner.name}.{name}"
     returns = ""
@@ -216,55 +202,14 @@ def _parameters(listed: _ParameterList) -> list[Parameter]:
     ]
 
 
-def _method_inputs(
-    name: str, listed: _ParameterList, owner: _Class, marks: set[str], found: _Found
-) -> _Inputs:
-    """What a method needs, its constructor's inputs first.
-    `listed` is every parameter written on the method, with `self` or `cls`."""
-    if "method.property" in marks:
-        return _Inputs([], f"{owner.name}.{name} is a property, not a method")
-    own = _parameters(listed)
-    if "method.static" in marks:
-        return _Inputs(own)
-    own = own[1:]
-    if "method.class" in marks:
-        return _Inputs(own)
-
-    constructor = _constructor_inputs(owner, found)
-    refusal = constructor.refusal or _by_position(f"{owner.name}.{name}", listed)
-    if refusal:
-        return _Inputs(own, refusal)
-    shared = {each.name for each in constructor.parameters} & {each.name for each in own}
-    if shared:
-        both = ", ".join(sorted(shared))
-        return _Inputs(own, f"{owner.name}.{name} and the constructor of {owner.name} both take {both}")
-    return _Inputs([*constructor.parameters, *own])
-
-
-def _constructor_inputs(owner: _Class, found: _Found) -> _Inputs:
-    """What building the class takes, as far as its source says."""
-    if owner.constructor is not None:
-        listed = found.parameters.get(owner.constructor, _ParameterList())
-        constructor = _parameters(listed)[1:]
-        if listed.rest:
-            rest = ", ".join(listed.rest)
-            return _Inputs([], f"the constructor of {owner.name} takes {rest}: its inputs are not known")
-        return _Inputs(constructor, _by_position(f"the constructor of {owner.name}", listed))
-    if owner.made_elsewhere:
-        return _Inputs([], f"{owner.name} has no constructor of its own to read: write the binding by hand")
-    return _Inputs(owner.fields if owner.is_dataclass else [])
-
-
-def _by_position(label: str, listed: _ParameterList) -> str:
-    """Why a method or constructor cannot take its inputs by name, "" when it can. `self` does not count."""
-    names = [
+def _written(listed: _ParameterList) -> WrittenParameters:
+    """A parameter list as the method rules read it."""
+    by_position = [
         match["parameter.name"][0].text.decode()
         for match in _in_source_order(listed.named, "parameter")
         if match["parameter"][0].start_byte < listed.by_position_until
     ]
-    if not names[1:]:
-        return ""
-    return f"{label} needs {', '.join(names[1:])} by position, and inputs are passed by name"
+    return WrittenParameters(_parameters(listed), list(listed.rest), by_position)
 
 
 def _is_top_level(captures: dict, found: _Found) -> bool:

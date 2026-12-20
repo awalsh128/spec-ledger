@@ -133,6 +133,22 @@ def test_a_failed_compile_is_a_check_that_did_not_start_with_its_first_error(jvm
     )
 
 
+def test_a_failed_compile_reports_the_kit_scripts_own_line_over_an_earlier_error(jvm_project, monkeypatch):
+    compile_output = (
+        b"-- Configuring incomplete, errors occurred!\nerror: an earlier line\n"
+        b"spec-ledger: CMake Error at CMakeLists.txt:5 (message): the project has 2 library targets\n"
+    )
+    fake_docker(monkeypatch, lambda command: (1, compile_output, b""))
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+
+    with runner, pytest.raises(CannotStart) as raised:
+        runner.run(["{}"], Seeds(random=1, hash=1))
+
+    assert str(raised.value) == (
+        "the code did not compile: CMake Error at CMakeLists.txt:5 (message): the project has 2 library targets"
+    )
+
+
 def test_run_after_a_failed_compile_gives_the_same_reason_without_compiling_again(jvm_project, monkeypatch):
     commands = fake_docker(monkeypatch, lambda command: (1, b"", b"error: no such symbol\n"))
     runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
@@ -250,11 +266,25 @@ def test_a_kit_build_failure_reports_the_first_gradle_error_not_docker_summary(j
         runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
 
 
-def test_a_kit_build_failure_reports_gos_own_line_without_colors_or_downloads(jvm_project, monkeypatch):
-    step_output = (
-        b"\x1b[91mgo: downloading example.com/a v1.0.0\n\x1b[0m"
-        b"\x1b[91mgo: example.com/b@v1.0.0: not found\n\x1b[0mThe legacy builder is deprecated.\n"
-    )
+@pytest.mark.parametrize(
+    "step_output",
+    [
+        pytest.param(
+            b"\x1b[91mgo: downloading example.com/a v1.0.0\n"
+            b"error: an earlier line\n"
+            b"spec-ledger: go: example.com/b@v1.0.0: not found\n\x1b[0mThe legacy builder is deprecated.\n",
+            id="legacy builder with colors",
+        ),
+        pytest.param(
+            b"#9 [4/4] RUN fetch\n"
+            b"#9 0.912 error: an earlier line\n"
+            b"#9 1.204 spec-ledger: go: example.com/b@v1.0.0: not found\n"
+            b"#9 ERROR: process did not complete successfully: exit code: 1\n",
+            id="BuildKit step prefix",
+        ),
+    ],
+)
+def test_a_kit_build_failure_reports_the_kit_scripts_own_line_alone(jvm_project, monkeypatch, step_output):
     fake_build(monkeypatch, iter([(1, b"", step_output)]))
     runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
 
@@ -370,18 +400,34 @@ def test_cpp_project_without_a_top_level_cmake_file_builds_no_image(cmake_projec
     assert contexts == []
 
 
-def test_failed_cmake_compile_reports_the_whole_message_without_the_call_stack(cmake_project, monkeypatch):
-    output = (
+def cmake_error_lines(tmp_path, log: bytes) -> list[str]:
+    """What the C++ kit's cmake-error.sh prints for a configure log."""
+    log_file = tmp_path / "configure.log"
+    log_file.write_bytes(log)
+    script = kit_directory("cpp") / "cmake-error.sh"
+    printed = subprocess.run(
+        ["sh", "-c", '. "$0"; cmake_error "$1"', str(script), str(log_file)], capture_output=True, check=True
+    )
+    return printed.stdout.decode().splitlines()
+
+
+def test_cmake_error_script_reports_the_whole_message_without_the_call_stack(tmp_path):
+    log = (
         b"-- Configuring incomplete, errors occurred!\n"
         b"CMake Error at CMakeLists.txt:3 (add_library):\n  Cannot find source file:\n\n    src/gone.cpp\n\n"
         b"Call Stack (most recent call first):\n  CMakeLists.txt:3\n"
     )
-    fake_docker(monkeypatch, lambda command: (1, b"", output))
 
-    with cpp_runner(cmake_project) as runner, pytest.raises(CannotStart) as raised:
-        runner.run(["{}"], Seeds(random=1, hash=1))
+    lines = cmake_error_lines(tmp_path, log)
 
-    assert str(raised.value) == (
-        "the code did not compile: CMake Error at CMakeLists.txt:3 (add_library): "
-        "Cannot find source file: src/gone.cpp"
+    assert lines[-1] == (
+        "spec-ledger: CMake Error at CMakeLists.txt:3 (add_library): Cannot find source file: src/gone.cpp"
     )
+
+
+def test_cmake_error_script_without_a_cmake_error_prints_only_the_log(tmp_path):
+    log = b"-- Configuring incomplete\nsomething else went wrong\n"
+
+    lines = cmake_error_lines(tmp_path, log)
+
+    assert lines == ["-- Configuring incomplete", "something else went wrong"]

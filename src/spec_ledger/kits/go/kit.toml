@@ -5,7 +5,8 @@
 #                   file of internal/rates, and `.` is the package in the source root itself.
 # not_modules: files that are never drafted or suggested.
 # build: the image's dependency step, run with network: the modules go.mod names, unless vendor/ has them. A
-#        go.mod this Go cannot read is left for the compile step, which reports why.
+#        go.mod this Go cannot read is left for the compile step, which reports why. A failed download prints
+#        its log, then its first `go: ` error as the `spec-ledger:` line the core reports.
 # compile: runs once per check with no network. It builds both programs into the output.
 # glue: names the generator the core runs for the bindings of this kit (see runners/go_glue.py).
 # run: the command inside the check container. The core appends one argument: the settings as JSON.
@@ -17,7 +18,7 @@ module_is_folder = true
 module_separator = "/"
 not_modules = ["*_test.go", "vendor/*"]
 dependency_files = ["go.mod", "go.sum", "vendor/**/*"]
-build = "if [ ! -d vendor ] && go list -m > /dev/null 2>&1; then go mod download; fi && chmod -R a+rX /run/spec-ledger"
+build = "if [ ! -d vendor ] && go list -m > /dev/null 2>&1 && ! go mod download 2> /tmp/download.log; then cat /tmp/download.log; sed -n '/go: downloading/d; /go: /{s/^/spec-ledger: /p;q;}' /tmp/download.log; exit 1; fi && chmod -R a+rX /run/spec-ledger"
 compile = "sh /run/spec-ledger/kit/compile.sh"
 glue = "go"
 run = "/run/spec-ledger/out/adapter"

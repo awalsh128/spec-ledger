@@ -37,6 +37,7 @@ analysis = Analysis(
         (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "compile.sh"), "spec_ledger/kits/cpp"),
         (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "install-cmake.sh"), "spec_ledger/kits/cpp"),
         (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "fetch.sh"), "spec_ledger/kits/cpp"),
+        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "cmake-error.sh"), "spec_ledger/kits/cpp"),
         (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "spec-ledger.cmake"), "spec_ledger/kits/cpp"),
         (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "signatures.scm"), "spec_ledger/kits/cpp"),
         (str(SOURCE / "spec_ledger" / "kits" / "go" / "kit.toml"), "spec_ledger/kits/go"),

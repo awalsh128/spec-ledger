@@ -14,8 +14,9 @@ from typing import Literal, Protocol
 from spec_ledger.config import ConfigError, load_config
 from spec_ledger.detect import kits_used
 from spec_ledger.kits import kit_directory, load_kit
+from spec_ledger.runners.cpp_glue import REFUSED_BUILD_FILE, refused_build_files
 from spec_ledger.runners.docker_runner import BASE_IMAGE
-from spec_ledger.runners.glue import REFUSED_BUILD_FILE, refused_build_files
+from spec_ledger.runners.go_glue import GO_MODULE_FILE
 
 MINIMUM_PYTHON = (3, 12)
 REGISTRY_HOST = "registry-1.docker.io"
@@ -120,11 +121,11 @@ def _build_system(project: Path) -> list[Check]:
 
 def _go_mod(project: Path) -> list[Check]:
     """Go code is built as a module. Listed only for a project with Go code and no go.mod at its top."""
-    if "go" not in kits_used(project) or (project / "go.mod").is_file():
+    if "go" not in kits_used(project) or (project / GO_MODULE_FILE).is_file():
         return []
     return [
         Check(
-            "go.mod",
+            GO_MODULE_FILE,
             "failed",
             False,
             "no go.mod at the top of the project, so the Go bindings cannot start",

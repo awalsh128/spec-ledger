@@ -17,7 +17,8 @@ from pathlib import Path
 
 from spec_ledger.config import NOT_SPECS, Config
 from spec_ledger.kits import Kit, load_kit, python_kit_directory
-from spec_ledger.runners.glue import CPP_PROJECT_BUILD_FILE, Glue, generate
+from spec_ledger.runners.cpp_glue import cmake_target
+from spec_ledger.runners.glue import Glue, generate
 from spec_ledger.runners.kit_runner import RUN_DIR, kit_compile_command, kit_run_command
 from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 
@@ -30,12 +31,13 @@ COMPILE_SECONDS = 600
 # failure that outlasts back-to-back tries can clear within a minute.
 BUILD_RETRY_SECONDS = (15, 45)
 KIT_BUILD_ATTEMPTS = len(BUILD_RETRY_SECONDS) + 1
-CMAKE_ERROR_LINES = 8  # enough for the message of one CMake error, blank lines included
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
 TERMINAL_COLOR = re.compile(r"\x1b\[[0-9;]*m")  # Docker's legacy builder colors what a step prints
+# The line a kit's script prints to say why its step failed, which BuildKit may prefix with its step and time.
+KIT_MESSAGE = re.compile(r"(?:#\d+ \d+(?:\.\d+)? )?spec-ledger: (.+)")
 KIT_IMAGE_DIR = "/opt/spec-ledger/kit"  # where the image build finds the files of a kit with `tools`
 ANY_FOLDER = "**/"  # starts a dependency file pattern that applies in every folder of the project
 BUILD_TREE_MARKER = "CMakeCache.txt"  # in a folder a build tool generated, whose files are not the project's
@@ -126,7 +128,7 @@ class DockerRunner:
         self._dependency_hash = _hash_dependencies(self.project, self._dependency_patterns())
         roots = [[name, _hash_tree(self._copy / str(n))] for n, name in enumerate(self.config.source_roots)]
         # The target decides which of the project's code runs, so choosing another makes the evidence stale.
-        chosen = [self.config.cmake_target] if self._cmake_target() else []
+        chosen = [self.config.cmake_target] if cmake_target(self.kit, self.project, self.config) else []
         content = json.dumps([roots, self._dependency_hash, *chosen])
         self.code_hash = hashlib.sha256(content.encode()).hexdigest()
         # The container's user is not ours, so the copy must be readable by anyone.
@@ -268,7 +270,7 @@ class DockerRunner:
             tree=tree,
             output=output,
             name=name,
-            environment={"SPEC_LEDGER_CMAKE_TARGET": self._cmake_target()},
+            environment={"SPEC_LEDGER_CMAKE_TARGET": cmake_target(self.kit, self.project, self.config)},
             glue=glue_dir,
         )
         try:
@@ -290,11 +292,6 @@ class DockerRunner:
     def _uses_dependency_files(self) -> bool:
         """False for a kit that needs a build file in the project's top folder, when there is none."""
         return not self.kit.build_file or (self.project / self.kit.build_file).is_file()
-
-    def _cmake_target(self) -> str:
-        """The target the configuration names, or "" when it names none or the kit is not building with CMake."""
-        builds_with_cmake = self.kit.build_file == CPP_PROJECT_BUILD_FILE and self._uses_dependency_files()
-        return (self.config.cmake_target or "") if builds_with_cmake else ""
 
     def _built_image(self) -> str:
         """The base image with the project's dependencies, never the project itself."""
@@ -405,38 +402,36 @@ class DockerRunner:
 
 
 def _compile_failure(finished: "_Finished") -> str:
-    """The line that says why a compile failed: the first error the build tool or compiler printed, or
-    the last line when it printed none."""
+    """The line that says why a compile failed: the kit script's own `spec-ledger:` line, or else the first error
+    the build tool or compiler printed, or the last line when it printed none."""
     lines = (finished.stdout + finished.stderr).decode(errors="replace").splitlines()
+    message = _kit_message(lines)
+    if message:
+        return message
     for index, line in enumerate(lines):
-        if "CMake Error" in line:
-            return _cmake_error(lines[index:])
         if line.startswith(("e: ", "* What went wrong")) or "error:" in line:
             return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
     return _last_line(finished.stderr or finished.stdout)
 
 
-def _cmake_error(lines: list[str]) -> str:
-    """The CMake error that starts on the first line, with the message CMake prints below it. The message may hold
-    blank lines, and ends where the call stack starts."""
-    message = [line.strip() for line in lines[:CMAKE_ERROR_LINES] if line.strip()]
-    for index, line in enumerate(message):
-        if line.startswith("Call Stack"):
-            message = message[:index]
-            break
-    return " ".join(message)
+def _kit_message(lines: list[str]) -> str | None:
+    """The message a kit's script printed on its `spec-ledger:` line, or None when it printed none."""
+    for line in lines:
+        found = KIT_MESSAGE.fullmatch(line.strip())
+        if found:
+            return found.group(1).strip()
+    return None
 
 
 def _build_failure(output: bytes) -> str:
-    """The first error a failed image build printed, such as Gradle's 'What went wrong', a 'Could not'
-    message or a `go: ` line, which BuildKit may prefix with its step. Falls back to the last line, which is Docker's generic
-    'failed to solve' summary."""
+    """Why a failed image build failed: the kit script's own `spec-ledger:` line, or else the first error the
+    build printed, such as Gradle's 'What went wrong' or a 'Could not' message, which BuildKit may prefix with its
+    step. Falls back to the last line, which is Docker's generic 'failed to solve' summary."""
     lines = TERMINAL_COLOR.sub("", output.decode(errors="replace")).splitlines()
+    message = _kit_message(lines)
+    if message:
+        return message
     for index, line in enumerate(lines):
-        if "CMake Error" in line:
-            return _cmake_error(lines[index:])
-        if "go: " in line and "go: downloading" not in line:
-            return line.strip()  # Go says it all in one line
         if "What went wrong" in line or "error:" in line or "Could not " in line:
             return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
     return _last_line(output)

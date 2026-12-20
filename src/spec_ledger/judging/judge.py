@@ -11,6 +11,7 @@ from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING, NamedTuple
 
 from spec_ledger.judging.compare import Mismatch, canonical, decode, encode
+from spec_ledger.kits import parse_call
 from spec_ledger.protocol import request_line
 from spec_ledger.runners.runner import SEED_LIMIT, CannotStart, Runner, Seeds
 from spec_ledger.spec.ledger import Binding, Example, Ledger
@@ -209,7 +210,7 @@ def read_reply(line: str, case_id: str, binding: Binding, runner: Runner) -> Run
         return Run(ERROR, None, "reply does not answer the case sent")
 
     modules = reply.get("modules")
-    entry = binding.call.partition(":")[0]
+    entry = parse_call(binding.call).module
     # An entry module that failed to import was never loaded from anywhere, so the crash detail says more
     # than its missing path. A crash is an ERROR either way: nothing it returned is judged.
     never_loaded = reply.get("outcome") == "crash" and not (isinstance(modules, dict) and entry in modules)
@@ -237,7 +238,7 @@ def read_reply(line: str, case_id: str, binding: Binding, runner: Runner) -> Run
 
 def _loaded_from_elsewhere(modules: object, binding: Binding, runner: Runner) -> str:
     """The entry module and every source-root module must come from the run copy (Q-54)."""
-    entry = binding.call.partition(":")[0]
+    entry = parse_call(binding.call).module
     if not isinstance(modules, dict) or entry not in modules:
         return f"the reply does not say where {entry} was loaded from"
     for name, path in modules.items():

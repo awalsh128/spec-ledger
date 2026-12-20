@@ -11,7 +11,7 @@ from pathlib import Path
 from ruamel.yaml import YAML
 
 from spec_ledger.config import NOT_SPECS, load_config
-from spec_ledger.kits import Kit, files_of_module, module_of, shipped_kits
+from spec_ledger.kits import Kit, files_of_module, module_of, parse_call, shipped_kits
 from spec_ledger.setup import draft_binding
 from spec_ledger.signatures import DoesNotParse, functions_in
 from spec_ledger.spec.ledger import Binding, LedgerError, ledger_path, load_ledger
@@ -20,9 +20,12 @@ from spec_ledger.spec.reader import ensure_readable
 from spec_ledger.spec.records import clause_by_id, record_errors
 from spec_ledger.spec.values import SCALAR_NAMES
 
-# A call in any kit's language: the module is `.` or names joined by `.` or `/`, and the function is a name, a
-# C++ name in its namespaces (`shop::price`) or `Class.method`. Nothing that is not a name gets into the ledger.
-CALL_PATTERN = re.compile(r"(\.|[\w-]+([./][\w-]+)*):[A-Za-z_]\w*(::[A-Za-z_]\w*)*(\.[A-Za-z_]\w*)?")
+# A call in any kit's language, `module:function`. Nothing that is not a name gets into the ledger.
+# The module is `.` (a Go package in the source root itself) or names joined by `.` or `/`.
+MODULE = r"\.|[\w-]+(?:[./][\w-]+)*"
+# The function is a name, a C++ name in its namespaces (`shop::price`) or `Class.method`.
+FUNCTION = r"[A-Za-z_]\w*(?:::[A-Za-z_]\w*)*(?:\.[A-Za-z_]\w*)?"
+CALL_PATTERN = re.compile(f"(?:{MODULE}):(?:{FUNCTION})")
 TYPE_NAMES = (*SCALAR_NAMES, "list", "optional", "record")
 BINDING_KEYS = ("call", "inputs", "outputs", "errors")
 SUGGESTIONS = 5
@@ -191,7 +194,7 @@ def _check_module_is_ours(root: Path, call: str) -> None:
     """The call's module must be source under a source root in some kit's language, so a forged request cannot
     bind `os:system`. That the function is in it is not required here: a missing one is an error when the
     example runs."""
-    module = call.partition(":")[0]
+    module = parse_call(call).module
     for source_root in load_config(root).source_roots:
         base = (root / source_root).resolve()
         for kit in shipped_kits():

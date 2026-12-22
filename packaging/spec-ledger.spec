@@ -2,53 +2,43 @@
 # Run from the repository root: uv run --extra lsp --group binary pyinstaller packaging/spec-ledger.spec
 from pathlib import Path
 
+from PyInstaller.building.api import COLLECT, EXE, PYZ
+from PyInstaller.building.build_main import Analysis
 from PyInstaller.utils.hooks import collect_submodules, copy_metadata
 
-SOURCE = Path(SPECPATH).parent / "src"
+# PyInstaller injects SPECPATH, the spec's folder, into the spec's globals; it does not set __file__.
+SOURCE = Path(SPECPATH).parent / "src"  # noqa: F821  # pyright: ignore[reportUndefinedVariable]
+KITS = SOURCE / "spec_ledger" / "kits"
+# Kit files that configure the editor and formatters, not a run.
+KIT_TOOL_CONFIGS = {".clang-format", ".gersemirc", "tsconfig.json"}
+
+
+def kit_datas() -> list[tuple[str, str]]:
+    """Return every file a run copies from a kit folder, as (source, bundle folder) pairs.
+
+    A linked file is bundled as the file it names, under the linking kit's folder: the Kotlin kit takes the
+    Java kit's adapter, compile script and init script this way. Python modules are skipped, as are the
+    editor and formatter configs.
+    """
+    datas = []
+    for kit in sorted(path for path in KITS.iterdir() if path.is_dir() and path.name != "__pycache__"):
+        for file in sorted(kit.iterdir()):
+            if not file.is_file() or file.suffix == ".py" or file.name in KIT_TOOL_CONFIGS:
+                continue
+            datas.append((str(file.resolve()), f"spec_ledger/kits/{kit.name}"))
+    return datas
+
 
 analysis = Analysis(
     [str(SOURCE / "spec_ledger" / "__main__.py")],
     pathex=[str(SOURCE)],
-    # docker_runner copies the Python kit (its kit.toml and adapter) into each run by path, so both ship as
-    # source files. The adapter is a link to container_runner.py; the bundler copies the file it names.
+    # docker_runner copies the Python kit's adapter into each run by path, so it ships as a source file. The
+    # adapter is a link to container_runner.py: kept unresolved, so the bundle links it to the runner's copy.
     datas=[
         (str(SOURCE / "spec_ledger" / "runners" / "container_runner.py"), "spec_ledger/runners"),
-        (str(SOURCE / "spec_ledger" / "kits" / "python" / "kit.toml"), "spec_ledger/kits/python"),
-        (str(SOURCE / "spec_ledger" / "kits" / "python" / "adapter.py"), "spec_ledger/kits/python"),
-        (str(SOURCE / "spec_ledger" / "kits" / "python" / "signatures.scm"), "spec_ledger/kits/python"),
-        (str(SOURCE / "spec_ledger" / "kits" / "typescript" / "kit.toml"), "spec_ledger/kits/typescript"),
-        (str(SOURCE / "spec_ledger" / "kits" / "typescript" / "adapter.ts"), "spec_ledger/kits/typescript"),
-        (
-            str(SOURCE / "spec_ledger" / "kits" / "typescript" / "signatures.scm"),
-            "spec_ledger/kits/typescript",
-        ),
-        # The Kotlin kit shares the Java kit's adapter, compile script and init script. The kit's directory
-        # links to them, so the bundle takes the Java files under the Kotlin kit's name.
-        (str(SOURCE / "spec_ledger" / "kits" / "java" / "kit.toml"), "spec_ledger/kits/java"),
-        (str(SOURCE / "spec_ledger" / "kits" / "java" / "adapter.java"), "spec_ledger/kits/java"),
-        (str(SOURCE / "spec_ledger" / "kits" / "java" / "compile.sh"), "spec_ledger/kits/java"),
-        (str(SOURCE / "spec_ledger" / "kits" / "java" / "export.gradle"), "spec_ledger/kits/java"),
-        (str(SOURCE / "spec_ledger" / "kits" / "java" / "signatures.scm"), "spec_ledger/kits/java"),
-        (str(SOURCE / "spec_ledger" / "kits" / "kotlin" / "kit.toml"), "spec_ledger/kits/kotlin"),
-        (str(SOURCE / "spec_ledger" / "kits" / "kotlin" / "signatures.scm"), "spec_ledger/kits/kotlin"),
-        (str(SOURCE / "spec_ledger" / "kits" / "java" / "adapter.java"), "spec_ledger/kits/kotlin"),
-        (str(SOURCE / "spec_ledger" / "kits" / "java" / "compile.sh"), "spec_ledger/kits/kotlin"),
-        (str(SOURCE / "spec_ledger" / "kits" / "java" / "export.gradle"), "spec_ledger/kits/kotlin"),
-        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "kit.toml"), "spec_ledger/kits/cpp"),
-        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "adapter.cpp"), "spec_ledger/kits/cpp"),
-        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "codec.h"), "spec_ledger/kits/cpp"),
-        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "compile.sh"), "spec_ledger/kits/cpp"),
-        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "install-cmake.sh"), "spec_ledger/kits/cpp"),
-        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "fetch.sh"), "spec_ledger/kits/cpp"),
-        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "cmake-error.sh"), "spec_ledger/kits/cpp"),
-        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "spec-ledger.cmake"), "spec_ledger/kits/cpp"),
-        (str(SOURCE / "spec_ledger" / "kits" / "cpp" / "signatures.scm"), "spec_ledger/kits/cpp"),
-        (str(SOURCE / "spec_ledger" / "kits" / "go" / "kit.toml"), "spec_ledger/kits/go"),
-        (str(SOURCE / "spec_ledger" / "kits" / "go" / "adapter.go"), "spec_ledger/kits/go"),
-        (str(SOURCE / "spec_ledger" / "kits" / "go" / "cases.go"), "spec_ledger/kits/go"),
-        (str(SOURCE / "spec_ledger" / "kits" / "go" / "compile.sh"), "spec_ledger/kits/go"),
-        (str(SOURCE / "spec_ledger" / "kits" / "go" / "signatures.scm"), "spec_ledger/kits/go"),
+        (str(KITS / "python" / "adapter.py"), "spec_ledger/kits/python"),
     ]
+    + kit_datas()
     # `spec-ledger --version` reads the installed package's metadata.
     + copy_metadata("spec-ledger"),
     # The language server and the commands are imported lazily by the CLI.

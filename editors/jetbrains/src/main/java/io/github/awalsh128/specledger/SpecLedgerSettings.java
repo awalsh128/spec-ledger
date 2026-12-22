@@ -11,8 +11,10 @@ import org.jetbrains.annotations.NotNull;
 @Service(Service.Level.APP)
 @State(name = "SpecLedgerSettings", storages = @Storage("spec-ledger.xml"))
 public final class SpecLedgerSettings implements PersistentStateComponent<SpecLedgerSettings.Values> {
+
     /** The stored values. A blank server path means: look on the PATH. */
     public static final class Values {
+
         public String serverPath = "";
     }
 

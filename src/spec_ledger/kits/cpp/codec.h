@@ -1,7 +1,7 @@
-// The values of the C++ kit, shared by the adapter and the glue the core writes for a check. A value on the wire
-// is its declared type and its text: an int and a decimal are text, a bool is "true" or "false". The decoders are
-// strict: a request that sends another type, or text the type does not allow, is refused, and so is an int that
-// does not fit 32 bits. Nothing is wrapped or rounded.
+// The values of the C++ kit, shared by the adapter and the glue the core writes for a check. A value on the
+// wire is its declared type and its text: an int and a decimal are text, a bool is "true" or "false". The
+// decoders are strict: a request that sends another type, or text the type does not allow, is refused, and so
+// is an int that does not fit 32 bits. Nothing is wrapped or rounded.
 
 #pragma once
 
@@ -28,14 +28,14 @@ using Inputs = std::map<std::string, Tagged>;
 
 // One binding the glue knows about. A call with no handler cannot start, and `refusal` says why.
 struct Entry {
-    const char* call;                  // as the ledger writes it: `module:function`
-    const char* module;                // the part before the colon
-    const char* header;                // the module's file, relative to its source root; "" when there is none
-    int root;                          // which source root holds the file, as an index into the settings' roots
+    const char* call;    // as the ledger writes it: `module:function`
+    const char* module;  // the part before the colon
+    const char* header;  // the module's file, relative to its source root; "" when there is none
+    int root;            // which source root holds the file, as an index into the settings' roots
     Tagged (*handler)(const Inputs&);  // nullptr when the call cannot start
     const char* refusal;               // the reason, when the call cannot start
-    const char* inputs;                // the binding's inputs as `name:type`, sorted by name and joined by commas
-    const char* outputs;               // the binding's outputs, written the same way
+    const char* inputs;   // the binding's inputs as `name:type`, sorted by name and joined by commas
+    const char* outputs;  // the binding's outputs, written the same way
 };
 
 // The table the glue writes, and its size.

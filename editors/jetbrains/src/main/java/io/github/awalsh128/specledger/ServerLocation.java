@@ -11,6 +11,7 @@ import java.util.Optional;
  * else {@code spec-ledger} on the PATH. Nothing is downloaded.
  */
 public final class ServerLocation {
+
     private static final String EXECUTABLE = "spec-ledger";
     private static final String SETTINGS_PAGE = "Settings > Tools > spec-ledger";
 
@@ -39,26 +40,35 @@ public final class ServerLocation {
             return fromSetting(Path.of(trimmed));
         }
         return onPath(pathVariable == null ? "" : pathVariable)
-                .map(Found::at)
-                .orElseGet(() -> Found.missing("spec-ledger was not found on the PATH. Install it with "
-                        + "`uv tool install --from <clone> 'spec-ledger[lsp]'`, or set its path in "
-                        + SETTINGS_PAGE + "."));
+            .map(Found::at)
+            .orElseGet(() ->
+                Found.missing(
+                    "spec-ledger was not found on the PATH. Install it with " +
+                        "`uv tool install --from <clone> 'spec-ledger[lsp]'`, or set its path in " +
+                        SETTINGS_PAGE +
+                        "."
+                )
+            );
     }
 
     private static Optional<Path> onPath(String pathVariable) {
         return Arrays.stream(pathVariable.split(File.pathSeparator))
-                .filter(folder -> !folder.isBlank())
-                .map(folder -> Path.of(folder, EXECUTABLE))
-                .filter(candidate -> Files.isRegularFile(candidate) && Files.isExecutable(candidate))
-                .findFirst();
+            .filter(folder -> !folder.isBlank())
+            .map(folder -> Path.of(folder, EXECUTABLE))
+            .filter(candidate -> Files.isRegularFile(candidate) && Files.isExecutable(candidate))
+            .findFirst();
     }
 
     private static Found fromSetting(Path executable) {
         if (!Files.isRegularFile(executable)) {
-            return Found.missing("The spec-ledger path in " + SETTINGS_PAGE + " is not a file: " + executable);
+            return Found.missing(
+                "The spec-ledger path in " + SETTINGS_PAGE + " is not a file: " + executable
+            );
         }
         if (!Files.isExecutable(executable)) {
-            return Found.missing("The spec-ledger path in " + SETTINGS_PAGE + " is not executable: " + executable);
+            return Found.missing(
+                "The spec-ledger path in " + SETTINGS_PAGE + " is not executable: " + executable
+            );
         }
         return Found.at(executable);
     }

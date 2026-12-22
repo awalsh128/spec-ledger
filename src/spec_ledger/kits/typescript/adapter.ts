@@ -63,6 +63,7 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     return false;
   }
+
   const prototype = Object.getPrototypeOf(value);
   return prototype === Object.prototype || prototype === null;
 }
@@ -74,11 +75,13 @@ function decodeValue(tagged: unknown): unknown {
   if (!isPlainObject(tagged) || typeof tagged.type !== "string") {
     throw new WireError("an input is not a tagged value");
   }
+
   const { type } = tagged;
   if (type === "none") {
     requireOnlyKeys(tagged, ["type"], "none");
     return undefined;
   }
+
   requireOnlyKeys(tagged, ["type", "value"], type);
   const value = tagged.value;
   switch (type) {
@@ -91,6 +94,7 @@ function decodeValue(tagged: unknown): unknown {
       if (typeof value !== "boolean") {
         throw new WireError("bool value is not a boolean");
       }
+
       return value;
     case "int":
       return decodeInt(value);
@@ -100,11 +104,13 @@ function decodeValue(tagged: unknown): unknown {
       if (!Array.isArray(value)) {
         throw new WireError("list value is not an array");
       }
+
       return value.map(decodeValue);
     case "dict":
       if (!isPlainObject(value)) {
         throw new WireError("dict value is not an object");
       }
+
       return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, decodeValue(item)]));
     default:
       throw new WireError(`unknown value type ${type}`);
@@ -122,15 +128,19 @@ function requireText(value: unknown, type: string): string {
   if (typeof value !== "string") {
     throw new WireError(`${type} value is not a string`);
   }
+
   if (type === "decimal" && !DECIMAL.test(value)) {
     throw new WireError(`decimal value is not a decimal number: ${value}`);
   }
+
   if (type === "date" && !DATE.test(value)) {
     throw new WireError(`date value is not a date: ${value}`);
   }
+
   if (type === "datetime" && !DATETIME.test(value)) {
     throw new WireError(`datetime value is not a date-time with an offset: ${value}`);
   }
+
   return value;
 }
 
@@ -138,10 +148,12 @@ function decodeInt(value: unknown): number {
   if (typeof value !== "string" || !/^-?\d+$/.test(value)) {
     throw new WireError("int value is not a whole number in text");
   }
+
   const number = Number(value);
   if (!Number.isSafeInteger(number)) {
     throw new WireError(`int value is outside the safe JavaScript range: ${value}`);
   }
+
   return number;
 }
 
@@ -149,6 +161,7 @@ function decodeFloat(value: unknown): number {
   if (typeof value !== "string" || !Number.isFinite(Number(value)) || value.trim() === "") {
     throw new WireError("float value is not a finite number in text");
   }
+
   return Number(value);
 }
 
@@ -158,11 +171,14 @@ function encodeDeclared(value: unknown, descriptor: Descriptor): unknown {
     if (value === undefined || value === null) {
       return { type: "none" };
     }
+
     return encodeDeclared(value, requireDescriptor(descriptor.of));
   }
+
   if (value === undefined || value === null) {
     throw new WireError(`expected ${descriptor.type}, got nothing`);
   }
+
   switch (descriptor.type) {
     case "str":
     case "enum":
@@ -177,22 +193,29 @@ function encodeDeclared(value: unknown, descriptor: Descriptor): unknown {
       if (typeof value !== "boolean") {
         throw new WireError("expected a boolean");
       }
+
       return { type: "bool", value };
     case "int":
       if (typeof value !== "number" || !Number.isSafeInteger(value)) {
         throw new WireError("expected a safe integer");
       }
+
       return { type: "int", value: String(value) };
     case "float":
       if (typeof value !== "number" || !Number.isFinite(value)) {
         throw new WireError("expected a finite number");
       }
+
       return { type: "float", value: String(value) };
     case "list":
       if (!Array.isArray(value)) {
         throw new WireError("expected an array");
       }
-      return { type: "list", value: value.map((item) => encodeDeclared(item, requireDescriptor(descriptor.items))) };
+
+      return {
+        type: "list",
+        value: value.map((item) => encodeDeclared(item, requireDescriptor(descriptor.items))),
+      };
     case "record":
       return encodeRecord(value, descriptor.fields ?? {});
     default:
@@ -204,6 +227,7 @@ function requireDescriptor(descriptor: Descriptor | undefined): Descriptor {
   if (descriptor === undefined) {
     throw new WireError("a declared type is missing a part");
   }
+
   return descriptor;
 }
 
@@ -211,18 +235,23 @@ function tagText(type: string, value: unknown, allowed?: string[]): unknown {
   if (typeof value !== "string") {
     throw new WireError(`expected text for ${type}`);
   }
+
   if (allowed !== undefined && !allowed.includes(value)) {
     throw new WireError(`${value} is not one of ${allowed.join(", ")}`);
   }
+
   if (type === "decimal" && !DECIMAL.test(value)) {
     throw new WireError(`not a decimal number: ${value}`);
   }
+
   if (type === "date" && !DATE.test(value)) {
     throw new WireError(`not a date: ${value}`);
   }
+
   if (type === "datetime" && !DATETIME.test(value)) {
     throw new WireError(`not a date-time with an offset: ${value}`);
   }
+
   return { type, value };
 }
 
@@ -230,10 +259,12 @@ function encodeRecord(value: unknown, fields: Record<string, Descriptor>): unkno
   if (!isPlainObject(value)) {
     throw new WireError("expected an object for a record");
   }
+
   const names = Object.keys(fields).sort();
   if (JSON.stringify(Object.keys(value).sort()) !== JSON.stringify(names)) {
     throw new WireError(`expected the fields ${names.join(", ")}`);
   }
+
   const parts = Object.fromEntries(names.map((name) => [name, encodeDeclared(value[name], fields[name])]));
   return { type: "dict", value: parts };
 }
@@ -243,27 +274,40 @@ function encodeInferred(value: unknown): unknown {
   if (value === undefined || value === null) {
     return { type: "none" };
   }
+
   if (typeof value === "boolean") {
     return { type: "bool", value };
   }
+
   if (typeof value === "string") {
     return { type: "str", value };
   }
+
   if (typeof value === "bigint") {
     return { type: "int", value: value.toString() };
   }
+
   if (typeof value === "number") {
     if (!Number.isFinite(value)) {
       throw new WireError(`not a finite number: ${value}`);
     }
-    return Number.isSafeInteger(value) ? { type: "int", value: String(value) } : { type: "float", value: String(value) };
+
+    return Number.isSafeInteger(value)
+      ? { type: "int", value: String(value) }
+      : { type: "float", value: String(value) };
   }
+
   if (Array.isArray(value)) {
     return { type: "list", value: value.map(encodeInferred) };
   }
+
   if (isPlainObject(value)) {
-    return { type: "dict", value: Object.fromEntries(Object.entries(value).map(([key, item]) => [key, encodeInferred(item)])) };
+    return {
+      type: "dict",
+      value: Object.fromEntries(Object.entries(value).map(([key, item]) => [key, encodeInferred(item)])),
+    };
   }
+
   throw new WireError(`a ${typeof value} cannot be sent`);
 }
 
@@ -272,10 +316,12 @@ function encodeReturn(returned: unknown, outputs: Record<string, Descriptor> | u
   if (outputs === undefined) {
     return encodeInferred(returned);
   }
+
   const names = Object.keys(outputs);
   if (names.length === 1) {
     return encodeDeclared(returned, requireDescriptor(outputs[names[0]]));
   }
+
   return encodeRecord(returned, outputs);
 }
 
@@ -290,15 +336,18 @@ function parameterNames(fn: (...args: unknown[]) => unknown): string[] {
   if (open < 0 || close < 0) {
     throw new WireError("cannot read the parameters of the function");
   }
+
   const list = source.slice(open + 1, close).trim();
   if (list === "") {
     return [];
   }
+
   return list.split(",").map((part) => {
     const match = /^\s*([A-Za-z_$][\w$]*)/.exec(part);
     if (match === null || part.includes("...") || part.includes("{") || part.includes("[")) {
       throw new WireError("the function has a parameter that cannot be passed by name");
     }
+
     return match[1];
   });
 }
@@ -310,6 +359,7 @@ function bindArguments(fn: (...args: unknown[]) => unknown, inputs: Record<strin
   if (unknown.length > 0) {
     throw new WireError(`the inputs do not fit the function: no parameter ${unknown.join(", ")}`);
   }
+
   return names.map((name) => inputs[name]);
 }
 
@@ -320,23 +370,27 @@ async function answer(job: Job): Promise<Answer> {
   } catch (error) {
     return { outcome: "crash", detail: describe(error) };
   }
+
   const name = job.call.slice(job.call.indexOf(":") + 1);
   const fn = module[name];
   if (typeof fn !== "function") {
     return { cannot_start: `function not found: ${job.call}` };
   }
+
   let args: unknown[];
   try {
     args = bindArguments(fn as (...args: unknown[]) => unknown, job.inputs);
   } catch (error) {
     return { outcome: "crash", detail: describe(error) };
   }
+
   let returned: unknown;
   try {
     returned = await (fn as (...args: unknown[]) => unknown)(...args);
   } catch (error) {
     return { outcome: "error", error: error instanceof Error ? error.name : "unknown" };
   }
+
   try {
     return { outcome: "value", value: encodeReturn(returned, job.outputs) };
   } catch (error) {
@@ -368,6 +422,7 @@ class CaseRunner {
         if (settled) {
           return;
         }
+
         settled = true;
         clearTimeout(timer);
         worker.off("message", onMessage);
@@ -375,15 +430,18 @@ class CaseRunner {
         worker.off("exit", onExit);
         resolve(result);
       };
+
       const onMessage = (result: Answer): void => settle(result);
       const onError = (error: Error): void => {
         this.worker = undefined;
         settle({ outcome: "crash", detail: describe(error) });
       };
+
       const onExit = (): void => {
         this.worker = undefined;
         settle({ outcome: "crash", detail: "the case ended without an answer" });
       };
+
       const timer = setTimeout(() => {
         this.worker = undefined;
         void worker.terminate();
@@ -415,6 +473,7 @@ function readSettings(text: string | undefined): Settings {
   if (!isPlainObject(parsed) || !Array.isArray(parsed.roots) || typeof parsed.case_seconds !== "number") {
     throw new WireError("the settings are missing roots or case_seconds");
   }
+
   const sourceModules = Array.isArray(parsed.source_modules) ? parsed.source_modules.map(String) : [];
   return {
     roots: parsed.roots.map(String),
@@ -442,18 +501,24 @@ function parseRequest(line: string): Request {
   if (!isPlainObject(request)) {
     throw new WireError("the request is not an object");
   }
+
   const allowed = ["id", "call", "inputs", "outputs"];
   const extra = Object.keys(request).filter((key) => !allowed.includes(key));
   if (extra.length > 0) {
     throw new WireError(`the request has unknown field ${extra.join(", ")}`);
   }
+
   if (typeof request.id !== "string" || typeof request.call !== "string" || !isPlainObject(request.inputs)) {
     throw new WireError("the request needs a text id and call and an object of inputs");
   }
+
   if (!/^[^:]+:[^:]+$/.test(request.call)) {
     throw new WireError(`the call is not module:function: ${request.call}`);
   }
-  const inputs = Object.fromEntries(Object.entries(request.inputs).map(([name, value]) => [name, decodeValue(value)]));
+
+  const inputs = Object.fromEntries(
+    Object.entries(request.inputs).map(([name, value]) => [name, decodeValue(value)])
+  );
   return {
     id: request.id,
     call: request.call,
@@ -466,26 +531,34 @@ function readDescriptors(value: unknown): Record<string, Descriptor> {
   if (!isPlainObject(value)) {
     throw new WireError("outputs is not an object of declared types");
   }
-  return Object.fromEntries(Object.entries(value).map(([name, descriptor]) => [name, readDescriptor(descriptor)]));
+
+  return Object.fromEntries(
+    Object.entries(value).map(([name, descriptor]) => [name, readDescriptor(descriptor)])
+  );
 }
 
 function readDescriptor(value: unknown): Descriptor {
   if (!isPlainObject(value) || typeof value.type !== "string") {
     throw new WireError("a declared type has no type name");
   }
+
   const descriptor: Descriptor = { type: value.type };
   if (value.items !== undefined) {
     descriptor.items = readDescriptor(value.items);
   }
+
   if (value.of !== undefined) {
     descriptor.of = readDescriptor(value.of);
   }
+
   if (value.fields !== undefined) {
     descriptor.fields = readDescriptors(value.fields);
   }
+
   if (Array.isArray(value.values)) {
     descriptor.values = value.values.map(String);
   }
+
   return descriptor;
 }
 
@@ -499,12 +572,14 @@ async function main(): Promise<void> {
     if (line.trim() === "") {
       continue;
     }
+
     const outcome = await handle(line, settings, runner);
     if (outcome === "stop") {
       lines.close();
       break;
     }
   }
+
   runner.close();
 }
 
@@ -517,17 +592,25 @@ async function handle(line: string, settings: Settings, runner: CaseRunner): Pro
     send({ outcome: "crash", detail: describe(error) });
     return "next";
   }
+
   const entry = request.call.slice(0, request.call.indexOf(":"));
   const file = moduleFile(entry, settings.roots);
   if (file === undefined) {
     send({ cannot_start: `function not found: no module ${entry}` });
     return "stop";
   }
-  const result = await runner.run({ file, call: request.call, inputs: request.inputs, outputs: request.outputs });
+
+  const result = await runner.run({
+    file,
+    call: request.call,
+    inputs: request.inputs,
+    outputs: request.outputs,
+  });
   if ("cannot_start" in result) {
     send(result);
     return "stop";
   }
+
   const modules = settings.source_modules.includes(entry) ? { [entry]: file } : {};
   send({ id: request.id, modules, ...result });
   return "next";

@@ -14,8 +14,9 @@ What you get: failing, changed and orphaned clauses and the re-accepting warning
 clause's status and open questions through ElDoc. The eglot manual lists no code lens support (our reading of
 it), so expect no status line above each clause. `M-x eglot-code-actions` on a clause opens it on the review
 page in Emacs 30 or later: eglot answers the server's `window/showDocument` request from Emacs 30.1
-([eglot.el in 30.1](https://github.com/emacs-mirror/emacs/blob/emacs-30.1/lisp/progmodes/eglot.el)), not in 29.3 ([eglot.el in 29.3](https://github.com/emacs-mirror/emacs/blob/emacs-29.3/lisp/progmodes/eglot.el)). On Emacs 29, install
-eglot from GNU ELPA for it.
+([eglot.el in 30.1](https://github.com/emacs-mirror/emacs/blob/emacs-30.1/lisp/progmodes/eglot.el)), not in
+29.3 ([eglot.el in 29.3](https://github.com/emacs-mirror/emacs/blob/emacs-29.3/lisp/progmodes/eglot.el)). On
+Emacs 29, install eglot from GNU ELPA for it.
 
 CI loads this file in Emacs batch mode and checks that the re-accepting warning arrives:
 [`tests/test_editor_configs.py`](../../tests/test_editor_configs.py).

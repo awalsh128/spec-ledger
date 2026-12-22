@@ -7,7 +7,8 @@
 
 Open the project folder that holds `spec-ledger.yaml`, so the server reports on it.
 
-What you get: each clause's status as a code lens ([LSP features](https://lsp.sublimetext.io/features/)), failing, changed and orphaned clauses and the
-re-accepting warning as diagnostics, and open questions on hover.
+What you get: each clause's status as a code lens ([LSP features](https://lsp.sublimetext.io/features/)),
+failing, changed and orphaned clauses and the re-accepting warning as diagnostics, and open questions on
+hover.
 
 Not tested in CI: check it by hand with **LSP: Troubleshoot Server**.

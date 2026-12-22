@@ -13,6 +13,7 @@ import org.jetbrains.annotations.NotNull;
 
 /** Starts {@code spec-ledger lsp} for LSP4IJ, from the path in Settings or the PATH. */
 public final class SpecLedgerServerFactory implements LanguageServerFactory {
+
     /** The server's id in plugin.xml. */
     public static final String SERVER_ID = "spec-ledger";
 
@@ -28,12 +29,19 @@ public final class SpecLedgerServerFactory implements LanguageServerFactory {
 
     /** The server process, started in the project's folder so it reports on that project. */
     private static final class Connection extends OSProcessStreamConnectionProvider {
+
         Connection(Project project) {
             // The IDE's environment holds the login shell's PATH on macOS, unlike the process's own.
-            var found = ServerLocation.find(SpecLedgerSettings.getInstance().serverPath(), EnvironmentUtil.getValue("PATH"));
-            var executable = found.executable().orElseThrow(() -> new CannotStartProcessException(found.problem()));
-            var commandLine = new GeneralCommandLine(executable.toString(), "lsp")
-                    .withParentEnvironmentType(GeneralCommandLine.ParentEnvironmentType.CONSOLE);
+            var found = ServerLocation.find(
+                SpecLedgerSettings.getInstance().serverPath(),
+                EnvironmentUtil.getValue("PATH")
+            );
+            var executable = found
+                .executable()
+                .orElseThrow(() -> new CannotStartProcessException(found.problem()));
+            var commandLine = new GeneralCommandLine(executable.toString(), "lsp").withParentEnvironmentType(
+                GeneralCommandLine.ParentEnvironmentType.CONSOLE
+            );
             if (project.getBasePath() != null) {
                 commandLine.withWorkDirectory(project.getBasePath());
             }
@@ -43,6 +51,7 @@ public final class SpecLedgerServerFactory implements LanguageServerFactory {
 
     /** LSP4IJ's client, also accepting the statuses the VS Code client draws, which this plugin does not use. */
     public static final class Client extends LanguageClientImpl {
+
         Client(Project project) {
             super(project);
         }

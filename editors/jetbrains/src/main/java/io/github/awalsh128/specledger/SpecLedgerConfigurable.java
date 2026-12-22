@@ -13,6 +13,7 @@ import org.jetbrains.annotations.Nls;
 
 /** Settings > Tools > spec-ledger: the server path. Applying it restarts the server in every open project. */
 public final class SpecLedgerConfigurable implements Configurable {
+
     private TextFieldWithBrowseButton serverPath;
 
     @Override
@@ -23,13 +24,16 @@ public final class SpecLedgerConfigurable implements Configurable {
     @Override
     public JComponent createComponent() {
         serverPath = new TextFieldWithBrowseButton();
-        var executable = FileChooserDescriptorFactory.createSingleFileNoJarsDescriptor().withTitle("spec-ledger Executable");
+        var executable = FileChooserDescriptorFactory.createSingleFileNoJarsDescriptor().withTitle(
+            "spec-ledger Executable"
+        );
         serverPath.addActionListener(event ->
-                FileChooser.chooseFile(executable, null, null, chosen -> serverPath.setText(chosen.getPath())));
+            FileChooser.chooseFile(executable, null, null, chosen -> serverPath.setText(chosen.getPath()))
+        );
         return FormBuilder.createFormBuilder()
-                .addLabeledComponent("Server path (blank: spec-ledger on the PATH):", serverPath)
-                .addComponentFillVertically(new JPanel(), 0)
-                .getPanel();
+            .addLabeledComponent("Server path (blank: spec-ledger on the PATH):", serverPath)
+            .addComponentFillVertically(new JPanel(), 0)
+            .getPanel();
     }
 
     @Override

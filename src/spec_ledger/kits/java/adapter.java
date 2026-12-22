@@ -46,17 +46,23 @@ import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 
 public class Adapter {
-    private static final PrintStream OUT =
-            new PrintStream(new FileOutputStream(FileDescriptor.out), true, StandardCharsets.UTF_8);
+
+    private static final PrintStream OUT = new PrintStream(
+        new FileOutputStream(FileDescriptor.out),
+        true,
+        StandardCharsets.UTF_8
+    );
     private static final Pattern INT = Pattern.compile("-?\\d+");
     private static final Pattern DECIMAL = Pattern.compile("-?\\d+(\\.\\d+)?");
     private static final Pattern DATE = Pattern.compile("\\d{4}-\\d{2}-\\d{2}");
-    private static final Pattern DATETIME =
-            Pattern.compile("\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})");
+    private static final Pattern DATETIME = Pattern.compile(
+        "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})"
+    );
     private static final List<String> REQUEST_FIELDS = List.of("id", "call", "inputs", "outputs");
 
     /** A value the wire format cannot carry, or a message that does not fit the protocol. */
     static final class WireError extends RuntimeException {
+
         WireError(String message) {
             super(message);
         }
@@ -66,12 +72,15 @@ public class Adapter {
     record Settings(List<String> roots, int caseSeconds, List<String> sourceModules) {
         static Settings read(String text) {
             Object parsed = text == null ? null : Json.parse(text);
-            if (!(parsed instanceof Map<?, ?> map)
-                    || !(map.get("roots") instanceof List<?> roots)
-                    || !(map.get("case_seconds") instanceof Number seconds)) {
+            if (
+                !(parsed instanceof Map<?, ?> map) ||
+                !(map.get("roots") instanceof List<?> roots) ||
+                !(map.get("case_seconds") instanceof Number seconds)
+            ) {
                 throw new WireError("the settings are missing roots or case_seconds");
             }
-            List<String> modules = map.get("source_modules") instanceof List<?> items
+            List<String> modules =
+                map.get("source_modules") instanceof List<?> items
                     ? items.stream().map(String::valueOf).toList()
                     : List.of();
             return new Settings(roots.stream().map(String::valueOf).toList(), seconds.intValue(), modules);
@@ -89,9 +98,11 @@ public class Adapter {
                     throw new WireError("the request has unknown field " + key);
                 }
             }
-            if (!(map.get("id") instanceof String id)
-                    || !(map.get("call") instanceof String call)
-                    || !(map.get("inputs") instanceof Map<?, ?> inputs)) {
+            if (
+                !(map.get("id") instanceof String id) ||
+                !(map.get("call") instanceof String call) ||
+                !(map.get("inputs") instanceof Map<?, ?> inputs)
+            ) {
                 throw new WireError("the request needs a text id and call and an object of inputs");
             }
             if (!call.matches("[^:]+:[^:]+")) {
@@ -184,9 +195,11 @@ public class Adapter {
             return cannotStart("function not found: no module " + className);
         }
         List<Method> named = Arrays.stream(type.getDeclaredMethods())
-                .filter(method -> method.getName().equals(methodName))
-                .filter(method -> Modifier.isStatic(method.getModifiers()) && Modifier.isPublic(method.getModifiers()))
-                .toList();
+            .filter(method -> method.getName().equals(methodName))
+            .filter(
+                method -> Modifier.isStatic(method.getModifiers()) && Modifier.isPublic(method.getModifiers())
+            )
+            .toList();
         if (named.isEmpty()) {
             return cannotStart("function not found: " + request.call());
         }
@@ -291,7 +304,11 @@ public class Adapter {
     }
 
     private static Object decodeDecimal(Object text, Class<?> target) {
-        if (!(text instanceof String digits) || !DECIMAL.matcher(digits).matches() || target != BigDecimal.class) {
+        if (
+            !(text instanceof String digits) ||
+            !DECIMAL.matcher(digits).matches() ||
+            target != BigDecimal.class
+        ) {
             throw new WireError("decimal value does not fit the parameter");
         }
         return new BigDecimal(digits);
@@ -332,8 +349,11 @@ public class Adapter {
     }
 
     private static Object decodeDateTime(Object text, Class<?> target) {
-        if (!(text instanceof String moment) || !DATETIME.matcher(moment).matches()
-                || target != OffsetDateTime.class) {
+        if (
+            !(text instanceof String moment) ||
+            !DATETIME.matcher(moment).matches() ||
+            target != OffsetDateTime.class
+        ) {
             throw new WireError("datetime value does not fit the parameter");
         }
         try {
@@ -348,8 +368,11 @@ public class Adapter {
             throw new WireError("list value is not an array");
         }
         if (!(declared instanceof ParameterizedType list) || list.getRawType() != List.class) {
-            throw new WireError("list value does not fit the parameter: it takes a " + declared.getTypeName()
-                    + ", not a List with an item type");
+            throw new WireError(
+                "list value does not fit the parameter: it takes a " +
+                    declared.getTypeName() +
+                    ", not a List with an item type"
+            );
         }
         Type itemType = list.getActualTypeArguments()[0];
         if (itemType instanceof WildcardType wildcard) {
@@ -367,8 +390,14 @@ public class Adapter {
         Map<String, Object> fields = object(value);
         RecordShape shape = SHAPES.get(target);
         if (!fields.keySet().equals(shape.readers().keySet())) {
-            throw new WireError("record value does not fit the parameter: " + target.getSimpleName()
-                    + " has the fields " + shape.readers().keySet() + ", not " + fields.keySet());
+            throw new WireError(
+                "record value does not fit the parameter: " +
+                    target.getSimpleName() +
+                    " has the fields " +
+                    shape.readers().keySet() +
+                    ", not " +
+                    fields.keySet()
+            );
         }
         List<Object> arguments = new ArrayList<>();
         for (Map.Entry<String, Method> field : shape.readers().entrySet()) {
@@ -405,7 +434,10 @@ public class Adapter {
             RecordShape shape = type.isRecord() ? ofJavaRecord(type) : ofDataClass(type);
             // A record may be package-private, which does not stop the project's own code from using it.
             shape.constructor().setAccessible(true);
-            shape.readers().values().forEach(reader -> reader.setAccessible(true));
+            shape
+                .readers()
+                .values()
+                .forEach(reader -> reader.setAccessible(true));
             return shape;
         }
 
@@ -465,8 +497,12 @@ public class Adapter {
             try {
                 return constructor.newInstance(arguments.toArray());
             } catch (InvocationTargetException error) {
-                throw new WireError("the input could not be built: " + constructor.getDeclaringClass().getSimpleName()
-                        + " threw " + error.getCause().getClass().getSimpleName());
+                throw new WireError(
+                    "the input could not be built: " +
+                        constructor.getDeclaringClass().getSimpleName() +
+                        " threw " +
+                        error.getCause().getClass().getSimpleName()
+                );
             } catch (ReflectiveOperationException error) {
                 throw new WireError("the input could not be built: " + describe(error));
             }
@@ -509,10 +545,17 @@ public class Adapter {
         }
         return switch (type) {
             case "str", "enum" -> tagText("str", value, descriptor.get("values"));
-            case "decimal" -> tagText("decimal", value instanceof BigDecimal number ? number.toPlainString() : value);
+            case "decimal" -> tagText(
+                "decimal",
+                value instanceof BigDecimal number ? number.toPlainString() : value
+            );
             case "date" -> tagText("date", value instanceof LocalDate day ? day.toString() : value);
-            case "datetime" -> tagText("datetime",
-                    value instanceof OffsetDateTime moment ? moment.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME) : value);
+            case "datetime" -> tagText(
+                "datetime",
+                value instanceof OffsetDateTime moment
+                    ? moment.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+                    : value
+            );
             case "bool" -> {
                 if (!(value instanceof Boolean flag)) {
                     throw new WireError("expected a boolean");
@@ -684,6 +727,7 @@ public class Adapter {
 
     /** A strict JSON reader and writer: the JDK has none, and the protocol needs no more than this. */
     static final class Json {
+
         private final String text;
         private int at;
 

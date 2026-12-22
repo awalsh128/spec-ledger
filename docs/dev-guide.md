@@ -1,10 +1,19 @@
 # Developer guide
 
-For a developer about to change the code. It describes how the code works on `main`, read from the source. Design history is in [docs/design.md](design.md) and the proposal in [docs/proposal.md](proposal.md); where today's code differs from the design, this guide says so. Rules for agents are in [AGENTS.md](../AGENTS.md). How a person uses the tool is in the [user guide](user-guide.md).
+For a developer about to change the code. It describes how the code works on `main`, read from the source.
+Design history is in [docs/design.md](design.md) and the proposal in [docs/proposal.md](proposal.md); where
+today's code differs from the design, this guide says so. Rules for agents are in [AGENTS.md](../AGENTS.md).
+How a person uses the tool is in the [user guide](user-guide.md).
 
 ## 1. Overview
 
-Spec Ledger reads a Markdown spec into clauses. A ledger file beside the spec holds the human-written records: the clauses, the binding of each clause to a Python function, the examples and invariants, and the decisions. `check` runs each confirmed binding's accepted examples and invariants in a container with no network, through a language kit's adapter. It writes what it found as evidence under `.spec-ledger/` and as failures in a failures file beside the ledger. `report` computes a trust status for every clause from that stored evidence. The review page and the language server show the statuses. The review page is the only thing that writes records, and only on a person's click.
+Spec Ledger reads a Markdown spec into clauses. A ledger file beside the spec holds the human-written records:
+the clauses, the binding of each clause to a Python function, the examples and invariants, and the decisions.
+`check` runs each confirmed binding's accepted examples and invariants in a container with no network, through
+a language kit's adapter. It writes what it found as evidence under `.spec-ledger/` and as failures in a
+failures file beside the ledger. `report` computes a trust status for every clause from that stored evidence.
+The review page and the language server show the statuses. The review page is the only thing that writes
+records, and only on a person's click.
 
 ```mermaid
 flowchart LR
@@ -31,15 +40,20 @@ flowchart LR
 | `<name>.failures.yaml` | `check` only, through `judging/failures.py`      | each failure until it is cleared (`version: 1`)                                                             | `judging/failures.py`               |
 | `.spec-ledger/`        | the tool; holds its own `.gitignore` with `*`    | disposable: `evidence.yaml`, `searches.json`, `candidates/`, `events.jsonl`, `start.json`, `discarded.json` | `store.py`, `judging/evidence.py`   |
 
-Only the configuration file, the ledger and the failures file are committed. `check` never writes a ledger; `bind` only prints a draft.
+Only the configuration file, the ledger and the failures file are committed. `check` never writes a ledger;
+`bind` only prints a draft.
 
-**Anchors and hashes.** Each clause's `anchor` holds the file, the heading path and a hash of the clause's block text, whitespace normalized (`spec/reader.py`). On every read, `anchor_matches` decides each anchor's state:
+**Anchors and hashes.** Each clause's `anchor` holds the file, the heading path and a hash of the clause's
+block text, whitespace normalized (`spec/reader.py`). On every read, `anchor_matches` decides each anchor's
+state:
 
 - `matched`: the same hash under the same headings.
-- `source_changed`: the same text now sits under other headings, or the only block left under the same headings changed.
+- `source_changed`: the same text now sits under other headings, or the only block left under the same
+  headings changed.
 - `orphaned`: nothing in the spec matches.
 
-A binding carries `confirmed`, which must equal `binding_hash`: a hash of its call, inputs, outputs and errors (`judging/judge.py`). Nothing runs against a binding until a person confirms it (`review/confirm.py`).
+A binding carries `confirmed`, which must equal `binding_hash`: a hash of its call, inputs, outputs and errors
+(`judging/judge.py`). Nothing runs against a binding until a person confirms it (`review/confirm.py`).
 
 Evidence is kept only while four keys still match what it was checked against (`judging/evidence.py`):
 
@@ -50,7 +64,8 @@ Evidence is kept only while four keys still match what it was checked against (`
 | `env_hash`       | the check image's id and the limits                                     |
 | `oracle_version` | `ORACLE_VERSION` in `judging/evidence.py`, currently `"2"`              |
 
-**Statuses.** `judging/status.py` holds the table. The headline is the first row that applies, and the status is recomputed on every read rather than stored (`judging/report.py`).
+**Statuses.** `judging/status.py` holds the table. The headline is the first row that applies, and the status
+is recomputed on every read rather than stored (`judging/report.py`).
 
 | Order | Headline (label shown) | Applies when                                                                                        |
 | ----- | ---------------------- | --------------------------------------------------------------------------------------------------- |
@@ -62,39 +77,45 @@ Evidence is kept only while four keys still match what it was checked against (`
 | 6     | `human-confirmed`      | a confirmed pick or decision exists and nothing is stored from a check                              |
 | 7     | `unchecked`            | none of the above                                                                                   |
 
-An anchor that is `orphaned` shows `orphaned` outside this table, since its text is gone. Every status line names its evidence and the code it was checked against; no status is a bare checkmark (AGENTS.md).
+An anchor that is `orphaned` shows `orphaned` outside this table, since its text is gone. Every status line
+names its evidence and the code it was checked against; no status is a bare checkmark (AGENTS.md).
 
 **What moves a clause.**
 
-- `check` writes evidence and failures. A passing run with all four keys current gives `example-verified`, or `property-checked` when invariants also pass.
-- A failure stays until a later run passes its named checks. A flaky check needs 20 passes in a row (`FLAKY_PASSES_TO_CLEAR`). A check that disappears is marked deleted, and only a person's confirmation clears it (`judging/failures.py`, `after_run`).
-- Editing the spec text moves the anchor to `source_changed`. Editing a record changes `check_hash`, so its evidence is no longer current and the clause shows `unchecked` until `check` runs again.
-- Accepting or confirming on the review page writes the ledger, and a new search question can make a clause `ambiguous`.
+- `check` writes evidence and failures. A passing run with all four keys current gives `example-verified`, or
+  `property-checked` when invariants also pass.
+- A failure stays until a later run passes its named checks. A flaky check needs 20 passes in a row
+  (`FLAKY_PASSES_TO_CLEAR`). A check that disappears is marked deleted, and only a person's confirmation
+  clears it (`judging/failures.py`, `after_run`).
+- Editing the spec text moves the anchor to `source_changed`. Editing a record changes `check_hash`, so its
+  evidence is no longer current and the clause shows `unchecked` until `check` runs again.
+- Accepting or confirming on the review page writes the ledger, and a new search question can make a clause
+  `ambiguous`.
 
 ## 3. Module map
 
 Everything is under `src/spec_ledger/`.
 
-| Module          | Owns                                                                                                                                      | Entry points                                                                                                                                                                    |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cli.py`        | the `spec-ledger` command, argument parsing and exit codes                                                                                | `main`                                                                                                                                                                          |
-| `__main__.py`   | `python -m spec_ledger`, and the frozen binary's entry                                                                                    | `main`                                                                                                                                                                          |
-| `config.py`     | `spec-ledger.yaml`, glob expansion of specs, run limits                                                                                   | `load_config`, `spec_files`                                                                                                                                                     |
-| `detect.py`     | `init --detect`: a proposed config from file names and `pyproject.toml` only                                                              | `detect`                                                                                                                                                                        |
-| `setup.py`      | writing the config; `bind`'s draft, read through the kit's query, which runs no project code                                              | `init_project`, `draft_binding`, `check_choices`                                                                                                                                |
-| `doctor.py`     | machine checks, each with the fix printed                                                                                                 | `run_doctor`                                                                                                                                                                    |
-| `start.py`      | progress through `start`, saved in `.spec-ledger/start.json`                                                                              | `step_states`, `mark`                                                                                                                                                           |
-| `store.py`      | the state directory, directory locks, atomic file replacement                                                                             | `state_dir`, `locked`, `replace_file`                                                                                                                                           |
-| `events.py`     | the local event log, `events.jsonl`; never sent anywhere                                                                                  | `log_event`, `command_origin`                                                                                                                                                   |
-| `protocol.py`   | framing helpers for a kit's JSON lines (see section 4)                                                                                    | `request_line`, `replies_for_batch`                                                                                                                                             |
-| `spec/`         | reading specs, loading and writing ledgers, record rules, the invariant language, value types, renames                                    | `reader.read_spec`, `ledger.load_ledger`, `ledger_writer.edit_ledger`, `records.record_errors`, `invariants.parse_invariant`, `values.parse_value`, `moves.stray_record_errors` |
-| `judging/`      | checking clauses and deciding their status                                                                                                | `checks.check_project`, `judge.check_clause`, `properties.check_properties`, `report.report_project`, `status.headline`                                                         |
-| `ambiguity/`    | search: sampling candidates and finding inputs where they disagree                                                                        | `search.search_project`, `claude_sampler.ClaudeSampler`, `questions.store_search`                                                                                               |
-| `runners/`      | running project code in a container                                                                                                       | `docker_runner.DockerRunner`, `kit_runner.kit_run_command`, `runner.Runner`                                                                                                     |
-| `kits/`         | loading a language kit's `kit.toml`                                                                                                       | `load_kit`, `python_kit_directory`                                                                                                                                              |
+| Module          | Owns                                                                                                                                               | Entry points                                                                                                                                                                    |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cli.py`        | the `spec-ledger` command, argument parsing and exit codes                                                                                         | `main`                                                                                                                                                                          |
+| `__main__.py`   | `python -m spec_ledger`, and the frozen binary's entry                                                                                             | `main`                                                                                                                                                                          |
+| `config.py`     | `spec-ledger.yaml`, glob expansion of specs, run limits                                                                                            | `load_config`, `spec_files`                                                                                                                                                     |
+| `detect.py`     | `init --detect`: a proposed config from file names and `pyproject.toml` only                                                                       | `detect`                                                                                                                                                                        |
+| `setup.py`      | writing the config; `bind`'s draft, read through the kit's query, which runs no project code                                                       | `init_project`, `draft_binding`, `check_choices`                                                                                                                                |
+| `doctor.py`     | machine checks, each with the fix printed                                                                                                          | `run_doctor`                                                                                                                                                                    |
+| `start.py`      | progress through `start`, saved in `.spec-ledger/start.json`                                                                                       | `step_states`, `mark`                                                                                                                                                           |
+| `store.py`      | the state directory, directory locks, atomic file replacement                                                                                      | `state_dir`, `locked`, `replace_file`                                                                                                                                           |
+| `events.py`     | the local event log, `events.jsonl`; never sent anywhere                                                                                           | `log_event`, `command_origin`                                                                                                                                                   |
+| `protocol.py`   | framing helpers for a kit's JSON lines (see section 4)                                                                                             | `request_line`, `replies_for_batch`                                                                                                                                             |
+| `spec/`         | reading specs, loading and writing ledgers, record rules, the invariant language, value types, renames                                             | `reader.read_spec`, `ledger.load_ledger`, `ledger_writer.edit_ledger`, `records.record_errors`, `invariants.parse_invariant`, `values.parse_value`, `moves.stray_record_errors` |
+| `judging/`      | checking clauses and deciding their status                                                                                                         | `checks.check_project`, `judge.check_clause`, `properties.check_properties`, `report.report_project`, `status.headline`                                                         |
+| `ambiguity/`    | search: sampling candidates and finding inputs where they disagree                                                                                 | `search.search_project`, `claude_sampler.ClaudeSampler`, `questions.store_search`                                                                                               |
+| `runners/`      | running project code in a container                                                                                                                | `docker_runner.DockerRunner`, `kit_runner.kit_run_command`, `runner.Runner`                                                                                                     |
+| `kits/`         | loading a language kit's `kit.toml`                                                                                                                | `load_kit`, `python_kit_directory`                                                                                                                                              |
 | `signatures.py` | reading a source file's functions and Python methods with a kit's tree-sitter query, for drafts and suggestions; imports and runs nothing it reads | `functions_in`                                                                                                                                                                  |
-| `review/`       | the review page: its HTTP server, its HTML, and each write it can make                                                                    | `server.make_server`, `pages.Page`, `answers`, `bindings`, `examples`, `confirm`, `proposals`                                                                                   |
-| `lsp/`          | the language server and the review page it opens                                                                                          | `server.serve`, `view`, `review_page.ReviewPage`                                                                                                                                |
+| `review/`       | the review page: its HTTP server, its HTML, and each write it can make                                                                             | `server.make_server`, `pages.Page`, `answers`, `bindings`, `examples`, `confirm`, `proposals`                                                                                   |
+| `lsp/`          | the language server and the review page it opens                                                                                                   | `server.serve`, `view`, `review_page.ReviewPage`                                                                                                                                |
 
 Which commands call which modules:
 
@@ -113,69 +134,223 @@ Which commands call which modules:
 
 ## 4. Checking code
 
-`check` runs `judging/checks.check_project`. It opens a `KitRunners` for the project (`runners/kit_runners.py`): the Python kit's `DockerRunner` at once, and each other kit's when a binding first needs it. Then for each spec and clause it takes the runner of the kit that clause's module is written in, calls `judge.check_clause`, adds `properties.check_properties` for clauses with invariants, and writes the results through `evidence` and `failures`. A module with no file in any kit's extension is checked by the Python kit, as before.
+`check` runs `judging/checks.check_project`. It opens a `KitRunners` for the project
+(`runners/kit_runners.py`): the Python kit's `DockerRunner` at once, and each other kit's when a binding first
+needs it. Then for each spec and clause it takes the runner of the kit that clause's module is written in,
+calls `judge.check_clause`, adds `properties.check_properties` for clauses with invariants, and writes the
+results through `evidence` and `failures`. A module with no file in any kit's extension is checked by the
+Python kit, as before.
 
-**The runner.** `runners/docker_runner.py` copies the configured source roots into a temporary run copy. It skips ledgers, failures files, `.git`, `.venv` and symlinks, and it hashes the copy into `code_hash`. The Python kit's base image is `python:3.12-slim`. Its dependencies come from `pyproject.toml`, `requirements*.txt`, `uv.lock`, `poetry.lock` or `Pipfile.lock`, and build an image tagged `spec-ledger-deps:<digest>`. A kit with `dependency_files` (the TypeScript kit: `package.json` and `package-lock.json`) instead starts from its own `image` and runs its `build` command (`npm ci`) in `/run/spec-ledger`, so its packages sit where the code's imports look. The project's own code is never baked into an image.
+**The runner.** `runners/docker_runner.py` copies the configured source roots into a temporary run copy. It
+skips ledgers, failures files, `.git`, `.venv` and symlinks, and it hashes the copy into `code_hash`. The
+Python kit's base image is `python:3.12-slim`. Its dependencies come from `pyproject.toml`,
+`requirements*.txt`, `uv.lock`, `poetry.lock` or `Pipfile.lock`, and build an image tagged
+`spec-ledger-deps:<digest>`. A kit with `dependency_files` (the TypeScript kit: `package.json` and
+`package-lock.json`) instead starts from its own `image` and runs its `build` command (`npm ci`) in
+`/run/spec-ledger`, so its packages sit where the code's imports look. The project's own code is never baked
+into an image.
 
-**The compile step.** A kit with `compile` (the JVM kits: `sh /run/spec-ledger/kit/compile.sh`) runs it once per check, before the first run, in a container with no network. That container has the project's build files from the image, the source roots at their project paths (so Gradle's default source sets find them), and a writable copy of the image's cache (`compile_cache`). Its output goes to `/run/spec-ledger/out`: the compiled classes and the runtime jars, mounted read-only into every check container of the kit. The runners of one check share that output (`KitRunners`), so a project with Java and Kotlin compiles once. A failed compile is a check that did not start, and the message is the first error the build printed. A kit script that knows its tool's errors better prints one `spec-ledger: <message>` line instead, and the core reports that line alone, from the compile step and from the image build (the C++ kit's `cmake-error.sh` for a CMake error, the Go kit's `build` for a failed download). Status reads never compile (`build=False`).
+**The compile step.** A kit with `compile` (the JVM kits: `sh /run/spec-ledger/kit/compile.sh`) runs it once
+per check, before the first run, in a container with no network. That container has the project's build files
+from the image, the source roots at their project paths (so Gradle's default source sets find them), and a
+writable copy of the image's cache (`compile_cache`). Its output goes to `/run/spec-ledger/out`: the compiled
+classes and the runtime jars, mounted read-only into every check container of the kit. The runners of one
+check share that output (`KitRunners`), so a project with Java and Kotlin compiles once. A failed compile is a
+check that did not start, and the message is the first error the build printed. A kit script that knows its
+tool's errors better prints one `spec-ledger: <message>` line instead, and the core reports that line alone,
+from the compile step and from the image build (the C++ kit's `cmake-error.sh` for a CMake error, the Go kit's
+`build` for a failed download). Status reads never compile (`build=False`).
 
-**The C++ kit.** `kits/cpp` builds a project in one of two ways. With a `CMakeLists.txt` in the project's top folder (`build_file` in kit.toml), CMake builds it (next paragraph). Without one, the kit compiles the source roots directly with g++ (C++20, the flags in `[environment] CXXFLAGS`), with no third-party libraries. In that case a source root that has its own build file (`CMakeLists.txt`, `Makefile`, `meson.build`) cannot start, and `doctor` says so. A binding names a header by its path without the extension, so `lib/price:doubled` is `lib/price.h` (`module_separator = "/"`), and a function in a namespace is `pricing:shop::discount`. Overloads are refused. Functions with internal linkage (`static`) are not drafted.
+**The C++ kit.** `kits/cpp` builds a project in one of two ways. With a `CMakeLists.txt` in the project's top
+folder (`build_file` in kit.toml), CMake builds it (next paragraph). Without one, the kit compiles the source
+roots directly with g++ (C++20, the flags in `[environment] CXXFLAGS`), with no third-party libraries. In that
+case a source root that has its own build file (`CMakeLists.txt`, `Makefile`, `meson.build`) cannot start, and
+`doctor` says so. A binding names a header by its path without the extension, so `lib/price:doubled` is
+`lib/price.h` (`module_separator = "/"`), and a function in a namespace is `pricing:shop::discount`. Overloads
+are refused. Functions with internal linkage (`static`) are not drafted.
 
-A CMake project gets its own image: the pinned gcc image, CMake 3.31.10 from Kitware checked by SHA-256 (`install-cmake.sh`, the kit's `tools` command), and the project's downloads. The image build sees only the project's `CMakeLists.txt`, `*.cmake` and `*.in` files. `fetch.sh` configures them with the network, so FetchContent downloads what the project declares. CMake then fails to generate, because the sources are missing, so success is a marker file that `spec-ledger.cmake` writes once every `CMakeLists.txt` has run. The compile step copies in the source roots, configures again in the same build folder with no network, and builds. `spec-ledger.cmake` is added through `CMAKE_PROJECT_TOP_LEVEL_INCLUDES` and a deferred call, so the project's files are unchanged: it adds the adapter as one more program linked to the project's library target, which gives it the include paths, flags and libraries of that target. The target is the only library the project defines, or `cmake.target` in `spec-ledger.yaml`, which is part of the code hash. The project keeps its C++ standard; the glue and the adapter use C++20 or the target's, whichever is higher. Shared libraries are copied beside the adapter. A failed compile is kept for the rest of the check, so each clause reports it without compiling again.
+A CMake project gets its own image: the pinned gcc image, CMake 3.31.10 from Kitware checked by SHA-256
+(`install-cmake.sh`, the kit's `tools` command), and the project's downloads. The image build sees only the
+project's `CMakeLists.txt`, `*.cmake` and `*.in` files. `fetch.sh` configures them with the network, so
+FetchContent downloads what the project declares. CMake then fails to generate, because the sources are
+missing, so success is a marker file that `spec-ledger.cmake` writes once every `CMakeLists.txt` has run. The
+compile step copies in the source roots, configures again in the same build folder with no network, and
+builds. `spec-ledger.cmake` is added through `CMAKE_PROJECT_TOP_LEVEL_INCLUDES` and a deferred call, so the
+project's files are unchanged: it adds the adapter as one more program linked to the project's library target,
+which gives it the include paths, flags and libraries of that target. The target is the only library the
+project defines, or `cmake.target` in `spec-ledger.yaml`, which is part of the code hash. The project keeps
+its C++ standard; the glue and the adapter use C++20 or the target's, whichever is higher. Shared libraries
+are copied beside the adapter. A failed compile is kept for the rest of the check, so each clause reports it
+without compiling again.
 
-The compile step writes one file the core generates from the ledger's bindings: `runners/cpp_glue.py` (`glue = "cpp"` in kit.toml names the generator in `runners/glue.py`). For each binding it finds the header, reads the function's parameters with the kit's query, and writes a call in which the compiler checks every argument against the real declaration. A binding that cannot be called (no header, no such function, an overload, parameters that do not match the inputs, a type the kit does not take) gets an entry that cannot start, with its reason, and the other bindings still run. Each entry also holds the names and types of its binding's inputs and outputs, and the adapter answers a request from the entry whose call, inputs and declared outputs all match, so two bindings of one function do not answer for each other. A request without such an entry is answered by the first entry with its call and inputs, or else the first with its call. Compile errors are the first `error:` line of the compiler's output, so a missing header is the reason for every clause that shares that compile. The compile step links the sources, the glue and `adapter.cpp` into `/run/spec-ledger/out/adapter`.
+The compile step writes one file the core generates from the ledger's bindings: `runners/cpp_glue.py`
+(`glue = "cpp"` in kit.toml names the generator in `runners/glue.py`). For each binding it finds the header,
+reads the function's parameters with the kit's query, and writes a call in which the compiler checks every
+argument against the real declaration. A binding that cannot be called (no header, no such function, an
+overload, parameters that do not match the inputs, a type the kit does not take) gets an entry that cannot
+start, with its reason, and the other bindings still run. Each entry also holds the names and types of its
+binding's inputs and outputs, and the adapter answers a request from the entry whose call, inputs and declared
+outputs all match, so two bindings of one function do not answer for each other. A request without such an
+entry is answered by the first entry with its call and inputs, or else the first with its call. Compile errors
+are the first `error:` line of the compiler's output, so a missing header is the reason for every clause that
+shares that compile. The compile step links the sources, the glue and `adapter.cpp` into
+`/run/spec-ledger/out/adapter`.
 
-The adapter runs each case in a child process. A segfault is a crash reply for that case, a case past its limit is killed and answered as a timeout, and the cases after either one still run. This differs from the JVM kit, which exits after a timeout. `codec.h` is the strict value codec: an int must fit 32 bits, a bool is `true` or `false`, a str and a decimal are text, and the kit refuses any other input type. The compile step has its own time limit (600 seconds), because a compile is not a run of project code.
+The adapter runs each case in a child process. A segfault is a crash reply for that case, a case past its
+limit is killed and answered as a timeout, and the cases after either one still run. This differs from the JVM
+kit, which exits after a timeout. `codec.h` is the strict value codec: an int must fit 32 bits, a bool is
+`true` or `false`, a str and a decimal are text, and the kit refuses any other input type. The compile step
+has its own time limit (600 seconds), because a compile is not a run of project code.
 
-Drafting maps `std::string` parameters to `str` in every spelling (`const std::string&` and the rest): the signature query reads the bare type, so the `types` table needs one entry.
+Drafting maps `std::string` parameters to `str` in every spelling (`const std::string&` and the rest): the
+signature query reads the bare type, so the `types` table needs one entry.
 
+**The Go kit.** `kits/go` builds the project's module in the `golang` image. A Go module name is a folder, not
+a file, which two kit fields say: `module_is_folder` (a binding names a package, and `.` is the source root
+itself) and `not_modules` (patterns of files no binding can name: test files and `vendor/`).
+`kits.files_of_module` and `kits.module_of` read them for every caller.
 
-**The Go kit.** `kits/go` builds the project's module in the `golang` image. A Go module name is a folder, not a file, which two kit fields say: `module_is_folder` (a binding names a package, and `.` is the source root itself) and `not_modules` (patterns of files no binding can name: test files and `vendor/`). `kits.files_of_module` and `kits.module_of` read them for every caller.
+The image build downloads the modules `go.mod` names, unless `vendor/` has them, and the compile step runs
+offline with `GOPROXY=off`. `runners/go_glue.py` writes `glue.go`: a table that names each bound function, so
+the compiler checks that it exists, with its parameter names from the kit's query and the listed errors that
+are variables of the package. A binding that cannot be called gets a row with its reason. The compile step
+copies `glue.go` and `cases.go` into a folder of the project's module, because only code inside the module can
+import its `internal` packages.
 
-The image build downloads the modules `go.mod` names, unless `vendor/` has them, and the compile step runs offline with `GOPROXY=off`. `runners/go_glue.py` writes `glue.go`: a table that names each bound function, so the compiler checks that it exists, with its parameter names from the kit's query and the listed errors that are variables of the package. A binding that cannot be called gets a row with its reason. The compile step copies `glue.go` and `cases.go` into a folder of the project's module, because only code inside the module can import its `internal` packages.
+Two programs come out. `adapter.go` speaks the protocol and holds none of the project's code. It starts the
+second, `cases.go` with the glue, once per case, and reads the reply from file descriptor 3. So a panic, an
+`os.Exit` or a timeout ends one case, and output printed while a package loads cannot reach the protocol.
+`cases.go` converts values by reflection, strictly: a number that does not fit, a decimal with no exact form
+or a time finer than the core keeps is refused, never changed. It is compiled in the project's module, so it
+keeps to the language of old `go.mod` files.
 
-Two programs come out. `adapter.go` speaks the protocol and holds none of the project's code. It starts the second, `cases.go` with the glue, once per case, and reads the reply from file descriptor 3. So a panic, an `os.Exit` or a timeout ends one case, and output printed while a package loads cannot reach the protocol. `cases.go` converts values by reflection, strictly: a number that does not fit, a decimal with no exact form or a time finer than the core keeps is refused, never changed. It is compiled in the project's module, so it keeps to the language of old `go.mod` files.
+**The JVM kits.** `kits/java` and `kits/kotlin` share one adapter (`adapter.java`), one compile script and one
+Gradle init script (`export.gradle`); the Kotlin directory links to the Java one. Both start from
+`eclipse-temurin` pinned by digest. The build step (`build`) runs in the image build with network: the Gradle
+wrapper's distribution (from `gradle/wrapper/`), the plugins and runtime dependencies, and the Kotlin compiler
+when the build applies the Kotlin plugin. It then makes Gradle's home writable by the compile user. The call
+form is `Class:method`: a public static method for Java, and for Kotlin a top-level function in the class of
+its file (`com.example.DiscountKt:discount`, which `facade_suffix` maps to `Discount.kt`). A class with
+overloads is refused: drafting says so, and the adapter answers `cannot_start`. Inputs are decoded to the
+parameter types, strictly: an `int` must fit an `int` parameter, `decimal` is a `BigDecimal`, `date` a
+`LocalDate` and `datetime` an `OffsetDateTime`. A list is a `java.util.List` with each item decoded to the
+parameter's item type. A record is a Java `record`, or a Kotlin `data class` (recognised by its `component1`,
+`component2`, ... methods), built through the constructor that takes every field; its names must match the
+declared fields exactly. A `Map` or a raw `List` parameter is refused, because it does not say what its parts
+are. A thrown exception is named by its class. A case past its limit gets a `timeout` reply and the adapter
+exits. The rest of that batch gets no reply and is judged as an error, because a JVM thread cannot be stopped
+safely. (The TypeScript adapter starts a fresh worker instead.)
 
-**The JVM kits.** `kits/java` and `kits/kotlin` share one adapter (`adapter.java`), one compile script and one Gradle init script (`export.gradle`); the Kotlin directory links to the Java one. Both start from `eclipse-temurin` pinned by digest. The build step (`build`) runs in the image build with network: the Gradle wrapper's distribution (from `gradle/wrapper/`), the plugins and runtime dependencies, and the Kotlin compiler when the build applies the Kotlin plugin. It then makes Gradle's home writable by the compile user. The call form is `Class:method`: a public static method for Java, and for Kotlin a top-level function in the class of its file (`com.example.DiscountKt:discount`, which `facade_suffix` maps to `Discount.kt`). A class with overloads is refused: drafting says so, and the adapter answers `cannot_start`. Inputs are decoded to the parameter types, strictly: an `int` must fit an `int` parameter, `decimal` is a `BigDecimal`, `date` a `LocalDate` and `datetime` an `OffsetDateTime`. A list is a `java.util.List` with each item decoded to the parameter's item type. A record is a Java `record`, or a Kotlin `data class` (recognised by its `component1`, `component2`, ... methods), built through the constructor that takes every field; its names must match the declared fields exactly. A `Map` or a raw `List` parameter is refused, because it does not say what its parts are. A thrown exception is named by its class. A case past its limit gets a `timeout` reply and the adapter exits. The rest of that batch gets no reply and is judged as an error, because a JVM thread cannot be stopped safely. (The TypeScript adapter starts a fresh worker instead.)
-
-**The build/check split.** Only a run that may build the image builds it. A status read only looks the image up (decision D-183, `docker_runner.py` docstring).
+**The build/check split.** Only a run that may build the image builds it. A status read only looks the image
+up (decision D-183, `docker_runner.py` docstring).
 
 | Caller                                                                          | Builds the image?                     | Why                                                                                      |
 | ------------------------------------------------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------- |
 | `check`, `search`, `report --fresh`                                             | yes (`DockerRunner(..., build=True)`) | these run code                                                                           |
 | `report` without `--fresh`, the language server, the review page's status views | no (`build=False`)                    | a status must not start `docker build`; with no image, `CannotStart` says to run `check` |
 
-**Isolation.** `runners/kit_runner.py` builds the `docker run` command for every kit: `--network none`, `--read-only`, a `/tmp` tmpfs, a memory cap, 64 processes, `--cap-drop ALL`, `no-new-privileges`, user 65534, proxy variables blanked. It mounts the run copy and the kit read-only at `/run/spec-ledger/source` and `/run/spec-ledger/kit`. The limits come from `Limits` in `config.py`: 5 seconds per case, 60 per process, 512 MB. The compile step gets the same isolation with its own writable working directory and cache, 2048 MB, and a 600-second limit of its own, because a cold Gradle build is slower than a case. A kit build (the image with its dependencies) is tried up to three times, because its downloads fail now and then.
+**Isolation.** `runners/kit_runner.py` builds the `docker run` command for every kit: `--network none`,
+`--read-only`, a `/tmp` tmpfs, a memory cap, 64 processes, `--cap-drop ALL`, `no-new-privileges`, user 65534,
+proxy variables blanked. It mounts the run copy and the kit read-only at `/run/spec-ledger/source` and
+`/run/spec-ledger/kit`. The limits come from `Limits` in `config.py`: 5 seconds per case, 60 per process, 512
+MB. The compile step gets the same isolation with its own writable working directory and cache, 2048 MB, and a
+600-second limit of its own, because a cold Gradle build is slower than a case. A kit build (the image with
+its dependencies) is tried up to three times, because its downloads fail now and then.
 
-**Language kits.** A kit is a directory holding a `kit.toml` and an adapter. `kits/__init__.py` requires six fields and rejects unknown ones: `name`, `extensions`, `source_roots`, `build`, `run`, `artefact`. The Python kit is `kits/python/kit.toml`, whose `run` is `python -I /run/spec-ledger/kit/adapter.py`. Its `adapter.py` is a symlink to `runners/container_runner.py`, so the adapter is the same file the core documents. It is standard library only, so the project need not install the tool.
+**Language kits.** A kit is a directory holding a `kit.toml` and an adapter. `kits/__init__.py` requires six
+fields and rejects unknown ones: `name`, `extensions`, `source_roots`, `build`, `run`, `artefact`. The Python
+kit is `kits/python/kit.toml`, whose `run` is `python -I /run/spec-ledger/kit/adapter.py`. Its `adapter.py` is
+a symlink to `runners/container_runner.py`, so the adapter is the same file the core documents. It is standard
+library only, so the project need not install the tool.
 
-PR 86 added two optional fields, `signatures` (a tree-sitter query file in the kit, `kits/python/signatures.scm`) and `grammar` (the grammar package it runs against, `tree_sitter_python`). `signatures.py` reads them for `bind` drafts and function suggestions, and the packaged binary bundles both (`packaging/spec-ledger.spec`). The check path adds three optional fields: `image` (the base image, pinned by digest), `types` (how drafts write each annotation) and `dependency_files` (see Container tests and the runner above). The core reads `name`, `extensions`, `run`, `image`, `build` (only for kits with `dependency_files`), the kit's directory and these fields. `artefact` and `source_roots` are validated and stored but not read: source roots come from the config. The Python kit's dependency install still runs in `docker_runner._build_image`. The JVM kits add five optional fields: `compile` (the compile step's command), `compile_cache` (a directory the compile writes to, copied from the image), `environment` (variables set in the image and in the compile container), `facade_suffix` (the suffix on a file's class name, `Kt` for Kotlin) and `refuse_overloads` (drafting refuses a name defined twice in a file). `async_functions` makes drafting read async functions, for a kit whose adapter awaits them (Python). The C++ kit adds `build_file` (the file that must be in the project's top folder for `dependency_files` and `build` to apply) and `tools` (a command run in the image build before any project file is copied in). Every kit may set `label` (the language as `doctor` names it; the kit's `name` without one) and `project_files` (files that mark the kit as used before the project has sources, such as `go.mod`). A `dependency_files` pattern that starts with `**/` applies in every folder except installed packages and generated build folders.
+PR 86 added two optional fields, `signatures` (a tree-sitter query file in the kit,
+`kits/python/signatures.scm`) and `grammar` (the grammar package it runs against, `tree_sitter_python`).
+`signatures.py` reads them for `bind` drafts and function suggestions, and the packaged binary bundles both
+(`packaging/spec-ledger.spec`). The check path adds three optional fields: `image` (the base image, pinned by
+digest), `types` (how drafts write each annotation) and `dependency_files` (see Container tests and the runner
+above). The core reads `name`, `extensions`, `run`, `image`, `build` (only for kits with `dependency_files`),
+the kit's directory and these fields. `artefact` and `source_roots` are validated and stored but not read:
+source roots come from the config. The Python kit's dependency install still runs in
+`docker_runner._build_image`. The JVM kits add five optional fields: `compile` (the compile step's command),
+`compile_cache` (a directory the compile writes to, copied from the image), `environment` (variables set in
+the image and in the compile container), `facade_suffix` (the suffix on a file's class name, `Kt` for Kotlin)
+and `refuse_overloads` (drafting refuses a name defined twice in a file). `async_functions` makes drafting
+read async functions, for a kit whose adapter awaits them (Python). The C++ kit adds `build_file` (the file
+that must be in the project's top folder for `dependency_files` and `build` to apply) and `tools` (a command
+run in the image build before any project file is copied in). Every kit may set `label` (the language as
+`doctor` names it; the kit's `name` without one) and `project_files` (files that mark the kit as used before
+the project has sources, such as `go.mod`). A `dependency_files` pattern that starts with `**/` applies in
+every folder except installed packages and generated build folders.
 
-**The wire.** The core sends one JSON request per line on the container's stdin, `{"id", "call", "inputs"}`. The adapter first writes `{"started": true}`, then one reply per request, `{"id", "outcome", ...}`, plus `"modules"` for where each module was loaded from. The adapter never sees expected values. Outcomes are `value`, `error`, `timeout`, `crash`, `unserializable`, and `cannot_start` when the module or function is missing or the adapter does not make that kind of call. Values use a closed set of types (`bool`, `int`, `decimal`, `float`, `str`, `date`, `datetime`, `list`, `dict`, `none`), in both directions.
+**The wire.** The core sends one JSON request per line on the container's stdin, `{"id", "call", "inputs"}`.
+The adapter first writes `{"started": true}`, then one reply per request, `{"id", "outcome", ...}`, plus
+`"modules"` for where each module was loaded from. The adapter never sees expected values. Outcomes are
+`value`, `error`, `timeout`, `crash`, `unserializable`, and `cannot_start` when the module or function is
+missing or the adapter does not make that kind of call. Values use a closed set of types (`bool`, `int`,
+`decimal`, `float`, `str`, `date`, `datetime`, `list`, `dict`, `none`), in both directions.
 
-`judge.read_reply` reads each reply. A reply whose `id` does not match, one that is not JSON, or a process that sent other than one reply is an `error`, never a pass.
+`judge.read_reply` reads each reply. A reply whose `id` does not match, one that is not JSON, or a process
+that sent other than one reply is an `error`, never a pass.
 
-**Protocol module, PR 85.** PR 85 (merged as `ce35dcd`) added `protocol.py`, which frames one line per case and treats a case with no reply as `missing`. Nothing in `src/` imports it. Only `tests/oracle/test_protocol_framing.py` does, so the live path is `judge.read_reply`, and the two rules differ. Treat `protocol.py` as a tested specification until a runner uses it.
+**Protocol module, PR 85.** PR 85 (merged as `ce35dcd`) added `protocol.py`, which frames one line per case
+and treats a case with no reply as `missing`. Nothing in `src/` imports it. Only
+`tests/oracle/test_protocol_framing.py` does, so the live path is `judge.read_reply`, and the two rules
+differ. Treat `protocol.py` as a tested specification until a runner uses it.
 
-**Drafting, PR 86 (merged as `45443ae`).** Drafting a binding and suggesting functions read signatures through the kit's query, not through Python's `ast`. `signatures.functions_in` runs the kit's `signatures.scm` over a file and returns each top-level function's parameters, return annotation and docstring. A file that does not parse raises `DoesNotParse`, a `ValueError`, where the old drafter raised `SyntaxError`. Positional-only parameters (before `/`) are now inputs. For Python it also returns methods as `Class.method`, an instance method's constructor inputs first; `Signature.refusal` says why one cannot be bound. A search candidate for a method is still a plain function, and `ambiguity/search.py` adds a class that holds it. `ast` is still used by `spec/invariants.py` and `ambiguity/search.py`, for the invariant language and for search. PR 86's oracle tests (`tests/oracle/test_signature_drafting.py`) are listed in `APPROVED.sha256`.
+**Drafting, PR 86 (merged as `45443ae`).** Drafting a binding and suggesting functions read signatures through
+the kit's query, not through Python's `ast`. `signatures.functions_in` runs the kit's `signatures.scm` over a
+file and returns each top-level function's parameters, return annotation and docstring. A file that does not
+parse raises `DoesNotParse`, a `ValueError`, where the old drafter raised `SyntaxError`. Positional-only
+parameters (before `/`) are now inputs. For Python it also returns methods as `Class.method`, an instance
+method's constructor inputs first; `Signature.refusal` says why one cannot be bound. A search candidate for a
+method is still a plain function, and `ambiguity/search.py` adds a class that holds it. `ast` is still used by
+`spec/invariants.py` and `ambiguity/search.py`, for the invariant language and for search. PR 86's oracle
+tests (`tests/oracle/test_signature_drafting.py`) are listed in `APPROVED.sha256`.
 
-The TypeScript kit (`kits/typescript`, PR 89) drafts and suggests from `.ts` files, and `check` runs its bindings in its own pinned Node image through a hand-written wire codec (PR 4). The Java and Kotlin kits (`kits/java`, `kits/kotlin`) do the same through a JDK image and a compile step, the C++ kit (`kits/cpp`) through a gcc image, and the Go kit (`kits/go`) through a golang image. Phase 1 targets Python only (AGENTS.md, Scope).
+The TypeScript kit (`kits/typescript`, PR 89) drafts and suggests from `.ts` files, and `check` runs its
+bindings in its own pinned Node image through a hand-written wire codec (PR 4). The Java and Kotlin kits
+(`kits/java`, `kits/kotlin`) do the same through a JDK image and a compile step, the C++ kit (`kits/cpp`)
+through a gcc image, and the Go kit (`kits/go`) through a golang image. Phase 1 targets Python only
+(AGENTS.md, Scope).
 
 **Where the code differs from the design.** These are our judgment from reading the source, not from a run.
 
-- The design's runner protocol says a repeated or unreadable reply is an error for the whole process ([design, Runner protocol](design.md#runner-protocol)). The live judge does that. `protocol.replies_for_batch`, which is not on the live path, keeps the last reply for a repeated id and skips lines that are not JSON.
-- Drafting refuses a name defined more than once in a file only for kits with `refuse_overloads = true` (the Java and Kotlin kits, `setup._draft`). Python and TypeScript keep the first definition, as before.
-- **Tagged wire kept.** The design's wire carries untagged values, the binding giving each type. The code tags each value with its type (`{"type", "value"}`) and each kit's codec reads the tag. Accepted: the tag lets a kit refuse a value of the wrong type with a reason.
-- **Outcome names.** On the wire a call that raises is `"outcome": "error"`, and a value the type excludes is `"unserializable"`. The design names them `raised` and `invalid`. `judge.py` maps `error` to `raised` and `unserializable` to `invalid` when it reads a reply, so the statuses and the evidence keep the design's names.
-- **No per-kit Dockerfiles, `resolve.sh` or adapter template.** Each kit's image is pinned by digest in its `kit.toml` (`image`), and each adapter is a file in the kit directory. Accepted: a template would add files to copy without adding checks, and the digest is the pin the design asked for.
-- **Compile uses an exec tmpfs.** In the compile container, `/work` (`COMPILE_DIR` in `kit_runner.py`) is an `exec` tmpfs, and both the C++ and JVM compile steps use that same mount. The plan listed the exec tmpfs as the weaker of its two options, with weaker isolation, and preferred a read-only mounted binary. Accepted for the compile step only: the network is off and the root is read-only. The compiled output reaches each run container through a read-only mount, which is the mounted-artefact part of the plan.
-- **Unused kit field.** `artefact` is required in every `kit.toml` and parsed into the kit, but nothing reads it. It is kept, so no kit file changes.
-- **Line counts.** The plan estimated about 250 lines for `runners/docker_runner.py`; it is about 610, because the kit mounts, the compile cache and the per-kit image lookup live there. `runners/container_runner.py` (186 lines) is still Python's adapter. Accepted: the counts are a record, not a target.
-- The design's kit idea is "the core runs any kit the same way". `DockerRunner` takes a kit, and the Python dependency path is still hard-coded beside the kit-driven one (`dependency_files`). Moving the Python dependency install into kit data is open.
+- The design's runner protocol says a repeated or unreadable reply is an error for the whole process
+  ([design, Runner protocol](design.md#runner-protocol)). The live judge does that.
+  `protocol.replies_for_batch`, which is not on the live path, keeps the last reply for a repeated id and
+  skips lines that are not JSON.
+- Drafting refuses a name defined more than once in a file only for kits with `refuse_overloads = true` (the
+  Java and Kotlin kits, `setup._draft`). Python and TypeScript keep the first definition, as before.
+- **Tagged wire kept.** The design's wire carries untagged values, the binding giving each type. The code tags
+  each value with its type (`{"type", "value"}`) and each kit's codec reads the tag. Accepted: the tag lets a
+  kit refuse a value of the wrong type with a reason.
+- **Outcome names.** On the wire a call that raises is `"outcome": "error"`, and a value the type excludes is
+  `"unserializable"`. The design names them `raised` and `invalid`. `judge.py` maps `error` to `raised` and
+  `unserializable` to `invalid` when it reads a reply, so the statuses and the evidence keep the design's
+  names.
+- **No per-kit Dockerfiles, `resolve.sh` or adapter template.** Each kit's image is pinned by digest in its
+  `kit.toml` (`image`), and each adapter is a file in the kit directory. Accepted: a template would add files
+  to copy without adding checks, and the digest is the pin the design asked for.
+- **Compile uses an exec tmpfs.** In the compile container, `/work` (`COMPILE_DIR` in `kit_runner.py`) is an
+  `exec` tmpfs, and both the C++ and JVM compile steps use that same mount. The plan listed the exec tmpfs as
+  the weaker of its two options, with weaker isolation, and preferred a read-only mounted binary. Accepted for
+  the compile step only: the network is off and the root is read-only. The compiled output reaches each run
+  container through a read-only mount, which is the mounted-artefact part of the plan.
+- **Unused kit field.** `artefact` is required in every `kit.toml` and parsed into the kit, but nothing reads
+  it. It is kept, so no kit file changes.
+- **Line counts.** The plan estimated about 250 lines for `runners/docker_runner.py`; it is about 610, because
+  the kit mounts, the compile cache and the per-kit image lookup live there. `runners/container_runner.py`
+  (186 lines) is still Python's adapter. Accepted: the counts are a record, not a target.
+- The design's kit idea is "the core runs any kit the same way". `DockerRunner` takes a kit, and the Python
+  dependency path is still hard-coded beside the kit-driven one (`dependency_files`). Moving the Python
+  dependency install into kit data is open.
 
 ## 5. The review page, the language server and the editors
 
-**The review page** (`review/server.py`) is a standard-library HTTP server bound to `127.0.0.1`. It draws a token for each run, refuses requests whose `Host` or `Origin` is not itself, and sends a strict Content-Security-Policy. GET requests render the pages in `review/pages.py` from the config, the ledger and the report. Every POST goes through the `ACTIONS` table, which names what each route writes:
+**The review page** (`review/server.py`) is a standard-library HTTP server bound to `127.0.0.1`. It draws a
+token for each run, refuses requests whose `Host` or `Origin` is not itself, and sends a strict
+Content-Security-Policy. GET requests render the pages in `review/pages.py` from the config, the ledger and
+the report. Every POST goes through the `ACTIONS` table, which names what each route writes:
 
 | Route                                                           | Writes                                                                        |
 | --------------------------------------------------------------- | ----------------------------------------------------------------------------- |
@@ -186,19 +361,36 @@ The TypeScript kit (`kits/typescript`, PR 89) drafts and suggests from `.ts` fil
 | `/accept`, `/discard`, `/discard-all`                           | an accepted clause in the ledger, or `discarded.json` (`review/proposals.py`) |
 | `/setup/config`, `/setup/check`, `/setup/doctor`, `/setup/skip` | the config, `start.json`, or a check run through `check_project`              |
 
-Each write is one form submission guarded by a one-use nonce (`SubmitOnce`), and each action is logged to `events.jsonl`.
+Each write is one form submission guarded by a one-use nonce (`SubmitOnce`), and each action is logged to
+`events.jsonl`.
 
-**The language server** (`lsp/server.py`, built on pygls) calls `report_project` without `--fresh`. It therefore runs no code and builds no image. It reads the spec as the editor holds it, through `spec/reader.edit_changes`. It learns of disk changes from the client's watcher. `lsp/view.py` turns the report into diagnostics, a status line above each clause and hovers. It writes nothing: `tests/oracle/test_language_server_writes_nothing.py` checks this. Its one command, `open_review`, starts `spec-ledger review` as a subprocess (`lsp/review_page.py`), and the writes are the review page's.
+**The language server** (`lsp/server.py`, built on pygls) calls `report_project` without `--fresh`. It
+therefore runs no code and builds no image. It reads the spec as the editor holds it, through
+`spec/reader.edit_changes`. It learns of disk changes from the client's watcher. `lsp/view.py` turns the
+report into diagnostics, a status line above each clause and hovers. It writes nothing:
+`tests/oracle/test_language_server_writes_nothing.py` checks this. Its one command, `open_review`, starts
+`spec-ledger review` as a subprocess (`lsp/review_page.py`), and the writes are the review page's.
 
-**The editors.** Each client under `editors/` only starts `spec-ledger lsp` for Markdown files: VS Code (`editors/vscode/src/server.ts`), JetBrains, Neovim, Emacs, Helix, Zed (`editors/zed/src/lib.rs`, compiled to WebAssembly) and Sublime. Their configs are smoke-tested in CI (section 6).
+**The editors.** Each client under `editors/` only starts `spec-ledger lsp` for Markdown files: VS Code
+(`editors/vscode/src/server.ts`), JetBrains, Neovim, Emacs, Helix, Zed (`editors/zed/src/lib.rs`, compiled to
+WebAssembly) and Sublime. Their configs are smoke-tested in CI (section 6).
 
-**The GitHub Action** (`action/src/action.ts`, TypeScript) installs `spec-ledger` with uv, runs `check .` (with `--strict` if asked), then `report --fresh --json`, and annotates the spec line of each failing clause. The committed bundle in `action/dist/` must match its source, which CI checks.
+**The GitHub Action** (`action/src/action.ts`, TypeScript) installs `spec-ledger` with uv, runs `check .`
+(with `--strict` if asked), then `report --fresh --json`, and annotates the spec line of each failing clause.
+The committed bundle in `action/dist/` must match its source, which CI checks.
 
 ## 6. Tests
 
-- **Unit tests** are `tests/test_*.py`. Run them with `uv run pytest`, which uses the `tests` testpath and the importlib import mode from `pyproject.toml`.
-- **Oracle tests** are `tests/oracle/`. They check what can mark a clause verified, and the owner approves every change to them. `tests/oracle/APPROVED.sha256` lists the sha256 of each file, and `tests/oracle/test_manifest.py` fails on any difference. Agents must not edit them while coding (AGENTS.md). The strict oracle run is `PYTHONPYCACHEPREFIX="$(mktemp -d)" uv run pytest -c tests/oracle/pytest.ini tests/oracle`.
-- **Fixtures and editor tests**: `tests/fixtures/` holds spec and project fixtures. `tests/editors/` holds the Neovim and Emacs smoke scripts, which `tests/test_editor_configs.py` runs with `SPEC_LEDGER_NVIM` and `SPEC_LEDGER_EMACS` set.
+- **Unit tests** are `tests/test_*.py`. Run them with `uv run pytest`, which uses the `tests` testpath and the
+  importlib import mode from `pyproject.toml`.
+- **Oracle tests** are `tests/oracle/`. They check what can mark a clause verified, and the owner approves
+  every change to them. `tests/oracle/APPROVED.sha256` lists the sha256 of each file, and
+  `tests/oracle/test_manifest.py` fails on any difference. Agents must not edit them while coding (AGENTS.md).
+  The strict oracle run is
+  `PYTHONPYCACHEPREFIX="$(mktemp -d)" uv run pytest -c tests/oracle/pytest.ini tests/oracle`.
+- **Fixtures and editor tests**: `tests/fixtures/` holds spec and project fixtures. `tests/editors/` holds the
+  Neovim and Emacs smoke scripts, which `tests/test_editor_configs.py` runs with `SPEC_LEDGER_NVIM` and
+  `SPEC_LEDGER_EMACS` set.
 - **Container tests** need Docker and skip without it. CI fails if they are skipped.
 
 Setup: `uv sync --all-extras` installs the `lsp` extra used by the language server tests.
@@ -213,7 +405,7 @@ Setup: `uv sync --all-extras` installs the `lsp` extra used by the language serv
 | `vscode`                      | format, lint, typecheck, tests, packaging, the package contents check, and the VS Code integration suite                            |
 | `editors`                     | the Neovim and Emacs smoke tests against the server                                                                                 |
 | `jetbrains`                   | `./gradlew test buildPlugin`, the lockfile audit, and `verifyPlugin`                                                                |
-| `wrapper`                     | `gradle/actions/wrapper-validation` on every `gradle-wrapper.jar` in the repository                                                  |
+| `wrapper`                     | `gradle/actions/wrapper-validation` on every `gradle-wrapper.jar` in the repository                                                 |
 | `zed`                         | `cargo fmt`, clippy, the unit tests, `cargo-deny`, and the WASM build                                                               |
 | `binary`                      | PyInstaller builds for four platforms, and `tests/test_binary.py` on each                                                           |
 | `action-on-a-failing-project` | the action on a project with a failing clause, which must fail                                                                      |
@@ -224,17 +416,27 @@ Setup: `uv sync --all-extras` installs the `lsp` extra used by the language serv
 
 **Add a language kit.**
 
-1. Create `src/spec_ledger/kits/<name>/kit.toml` with the six required fields, as in `kits/python/kit.toml`. To support `bind` drafts and suggestions, also add a tree-sitter query (`signatures`) and the grammar package that runs it (`grammar`), as the Python kit does with `signatures.scm`.
-2. Write an adapter that is standard library only and speaks the wire in section 4. Start from `runners/container_runner.py`, which holds the value encoding and the reply shape.
-3. Give the kit its `image` and, if its dependencies build an image, `dependency_files` and `build`. Add its name to `SHIPPED_KITS` in `kits/__init__.py`, which is how drafting, suggestions and `check` find it. `KitRunners` picks the kit by the module's file extension.
-4. Add the language's value codec on the adapter side, and the judge's comparison in `judging/compare.py` if the types differ.
-5. Add unit tests in `tests/` beside `test_docker_runner.py`. Do not edit `tests/oracle/`. Judge and status changes need owner review (AGENTS.md).
+1. Create `src/spec_ledger/kits/<name>/kit.toml` with the six required fields, as in `kits/python/kit.toml`.
+   To support `bind` drafts and suggestions, also add a tree-sitter query (`signatures`) and the grammar
+   package that runs it (`grammar`), as the Python kit does with `signatures.scm`.
+2. Write an adapter that is standard library only and speaks the wire in section 4. Start from
+   `runners/container_runner.py`, which holds the value encoding and the reply shape.
+3. Give the kit its `image` and, if its dependencies build an image, `dependency_files` and `build`. Add its
+   name to `SHIPPED_KITS` in `kits/__init__.py`, which is how drafting, suggestions and `check` find it.
+   `KitRunners` picks the kit by the module's file extension.
+4. Add the language's value codec on the adapter side, and the judge's comparison in `judging/compare.py` if
+   the types differ.
+5. Add unit tests in `tests/` beside `test_docker_runner.py`. Do not edit `tests/oracle/`. Judge and status
+   changes need owner review (AGENTS.md).
 
 **Add a CLI command.**
 
 1. Add `commands.add_parser(...)` in `main` in `src/spec_ledger/cli.py`.
-2. Add a dispatch branch in `main` and a handler `_<name>` that returns an exit code. Print errors to stderr. Catch `ConfigError`, `LedgerError` and `CannotStart`, as `_check` does.
+2. Add a dispatch branch in `main` and a handler `_<name>` that returns an exit code. Print errors to stderr.
+   Catch `ConfigError`, `LedgerError` and `CannotStart`, as `_check` does.
 3. Put the logic in the module that owns it, not in `cli.py`.
 4. If the command changes state, call `log_event(project, ..., command_origin())`.
-5. Add a row to the Commands table in `README.md`, a section in `docs/user-guide.md`, and tests in `tests/test_cli.py`.
-6. If the change touches a file in the AGENTS.md list, such as `judging/`, `spec/records.py` or `review/confirm.py`, stop and ask the owner before writing it.
+5. Add a row to the Commands table in `README.md`, a section in `docs/user-guide.md`, and tests in
+   `tests/test_cli.py`.
+6. If the change touches a file in the AGENTS.md list, such as `judging/`, `spec/records.py` or
+   `review/confirm.py`, stop and ask the owner before writing it.

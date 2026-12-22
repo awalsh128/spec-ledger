@@ -1,10 +1,11 @@
-// The C++ kit's adapter. The core writes the glue for a check's bindings and the compile step links it, with the
-// project's sources, into this program. It reads one JSON request per line on stdin and writes one reply per line,
-// after a start line. Each case runs in a child process: a crash in the project's code is a crash reply for that
-// case, and a case past its time limit is killed and answered as a timeout. The other cases still run.
+// The C++ kit's adapter. The core writes the glue for a check's bindings and the compile step links it, with
+// the project's sources, into this program. It reads one JSON request per line on stdin and writes one reply
+// per line, after a start line. Each case runs in a child process: a crash in the project's code is a crash
+// reply for that case, and a case past its time limit is killed and answered as a timeout. The other cases
+// still run.
 //
-// Settings arrive as the one argument: {"roots": [...], "case_seconds": N, ...}, where each root is the source
-// root's path in the run container.
+// Settings arrive as the one argument: {"roots": [...], "case_seconds": N, ...}, where each root is the
+// source root's path in the run container.
 
 #include <cxxabi.h>
 #include <fcntl.h>
@@ -235,14 +236,30 @@ private:
             }
             char escape = source_[position_++];
             switch (escape) {
-                case '"': out += '"'; break;
-                case '\\': out += '\\'; break;
-                case '/': out += '/'; break;
-                case 'b': out += '\b'; break;
-                case 'f': out += '\f'; break;
-                case 'n': out += '\n'; break;
-                case 'r': out += '\r'; break;
-                case 't': out += '\t'; break;
+                case '"':
+                    out += '"';
+                    break;
+                case '\\':
+                    out += '\\';
+                    break;
+                case '/':
+                    out += '/';
+                    break;
+                case 'b':
+                    out += '\b';
+                    break;
+                case 'f':
+                    out += '\f';
+                    break;
+                case 'n':
+                    out += '\n';
+                    break;
+                case 'r':
+                    out += '\r';
+                    break;
+                case 't':
+                    out += '\t';
+                    break;
                 case 'u': {
                     unsigned code = unicodeUnit();
                     if (code >= 0xDC00 && code <= 0xDFFF) {
@@ -250,8 +267,8 @@ private:
                     }
                     if (code >= 0xD800 && code <= 0xDBFF) {
                         // A high surrogate is written with its low half as a second escape: one code point.
-                        bool hasLowEscape = position_ + 2 <= source_.size() && source_[position_] == '\\'
-                            && source_[position_ + 1] == 'u';
+                        bool hasLowEscape = position_ + 2 <= source_.size() && source_[position_] == '\\' &&
+                                            source_[position_ + 1] == 'u';
                         if (!hasLowEscape) {
                             throw ParseError("unpaired high surrogate");
                         }
@@ -291,10 +308,18 @@ void writeString(const std::string& text, std::string& out) {
 
 void serialize(const Json& value, std::string& out) {
     switch (value.kind) {
-        case Json::Null: out += "null"; break;
-        case Json::Bool: out += value.boolean ? "true" : "false"; break;
-        case Json::Number: out += value.text; break;
-        case Json::String: writeString(value.text, out); break;
+        case Json::Null:
+            out += "null";
+            break;
+        case Json::Bool:
+            out += value.boolean ? "true" : "false";
+            break;
+        case Json::Number:
+            out += value.text;
+            break;
+        case Json::String:
+            writeString(value.text, out);
+            break;
         case Json::Array:
             out += '[';
             for (std::size_t i = 0; i < value.items.size(); ++i) {
@@ -332,7 +357,8 @@ Json object(std::vector<std::pair<std::string, Json>> members) {
 
 std::string demangled(const char* name) {
     int status = 0;
-    std::unique_ptr<char, void (*)(void*)> text(abi::__cxa_demangle(name, nullptr, nullptr, &status), std::free);
+    std::unique_ptr<char, void (*)(void*)> text(abi::__cxa_demangle(name, nullptr, nullptr, &status),
+                                                std::free);
     return status == 0 && text ? std::string(text.get()) : std::string(name);
 }
 
@@ -376,7 +402,9 @@ std::string answer(const Entry& entry, const std::string& id, const Inputs& inpu
 
 Json replyWithout(const Entry& entry, const std::string& id, const std::vector<std::string>& roots,
                   const std::string& outcome, const std::string& detail) {
-    return object({{"id", jstr(id)}, {"modules", modulesOf(entry, roots)}, {"outcome", jstr(outcome)},
+    return object({{"id", jstr(id)},
+                   {"modules", modulesOf(entry, roots)},
+                   {"outcome", jstr(outcome)},
                    {"detail", jstr(detail)}});
 }
 
@@ -393,7 +421,8 @@ ReadOutcome readReply(int fd, int caseSeconds, std::string& received) {
     auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(caseSeconds);
     char buffer[4096];
     while (true) {
-        auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
+        auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline -
+                                                                          std::chrono::steady_clock::now());
         if (left.count() <= 0) {
             return ReadOutcome::TimedOut;
         }
@@ -468,7 +497,8 @@ std::string runCase(const Entry& entry, const std::string& id, const Inputs& inp
         received.pop_back();
         return received;
     }
-    serialize(replyWithout(entry, id, roots, "crash", "the case exited with status " + std::to_string(WEXITSTATUS(status))),
+    serialize(replyWithout(entry, id, roots, "crash",
+                           "the case exited with status " + std::to_string(WEXITSTATUS(status))),
               line);
     return line;
 }
@@ -486,7 +516,8 @@ Inputs inputsOf(const Json* found) {
         const Json& tagged = member.second;
         const Json* type = tagged.find("type");
         const Json* value = tagged.find("value");
-        if (tagged.kind != Json::Object || type == nullptr || value == nullptr || type->kind != Json::String) {
+        if (tagged.kind != Json::Object || type == nullptr || value == nullptr ||
+            type->kind != Json::String) {
             throw ParseError("input " + member.first + " is not a tagged value");
         }
         std::string text;
@@ -533,9 +564,9 @@ std::string outputNames(const Json* outputs) {
     return joinedNames(types);
 }
 
-// The row for a call. Several bindings may name one function, so the row with the request's inputs and outputs
-// comes first, then the first row with its inputs. Without either, the first row for the call answers, and its
-// handler says which input is missing or mistyped.
+// The row for a call. Several bindings may name one function, so the row with the request's inputs and
+// outputs comes first, then the first row with its inputs. Without either, the first row for the call
+// answers, and its handler says which input is missing or mistyped.
 const Entry* findEntry(const std::string& call, const Inputs& inputs, const std::string& outputs) {
     const std::string names = inputNames(inputs);
     const Entry* sameInputs = nullptr;
@@ -599,7 +630,8 @@ void handle(const std::string& line, const std::vector<std::string>& roots, int 
         std::cout << runCase(*entry, id, inputs, roots, caseSeconds) << "\n" << std::flush;
     } catch (const ParseError& error) {
         std::string text;
-        serialize(object({{"id", jstr(id)}, {"outcome", jstr("crash")},
+        serialize(object({{"id", jstr(id)},
+                          {"outcome", jstr("crash")},
                           {"detail", jstr(std::string("request refused: ") + error.what())}}),
                   text);
         std::cout << text << "\n" << std::flush;

@@ -9,5 +9,8 @@
   "files.trimTrailingWhitespace": true,
   "[python]": {
     "editor.defaultFormatter": "charliermarsh.ruff"
+  },
+  "files.associations": {
+    "*.spec": "python"
   }
 }

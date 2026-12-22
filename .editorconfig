@@ -25,3 +25,6 @@ indent_style = tab
 [*.sh]
 switch_case_indent = true
 space_redirects = true
+shellcheck.enable = require-variable-braces,require-double-brackets,require-double-equals
+shellcheck.external-sources = true
+shellcheck.source-path = SCRIPTDIR

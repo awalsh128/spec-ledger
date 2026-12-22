@@ -18,9 +18,12 @@ analysis = Analysis(
         (str(SOURCE / "spec_ledger" / "kits" / "python" / "signatures.scm"), "spec_ledger/kits/python"),
         (str(SOURCE / "spec_ledger" / "kits" / "typescript" / "kit.toml"), "spec_ledger/kits/typescript"),
         (str(SOURCE / "spec_ledger" / "kits" / "typescript" / "adapter.ts"), "spec_ledger/kits/typescript"),
-        (str(SOURCE / "spec_ledger" / "kits" / "typescript" / "signatures.scm"), "spec_ledger/kits/typescript"),
-        # The Kotlin kit shares the Java kit's adapter, compile script and init script. The kit's directory links
-        # to them, so the bundle takes the Java files under the Kotlin kit's name.
+        (
+            str(SOURCE / "spec_ledger" / "kits" / "typescript" / "signatures.scm"),
+            "spec_ledger/kits/typescript",
+        ),
+        # The Kotlin kit shares the Java kit's adapter, compile script and init script. The kit's directory
+        # links to them, so the bundle takes the Java files under the Kotlin kit's name.
         (str(SOURCE / "spec_ledger" / "kits" / "java" / "kit.toml"), "spec_ledger/kits/java"),
         (str(SOURCE / "spec_ledger" / "kits" / "java" / "adapter.java"), "spec_ledger/kits/java"),
         (str(SOURCE / "spec_ledger" / "kits" / "java" / "compile.sh"), "spec_ledger/kits/java"),
@@ -53,7 +56,14 @@ analysis = Analysis(
     hiddenimports=collect_submodules("spec_ledger")
     + collect_submodules("pygls")
     + collect_submodules("lsprotocol")
-    + ["tree_sitter_python", "tree_sitter_typescript", "tree_sitter_java", "tree_sitter_kotlin", "tree_sitter_cpp", "tree_sitter_go"],
+    + [
+        "tree_sitter_python",
+        "tree_sitter_typescript",
+        "tree_sitter_java",
+        "tree_sitter_kotlin",
+        "tree_sitter_cpp",
+        "tree_sitter_go",
+    ],
 )
 archive = PYZ(analysis.pure)
 executable = EXE(

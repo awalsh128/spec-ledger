@@ -7,9 +7,9 @@ umask 0000
 set -e
 cd /work
 for entry in /run/spec-ledger/*; do
-    case "$entry" in
+    case "${entry}" in
         /run/spec-ledger/kit | /run/spec-ledger/sources | /run/spec-ledger/out) ;;
-        *) cp -R "$entry" /work/ ;;
+        *) cp -R "${entry}" /work/ ;;
     esac
 done
 cp -R /run/spec-ledger/sources/. /work/

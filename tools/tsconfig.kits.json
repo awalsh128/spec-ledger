@@ -1,0 +1,11 @@
+{
+  "compilerOptions": {
+    "noEmit": true,
+    "strict": true,
+    "target": "esnext",
+    "module": "nodenext",
+    "erasableSyntaxOnly": true,
+    "types": ["node"]
+  },
+  "files": ["../src/spec_ledger/kits/typescript/adapter.ts"]
+}

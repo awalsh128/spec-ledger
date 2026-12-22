@@ -1,0 +1,13 @@
+# Hash-checked and owner-approved: no tool may rewrite them.
+tests/oracle/
+tests/fixtures/
+# Specs are read-only to agents, and ledgers are machine-written in the writer's own layout.
+docs/spec.md
+*.ledger.yaml
+demo/
+# Their own projects, with their own Prettier config and check.
+action/
+editors/vscode/
+# Build output that only the JetBrains plugin's own .gitignore covers.
+editors/jetbrains/build/
+editors/jetbrains/.intellijPlatform/

@@ -1,0 +1,2 @@
+npm run -s check
+npm ci --dry-run --ignore-scripts

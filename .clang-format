@@ -1,0 +1,5 @@
+# The C++ kit's style: Google's, with the kit's four-space indent and the repo's 110 columns.
+BasedOnStyle: Google
+IndentWidth: 4
+AccessModifierOffset: -4
+ColumnLimit: 110

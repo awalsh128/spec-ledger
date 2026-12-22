@@ -51,10 +51,12 @@ while IFS= read -r source; do
     index=$((index + 1))
     object="/work/unit-$index.o"
     # CXXFLAGS and INCLUDES are lists of words, so they split on purpose.
+    # shellcheck disable=SC2086
     g++ $CXXFLAGS $INCLUDES -I/run/spec-ledger/kit -c "$source" -o "$object"
     OBJECTS="$OBJECTS $object"
 done < /work/sources.txt
 
+# shellcheck disable=SC2086  # as above, and OBJECTS too
 g++ $CXXFLAGS -o /run/spec-ledger/out/adapter $OBJECTS
 # The host reads the output to hash it (D-241); the output keeps the container's modes.
 find /run/spec-ledger/out -mindepth 1 -exec chmod a+rX {} +

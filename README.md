@@ -14,9 +14,10 @@
 </p>
 
 Spec Ledger is a command-line tool and local review page for projects whose behaviour is written down in
-Markdown specs, in Python, TypeScript, Java, Kotlin, C++ or Go. It reads a spec into clauses, samples candidate
-implementations, finds the inputs where they disagree, and records your answers as examples and decisions. It
-runs on [uv](https://docs.astral.sh/uv/) and runs code under test in [Docker](https://docs.docker.com/).
+Markdown specs, in Python, TypeScript, Java, Kotlin, C++ or Go. It reads a spec into clauses, samples
+candidate implementations, finds the inputs where they disagree, and records your answers as examples and
+decisions. It runs on [uv](https://docs.astral.sh/uv/) and runs code under test in
+[Docker](https://docs.docker.com/).
 
 ## Why Spec Ledger
 
@@ -35,9 +36,9 @@ property-checked) naming the code it was checked against. Your editor, the revie
 same status.
 
 Spec Kit's [clarify command](https://github.com/github/spec-kit/blob/main/templates/commands/clarify.md) and
-Kiro's [requirements analysis](https://kiro.dev/docs/specs/analyze-requirements/) ask questions about the text.
-Spec Ledger finds disagreements by running code, and keeps each answer as a check. It reads their spec files,
-so you can use it alongside them.
+Kiro's [requirements analysis](https://kiro.dev/docs/specs/analyze-requirements/) ask questions about the
+text. Spec Ledger finds disagreements by running code, and keeps each answer as a check. It reads their spec
+files, so you can use it alongside them.
 
 - 🔀 See the exact input where two reasonable readings of your spec give different answers.
 - ✍️ Settle it with one click; the answer becomes an example run against your code.
@@ -72,14 +73,12 @@ so you can use it alongside them.
   helps.
 </p>
 
-> [!IMPORTANT]
-> Spec Ledger is early and pre-release, used by its owner. It is not published to any registry, and Phase 1
-> has not been passed or approved. The case and roadmap are in the [proposal](docs/proposal.md), the design in
-> [docs/design.md](docs/design.md) and the milestones (M0 to M8, all built) in the
+> [!IMPORTANT] Spec Ledger is early and pre-release, used by its owner. It is not published to any registry,
+> and Phase 1 has not been passed or approved. The case and roadmap are in the [proposal](docs/proposal.md),
+> the design in [docs/design.md](docs/design.md) and the milestones (M0 to M8, all built) in the
 > [build plan](docs/build-plan.md).
 
-> [!NOTE]
-> `check`, `search` and `report` need Docker running.
+> [!NOTE] `check`, `search` and `report` need Docker running.
 
 ## Quick Start
 
@@ -95,52 +94,57 @@ cd path/to/your/project
 spec-ledger start                      # doctor, detected config, then a guided Set up page
 ```
 
-`start --yes --json` runs the same setup without questions, for agents and CI.
-In GitHub Actions, the [action](action/action.yml) runs `check` and `report` and annotates the spec line of each failing clause; see [Using it in CI](docs/user-guide.md#-using-it-in-ci).
+`start --yes --json` runs the same setup without questions, for agents and CI. In GitHub Actions, the
+[action](action/action.yml) runs `check` and `report` and annotates the spec line of each failing clause; see
+[Using it in CI](docs/user-guide.md#-using-it-in-ci).
 
-To have a coding agent do the setup, point it at the [agent setup guide](docs/agent-setup.md); [llms.txt](llms.txt) indexes
-the docs for agents.
+To have a coding agent do the setup, point it at the [agent setup guide](docs/agent-setup.md);
+[llms.txt](llms.txt) indexes the docs for agents.
 
-To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md). To see how it compares with unit tests, mutation testing, fuzzing and other tools, read the [FAQ](docs/faq.md).
+To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md). To see how
+it compares with unit tests, mutation testing, fuzzing and other tools, read the [FAQ](docs/faq.md).
 [demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a
-binding, check an example, search for disagreement, answer the question.
-The same loop runs on a [Kiro](demo/kiro/README.md), a [Spec Kit](demo/spec-kit/README.md) and an [OpenSpec](demo/openspec/README.md) demo.
+binding, check an example, search for disagreement, answer the question. The same loop runs on a
+[Kiro](demo/kiro/README.md), a [Spec Kit](demo/spec-kit/README.md) and an [OpenSpec](demo/openspec/README.md)
+demo.
 
 ## Requirements
 
-Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker for `check`, `search` and `report`, and a
-[Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for `search`.
+Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker for `check`, `search` and
+`report`, and a [Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for
+`search`.
 
-| Language | Project needs | Limits |
-| --- | --- | --- |
-| Python | nothing beyond its sources | importable functions, methods (`module:Class.method`) and async functions; no properties or nested classes |
-| TypeScript | Node 22 image, `package.json` | [erasable syntax](https://nodejs.org/api/typescript.html) only: no `enum`, `namespace` or parameter properties |
-| Java | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
-| Kotlin | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails |
-| C++ | its sources, and a `CMakeLists.txt` in the top folder if it has one | built by [CMake](https://cmake.org/) with FetchContent libraries, or directly with [g++](https://gcc.gnu.org/) without one; no [Make](https://www.gnu.org/software/make/), [Meson](https://mesonbuild.com/), vcpkg or Conan yet; no `float`, `date` or `datetime` values yet |
-| Go | `go.mod` at the top of the project | built with [Go](https://go.dev/) 1.27; exported top-level functions only, not methods or generic functions; no [cgo](https://pkg.go.dev/cmd/cgo) or [workspaces](https://go.dev/ref/mod#workspaces) |
+| Language   | Project needs                                                                               | Limits                                                                                                                                                                                                                                                                       |
+| ---------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Python     | nothing beyond its sources                                                                  | importable functions, methods (`module:Class.method`) and async functions; no properties or nested classes                                                                                                                                                                   |
+| TypeScript | Node 22 image, `package.json`                                                               | [erasable syntax](https://nodejs.org/api/typescript.html) only: no `enum`, `namespace` or parameter properties                                                                                                                                                               |
+| Java       | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails                                                                                                                                                                                                       |
+| Kotlin     | [Gradle wrapper](https://docs.gradle.org/current/userguide/gradle_wrapper.html) (`gradlew`) | the build runs only through `gradlew`; without it the build step fails                                                                                                                                                                                                       |
+| C++        | its sources, and a `CMakeLists.txt` in the top folder if it has one                         | built by [CMake](https://cmake.org/) with FetchContent libraries, or directly with [g++](https://gcc.gnu.org/) without one; no [Make](https://www.gnu.org/software/make/), [Meson](https://mesonbuild.com/), vcpkg or Conan yet; no `float`, `date` or `datetime` values yet |
+| Go         | `go.mod` at the top of the project                                                          | built with [Go](https://go.dev/) 1.27; exported top-level functions only, not methods or generic functions; no [cgo](https://pkg.go.dev/cmd/cgo) or [workspaces](https://go.dev/ref/mod#workspaces)                                                                          |
 
 Each limit is explained in the [user guide](docs/user-guide.md#what-can-be-bound).
 
 ## Usage
 
-Run each command as `spec-ledger <command>` (or `uv run spec-ledger <command>` from the clone); `--help` on any command lists its options.
+Run each command as `spec-ledger <command>` (or `uv run spec-ledger <command>` from the clone); `--help` on
+any command lists its options.
 
 ### Commands
 
-| Command        | Does                                                                          |
-| -------------- | ----------------------------------------------------------------------------- |
-| `read`         | Propose clauses from Markdown specs                                           |
+| Command        | Does                                                                                                 |
+| -------------- | ---------------------------------------------------------------------------------------------------- |
+| `read`         | Propose clauses from Markdown specs                                                                  |
 | `start`        | Guided setup: doctor, detected configuration, then the Set up page; `--yes --json` for agents and CI |
-| `doctor`       | Check this machine can run spec-ledger, and print the fix for each failure    |
-| `init`         | Write the configuration file; `--detect` proposes it from the folder's layout |
-| `bind`         | Draft a binding from a function's signature                                   |
-| `binding-hash` | Print the value that confirms each binding                                    |
-| `check`        | Run the accepted examples against the code                                    |
-| `search`       | Sample candidates and show where they disagree                                |
-| `report`       | Print the trust status of every clause                                        |
-| `review`       | Serve the review page on this machine                                         |
-| `lsp`          | Serve the language server for editors (needs the `lsp` extra); it only reads   |
+| `doctor`       | Check this machine can run spec-ledger, and print the fix for each failure                           |
+| `init`         | Write the configuration file; `--detect` proposes it from the folder's layout                        |
+| `bind`         | Draft a binding from a function's signature                                                          |
+| `binding-hash` | Print the value that confirms each binding                                                           |
+| `check`        | Run the accepted examples against the code                                                           |
+| `search`       | Sample candidates and show where they disagree                                                       |
+| `report`       | Print the trust status of every clause                                                               |
+| `review`       | Serve the review page on this machine                                                                |
+| `lsp`          | Serve the language server for editors (needs the `lsp` extra); it only reads                         |
 
 ## Testing
 
@@ -152,5 +156,15 @@ Container tests need Docker and are reported as not run without it.
 
 For how the code is laid out and how to change it, read the [developer guide](docs/dev-guide.md).
 
-Before contributing, read [AGENTS.md](AGENTS.md): only the deterministic oracle may mark a clause verified, and
-agents must not edit the approved tests in `tests/oracle/` while coding.
+Install the development tools once per clone; this also turns on the pre-commit check:
+
+```sh
+npm ci
+```
+
+The check is `npm run check`, and `npm run format` fixes what it can. It runs Ruff and Prettier over the repo,
+and formats and lints each language kit's sources. A kit's lint needs that kit's toolchain (Go, g++ or a JDK);
+the hook skips a kit whose toolchain is missing, and CI does not.
+
+Before contributing, read [AGENTS.md](AGENTS.md): only the deterministic oracle may mark a clause verified,
+and agents must not edit the approved tests in `tests/oracle/` while coding.

@@ -1,0 +1,8 @@
+{
+  "include": ["src", "tests"],
+  "exclude": ["tests/oracle", "tests/fixtures", "worktrees", "**/__pycache__", ".venv"],
+  "extraPaths": ["tests", "tests/oracle"],
+  "venvPath": ".",
+  "venv": ".venv",
+  "pythonVersion": "3.12"
+}

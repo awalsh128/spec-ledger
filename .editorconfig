@@ -1,0 +1,27 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 2
+insert_final_newline = true
+trim_trailing_whitespace = true
+max_line_length = 110
+
+[*.md]
+trim_trailing_whitespace = false
+
+[Makefile]
+indent_style = tab
+
+[*.{py,cs,java,kt,rs,cpp,h,sh,gradle}]
+indent_size = 4
+
+[*.go]
+indent_style = tab
+
+# shfmt reads these: the kit scripts indent case branches and space their redirects.
+[*.sh]
+switch_case_indent = true
+space_redirects = true

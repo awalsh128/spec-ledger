@@ -1,5 +1,6 @@
-# Audits the locked dependencies and runs the full suite and the strict oracle on every pull request,
-# push to main, night and by hand. Trusts only this repository's code and the pinned tools.
+# Audits the locked dependencies, checks formatting, lint and types, and runs the full suite and the strict
+# oracle on every pull request, push to main, night and by hand. Trusts only this repository's code and the
+# pinned tools.
 name: CI
 
 on:
@@ -47,7 +48,8 @@ jobs:
 
       # Runtime dependencies ship to users, so any advisory fails the build.
       - name: Audit runtime dependencies
-        run: uvx "$PIP_AUDIT" -r "$RUNNER_TEMP/runtime.txt" --require-hashes --disable-pip --progress-spinner off
+        run:
+          uvx "$PIP_AUDIT" -r "$RUNNER_TEMP/runtime.txt" --require-hashes --disable-pip --progress-spinner off
 
       # Development tools never ship, so only high and critical advisories fail; the rest are reported.
       - name: Audit development dependencies
@@ -81,6 +83,46 @@ jobs:
           else
             gh issue edit "$issue" --repo "$GITHUB_REPOSITORY" --body-file "$DEV_REPORT"
           fi
+
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read # Checkout only
+    env:
+      PYRIGHT: pyright==1.1.414
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      # Pyright resolves imports against the project environment.
+      - name: Install dependencies
+        run: uv sync --frozen --all-extras
+
+      - name: Setup Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+
+      # The runner image supplies the Go, g++ and JDK that the kits' lint uses.
+      - name: Install development tools
+        run: npm ci --ignore-scripts
+
+      - name: Check formatting and lint
+        run: sh tools/lint.sh
+
+      - name: Check types
+        run: uvx "$PYRIGHT"
 
   test:
     runs-on: ubuntu-24.04
@@ -431,7 +473,8 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             editors/zed/target
-          key: zed-${{ runner.os }}-${{ hashFiles('editors/zed/Cargo.lock', 'editors/zed/rust-toolchain.toml') }}
+          key:
+            zed-${{ runner.os }}-${{ hashFiles('editors/zed/Cargo.lock', 'editors/zed/rust-toolchain.toml') }}
 
       - name: Check formatting
         run: cargo fmt --check
@@ -493,7 +536,9 @@ jobs:
         run: uv sync --frozen --extra lsp --group binary
 
       - name: Build the binary
-        run: uv run --frozen --extra lsp --group binary pyinstaller --noconfirm --clean packaging/spec-ledger.spec
+        run:
+          uv run --frozen --extra lsp --group binary pyinstaller --noconfirm --clean
+          packaging/spec-ledger.spec
 
       # A skipped test here means the binary was not found, which must fail the job.
       - name: Test the binary

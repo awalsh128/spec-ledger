@@ -11,7 +11,8 @@ from spec_ledger.config import NOT_SPECS, ConfigError, parse_config
 from spec_ledger.kits import SHIPPED_KITS, kit_directory, load_kit
 from spec_ledger.runners.go_glue import GO_MODULE_FILE
 
-# Known spec layouts, most specific first. Each is a pattern relative to the project and the tool it comes from.
+# Known spec layouts, most specific first. Each is a pattern relative to the project and the tool it comes
+# from.
 SPEC_LAYOUTS = (
     (".kiro/specs/*/requirements.md", "Kiro"),
     ("specs/*/spec.md", "Spec Kit"),
@@ -24,7 +25,9 @@ DOCS_PATTERN = "docs/**/*.md"  # the fallback: any Markdown under docs/, which m
 
 @dataclass(frozen=True)
 class Proposal:
-    """What `init --detect` would write, and what it found it by. Either list may be empty: the person fills it in."""
+    """What `init --detect` would write, and what it found it by. Either list may be empty: the person fills
+    it in.
+    """
 
     specs: tuple[str, ...]
     source_roots: tuple[str, ...]
@@ -32,7 +35,9 @@ class Proposal:
 
 
 def detect(root: Path) -> Proposal:
-    """The spec patterns and source roots found under `root`. A pattern is kept only if the loader would accept it."""
+    """The spec patterns and source roots found under `root`. A pattern is kept only if the loader would
+    accept it.
+    """
     specs, notes = _detect_specs(root)
     roots, root_notes = _detect_source_roots(root)
     return Proposal(tuple(specs), tuple(roots), tuple(notes + root_notes))
@@ -50,7 +55,9 @@ def _detect_specs(root: Path) -> tuple[list[str], list[str]]:
     if found:
         return found, notes
     if _problem(root, DOCS_PATTERN) is None:
-        return [DOCS_PATTERN], notes + [f"specs: {DOCS_PATTERN} (no spec layout found, so every Markdown file under docs/)"]
+        return [DOCS_PATTERN], notes + [
+            f"specs: {DOCS_PATTERN} (no spec layout found, so every Markdown file under docs/)"
+        ]
     return [], notes + ["specs: no spec files found; pass --spec"]
 
 
@@ -110,7 +117,9 @@ def _python_roots(root: Path) -> tuple[list[str], list[str]]:
     if is_folder_inside(root, "src"):
         return ["src"], ["source roots: src (the folder exists)"]
     # A flat layout would need "." as the root, which copies the specs and tests too: left to the person.
-    return [], ["source roots: none found; pass --source (for packages at the top of the project, --source .)"]
+    return [], [
+        "source roots: none found; pass --source (for packages at the top of the project, --source .)"
+    ]
 
 
 def _typescript_roots(root: Path) -> tuple[list[str], list[str]]:
@@ -131,7 +140,9 @@ def _cpp_roots(root: Path) -> tuple[list[str], list[str]]:
         return _cmake_roots(root)
     _, names = _files_seen(root)
     if build_file in names:
-        return [], ["source roots: none; CMake is not supported without a CMakeLists.txt in the project's top folder"]
+        return [], [
+            "source roots: none; CMake is not supported without a CMakeLists.txt in the project's top folder"
+        ]
     return _folder_roots(root, "src", "C++")
 
 
@@ -189,12 +200,18 @@ def _setuptools_roots(tool: dict) -> list[str]:
 def _hatch_roots(tool: dict) -> list[str]:
     wheel = _table(_table(_table(_table(tool, "hatch"), "build"), "targets"), "wheel")
     # Only "<folder>/<package>": a deeper path does not say which folder imports start from.
-    return [Path(package).parts[0] for package in _strings(wheel.get("packages", [])) if len(Path(package).parts) == 2]
+    return [
+        Path(package).parts[0]
+        for package in _strings(wheel.get("packages", []))
+        if len(Path(package).parts) == 2
+    ]
 
 
 def _poetry_roots(tool: dict) -> list[str]:
     packages = _table(tool, "poetry").get("packages", [])
-    return [entry["from"] for entry in packages if isinstance(entry, dict) and isinstance(entry.get("from"), str)]
+    return [
+        entry["from"] for entry in packages if isinstance(entry, dict) and isinstance(entry.get("from"), str)
+    ]
 
 
 def _table(parent: dict, key: str) -> dict:

@@ -1,8 +1,8 @@
 """`start`: the steps from a bare project to a first green check, and where the person is in them.
 
 A step's status is read from the project's files, so deleting `.spec-ledger/start.json` loses nothing but the
-skips and the doctor result. Nothing here accepts a clause, writes a binding or example, confirms or answers: those
-stay on the review page, one click each.
+skips and the doctor result. Nothing here accepts a clause, writes a binding or example, confirms or answers:
+those stay on the review page, one click each.
 """
 
 import json
@@ -15,7 +15,6 @@ from spec_ledger.judging.failures import failures_path
 from spec_ledger.judging.judge import binding_hash
 from spec_ledger.review.proposals import proposed
 from spec_ledger.spec.ledger import LedgerError, ledger_path, load_ledger
-from spec_ledger.spec.records import accepted_examples, binding_of
 from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 
 PROGRESS_NAME = "start.json"
@@ -74,7 +73,9 @@ def mark(root: Path, step: str, status: str) -> None:
 
 
 def files_to_commit(root: Path) -> list[str]:
-    """The records and configuration that exist, relative to the project: what a person reviews and commits."""
+    """The records and configuration that exist, relative to the project: what a person reviews and
+    commits.
+    """
     found = [CONFIG_NAME] if (root / CONFIG_NAME).exists() else []
     try:
         specs = load_config(root).specs
@@ -111,11 +112,13 @@ def _derived(root: Path, checked: bool) -> dict[str, tuple[str, str]]:
             ledger = load_ledger(path) if path.exists() else None
         except (LedgerError, ValueError, OSError):
             return found  # the views show the error
-        for clause in ledger.clauses if ledger else ():
+        if ledger is None:
+            continue
+        for clause in ledger.clauses:
             clauses += 1
-            binding = binding_of(ledger, clause)
+            binding = ledger.binding_of(clause)
             unbound += binding is None or binding.confirmed != binding_hash(binding)
-            bare += not accepted_examples(ledger, {clause.id})
+            bare += not ledger.accepted_examples({clause.id})
     if clauses and not waiting:
         found["clauses"] = (DONE, f"{clauses} accepted")
     if clauses and not unbound:

@@ -7,14 +7,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import pytest
-from support import needs_docker
 
 from spec_ledger.ambiguity.questions import search_for
 from spec_ledger.cli import main
 from spec_ledger.judging.checks import binding_hash
 from spec_ledger.review.answers import Answer, answer_question
-from spec_ledger.spec.ledger import load_ledger
-from spec_ledger.spec.records import binding_of
+from spec_ledger.spec.ledger import Binding, load_ledger
+from support import needs_docker
 
 DEMOS = Path(__file__).resolve().parent.parent / "demo"
 
@@ -65,8 +64,8 @@ def _copy_and_confirm(demo: Demo, tmp_path: Path) -> Path:
     root = tmp_path / demo.name
     shutil.copytree(DEMOS / demo.project, root)
     ledger_file = (root / demo.spec).with_suffix(".ledger.yaml")
-    holder = next(c for c in load_ledger(ledger_file).clauses if not isinstance(c.binding, str))
-    confirmed = f"      confirmed: {binding_hash(holder.binding)}\n"
+    holder = next(c.binding for c in load_ledger(ledger_file).clauses if isinstance(c.binding, Binding))
+    confirmed = f"      confirmed: {binding_hash(holder)}\n"
     lines = ledger_file.read_text(encoding="utf-8").splitlines(keepends=True)
     # The binding of the clause that holds it ends with its outputs line in every demo ledger.
     outputs_at = next(n for n, line in enumerate(lines) if line.startswith("      outputs:"))
@@ -98,8 +97,10 @@ def test_demo_walkthrough_answered_question_leaves_no_clause_ambiguous(demo, tmp
     assert ": ambiguous: 1 open question(s)" in _status_line(capsys.readouterr().out, demo, BOUND)
 
     ledger = load_ledger((root / demo.spec).with_suffix(".ledger.yaml"))
-    binding = binding_of(ledger, next(c for c in ledger.clauses if c.id == BOUND))
-    (question,) = search_for(root, demo.spec, ledger, binding).questions
+    binding = ledger.required_binding_of(next(c for c in ledger.clauses if c.id == BOUND))
+    search = search_for(root, demo.spec, ledger, binding)
+    assert search is not None
+    (question,) = search.questions
     assert question.inputs == demo.asked
     picked = Answer("picked", list(question.readings).index(demo.chosen))
     answer_question(root, demo.spec, BOUND, 0, picked, filed_under=demo.filed_under)

@@ -2,9 +2,9 @@
 calling anything. The compiler is not run here: test_cpp_check.py does that in the pinned image."""
 
 import pytest
+
 from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.runners.glue import generate
-
 from spec_ledger.runners.runner import CannotStart
 from spec_ledger.spec.ledger import Binding
 from spec_ledger.spec.values import ValueType
@@ -52,6 +52,7 @@ def test_a_call_is_written_with_its_inputs_in_parameter_order_and_its_header_inc
         ["src"],
         (binding("pricing:price", {"coupon": "int", "subtotal": "int"}, {"out": "int"}),),
     )
+    assert glue is not None
 
     assert '#include "pricing.h"' in glue.source
     assert (
@@ -67,6 +68,7 @@ def test_a_namespaced_function_is_called_by_its_qualified_name(project):
         ["src"],
         (binding("pricing:shop::discount", {"days": "int", "member": "bool"}, {"out": "int"}),),
     )
+    assert glue is not None
 
     assert 'shop::discount(as_int(inputs, "days"), as_bool(inputs, "member"))' in glue.source
 
@@ -90,6 +92,7 @@ def test_a_namespaced_function_is_called_by_its_qualified_name(project):
 )
 def test_a_binding_the_glue_cannot_call_is_refused_with_its_reason(project, call, inputs, outputs, reason):
     glue = generate(load_kit(kit_directory("cpp")), project, ["src"], (binding(call, inputs, outputs),))
+    assert glue is not None
 
     (entry,) = [line for line in entry_lines(glue) if line.startswith(f'    {{"{call}"')]
     assert 'nullptr, "' in entry and reason in entry  # the row has no handler and says why
@@ -110,6 +113,7 @@ def test_generate_with_a_cmake_file_in_the_top_folder_writes_the_glue(project):
     (project / "src" / "CMakeLists.txt").write_text("add_library(pricing pricing.cpp)\n", encoding="utf-8")
 
     glue = generate(load_kit(kit_directory("cpp")), project, ["src"], ())
+    assert glue is not None
 
     assert glue.roots == "src\n"
 
@@ -120,6 +124,7 @@ def test_a_kit_without_a_glue_writes_none(project):
 
 def test_the_table_ends_with_a_sentinel_row_and_the_count(project):
     glue = generate(load_kit(kit_directory("cpp")), project, ["src"], ())
+    assert glue is not None
 
     assert glue.source.rstrip().endswith(
         "const std::size_t ENTRY_COUNT = sizeof ENTRIES / sizeof ENTRIES[0];"
@@ -137,6 +142,7 @@ def test_two_bindings_of_one_function_each_get_a_row_with_their_own_inputs(proje
             binding("pricing:price", {"subtotal": "int", "coupon": "int"}, {"out": "int"}),
         ),
     )
+    assert glue is not None
 
     refused, called = [line for line in entry_lines(glue) if line.startswith('    {"pricing:price"')]
     assert refused.endswith('"coupon:int,total:int", "out:int"},') and "nullptr, " in refused

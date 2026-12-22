@@ -40,7 +40,11 @@ class LanguageClient:
 
     def __init__(self, binary, root):
         self.process = subprocess.Popen(
-            [str(binary), "lsp"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=root
+            [str(binary), "lsp"],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            cwd=root,
         )
         self.incoming = queue.Queue()
         self.backlog = []  # received and not yet matched by a wait
@@ -87,11 +91,13 @@ class LanguageClient:
 
     def _send(self, message):
         body = json.dumps(message).encode()
+        assert self.process.stdin is not None
         self.process.stdin.write(f"Content-Length: {len(body)}\r\n\r\n".encode() + body)
         self.process.stdin.flush()
 
     def _read(self):
         stream = self.process.stdout
+        assert stream is not None
         while True:
             length = None
             while (header := stream.readline()) not in (b"\r\n", b""):
@@ -106,7 +112,9 @@ class LanguageClient:
 def test_binary_version_is_the_project_version(binary):
     expected = tomllib.loads((REPO / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 
-    finished = subprocess.run([str(binary), "--version"], capture_output=True, text=True, timeout=WAIT_SECONDS)
+    finished = subprocess.run(
+        [str(binary), "--version"], capture_output=True, text=True, timeout=WAIT_SECONDS
+    )
 
     assert finished.returncode == 0, finished.stderr
     assert finished.stdout.strip() == expected
@@ -133,11 +141,14 @@ def test_binary_language_server_reports_statuses_and_opens_the_review_page(binar
     })  # fmt: skip
     client.notify("initialized", {})
     client.notify("textDocument/didOpen", {"textDocument": {
-        "uri": spec.as_uri(), "languageId": "markdown", "version": 1, "text": spec.read_text(encoding="utf-8"),
+        "uri": spec.as_uri(), "languageId": "markdown", "version": 1,
+        "text": spec.read_text(encoding="utf-8"),
     }})  # fmt: skip
 
     # The first statuses may come before the report is read; wait for the clause's.
-    statuses = client.wait_for(lambda message: message.get("method") == STATUSES and message["params"]["statuses"])
+    statuses = client.wait_for(
+        lambda message: message.get("method") == STATUSES and message["params"]["statuses"]
+    )
     focus = {"spec": "pricing.md", "clause": "c1"}
     client.request("workspace/executeCommand", {"command": "spec-ledger.openReview", "arguments": [focus]})
     shown = client.wait_for(lambda message: message.get("method") == "window/showDocument")
@@ -147,7 +158,9 @@ def test_binary_language_server_reports_statuses_and_opens_the_review_page(binar
         page_status = response.status
     exit_code = client.close()
 
-    assert [(item["clause"], item["headline"]) for item in statuses["params"]["statuses"]] == [("c1", "unchecked")]
+    assert [(item["clause"], item["headline"]) for item in statuses["params"]["statuses"]] == [
+        ("c1", "unchecked")
+    ]
     assert (page.scheme, page.hostname) == ("http", "127.0.0.1")
     assert page_status == 200
     assert exit_code == 0

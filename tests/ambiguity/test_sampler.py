@@ -2,11 +2,11 @@
 
 import pytest
 
+from spec_ledger.ambiguity.sampler import build_prompt, extract_code
 from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.reader import read_spec
-from spec_ledger.ambiguity.sampler import build_prompt, extract_code
-
+from support import first_binding
 
 LEDGER = """\
 version: 1
@@ -36,7 +36,7 @@ def project(tmp_path):
     anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
     written = LEDGER.replace("HASH", anchor)
     ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(load_ledger(ledger).clauses[0].binding)
+    digest = binding_hash(first_binding(ledger))
     ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
 
@@ -48,7 +48,13 @@ def test_build_prompt_holds_the_signature_clauses_and_records_and_no_repository_
 
     prompt = build_prompt(ledger, "c1", variant=0)
 
-    for part in ("def fee(total: int)", "Orders of 100 or more ship free.", "BadTotal", "total: 50", "fee: 5"):
+    for part in (
+        "def fee(total: int)",
+        "Orders of 100 or more ship free.",
+        "BadTotal",
+        "total: 50",
+        "fee: 5",
+    ):
         assert part in prompt
     assert "SECRET_IMPLEMENTATION" not in prompt
 
@@ -80,6 +86,8 @@ decisions:
 
 def test_build_prompt_leaves_out_stale_decisions(project):
     path = project / "shipping.ledger.yaml"
-    path.write_text(path.read_text() + DISMISSED.replace("outcome: either", "outcome: either\n    stale: true"))
+    path.write_text(
+        path.read_text() + DISMISSED.replace("outcome: either", "outcome: either\n    stale: true")
+    )
 
     assert "decided" not in build_prompt(load_ledger(path), "c1", variant=0)

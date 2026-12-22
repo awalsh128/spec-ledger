@@ -3,6 +3,7 @@
 from dataclasses import dataclass
 from pathlib import Path
 
+from dataclasses_json import DataClassJsonMixin
 from ruamel.yaml import YAML, YAMLError
 
 CONFIG_NAME = "spec-ledger.yaml"
@@ -15,7 +16,7 @@ class ConfigError(Exception):
 
 
 @dataclass(frozen=True)
-class Limits:
+class Limits(DataClassJsonMixin):
     """What one run of project code may use."""
 
     case_seconds: int = 5
@@ -45,7 +46,8 @@ def load_config(root: Path) -> Config:
 
 def parse_config(root: Path, document: object, path: Path) -> Config:
     """Check a loaded document and expand its spec patterns. `path` only names the file in errors.
-    Raises ConfigError."""
+    Raises ConfigError.
+    """
     if not isinstance(document, dict):
         raise ConfigError(f"{path}: expected a mapping")
     unknown = document.keys() - {"specs", "source_roots", "limits", "cmake"}
@@ -57,7 +59,9 @@ def parse_config(root: Path, document: object, path: Path) -> Config:
     if not isinstance(limits, dict) or any(
         name not in known_limits or type(value) is not int or value < 1 for name, value in limits.items()
     ):
-        raise ConfigError(f"{path}: limits: expected whole numbers for {', '.join(known_limits)}")
+        raise ConfigError(
+            f"{path}: limits: expected whole numbers for {', '.join(known_limits)}",
+        )
 
     return Config(
         specs=_expand(root, _paths(document, "specs", path), path),
@@ -91,7 +95,9 @@ def _expand(root: Path, entries: tuple[str, ...], config_path: Path) -> tuple[st
     for spec in specs:
         other = by_ledger.setdefault(Path(spec).with_suffix(""), spec)
         if other != spec:
-            raise ConfigError(f"{config_path}: specs: {other} and {spec} would share the same ledger")
+            raise ConfigError(
+                f"{config_path}: specs: {other} and {spec} would share the same ledger",
+            )
     return tuple(specs)
 
 
@@ -116,7 +122,9 @@ def _expand_entry(root: Path, entry: str, config_path: Path) -> list[str]:
     try:
         found = [path.relative_to(root) for path in root.glob(entry) if path.is_file()]
     except ValueError as error:
-        raise ConfigError(f"{config_path}: specs: invalid pattern {entry}: {error}") from error
+        raise ConfigError(
+            f"{config_path}: specs: invalid pattern {entry}: {error}",
+        ) from error
 
     matches = sorted(
         path.as_posix()

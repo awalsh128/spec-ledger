@@ -1,6 +1,6 @@
-"""Add an example from the review page. The person types the expected output first; it is written to the ledger
-exactly as typed, and only then does the code run. Nothing here reads an expected value from the code, and the
-result it reports is not a status: the judge's report alone says what the clause is."""
+"""Add an example from the review page. The person types the expected output first; it is written to the
+ledger exactly as typed, and only then does the code run. Nothing here reads an expected value from the code,
+and the result it reports is not a status: the judge's report alone says what the clause is."""
 
 import secrets
 import tempfile
@@ -17,8 +17,8 @@ from spec_ledger.runners.runner import Runner
 from spec_ledger.spec.ledger import Binding, Ledger, LedgerError, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import append, edit_ledger
 from spec_ledger.spec.reader import ensure_readable
-from spec_ledger.spec.records import RAISES, binding_of, clause_by_id, record_errors
-from spec_ledger.spec.values import ValueType, bounds, parse_value
+from spec_ledger.spec.records import RAISES, record_errors
+from spec_ledger.spec.values import ValueType
 
 NOT_RUN = "not_run"
 ERROR = "error"
@@ -26,8 +26,8 @@ MAX_VALUE_CHARS = 1000
 
 
 class Field(NamedTuple):
-    """One box on the form. `described` is the declared type and range. `value` is always empty: the form never
-    offers a value, least of all what the code returned."""
+    """One box on the form. `described` is the declared type and range. `value` is always empty: the form
+    never offers a value, least of all what the code returned."""
 
     name: str
     described: str
@@ -42,7 +42,9 @@ class ExampleForm(NamedTuple):
 
 @dataclass(frozen=True)
 class ExampleOutcome:
-    """The example that was written, and how running it went: pass, fail or error, or not_run with the reason."""
+    """The example that was written, and how running it went: pass, fail or error, or not_run with the
+    reason.
+    """
 
     example: str
     result: str
@@ -102,10 +104,10 @@ def _ledger(root: Path, spec: str) -> Ledger:
 
 
 def _binding(ledger: Ledger, clause: str) -> Binding:
-    found = clause_by_id(ledger, clause)
+    found = ledger.clause_by_id(clause)
     if found is None:
         raise ValueError(f"no clause {clause}")
-    binding = binding_of(ledger, found)
+    binding = ledger.binding_of(found)
     if binding is None:
         raise ValueError(f"{clause} has no binding; bind it first")
     return binding
@@ -127,8 +129,8 @@ def _check_given(binding: Binding, given: Mapping[str, str]) -> None:
 
 def _check_in_domain(where: str, value_type: ValueType, text: str) -> None:
     try:
-        value = parse_value(value_type, text)
-        low, high = bounds(value_type)
+        value = value_type.parse(text)
+        low, high = value_type.bounds()
         outside = (low is not None and value < low) or (high is not None and value > high)  # type: ignore[operator]
     except (ValueError, TypeError) as error:
         raise ValueError(f"{where}: {error}") from error
@@ -154,14 +156,16 @@ def _check_expect(binding: Binding, expect: Mapping[str, str]) -> None:
         raise ValueError(f"expect exactly these outputs: {', '.join(binding.outputs)}")
     for name, value_type in binding.outputs.items():
         try:
-            parse_value(value_type, expect[name])
+            value_type.parse(expect[name])
         except ValueError as error:
             raise ValueError(f"expected {name}: {error}") from error
 
 
 def _new_id(root: Path, spec: str, ledger: Ledger) -> str:
     """Never an id a record has, or a recorded failure has named."""
-    used = {record.id for record in (*ledger.clauses, *ledger.examples, *ledger.invariants, *ledger.decisions)}
+    used = {
+        record.id for record in (*ledger.clauses, *ledger.examples, *ledger.invariants, *ledger.decisions)
+    }
     try:
         for entry in load_failures(failures_path(root, spec)):
             used |= {entry.clause, *entry.failed, *entry.deleted}
@@ -193,7 +197,9 @@ def _run(root: Path, spec: str, clause: str, example_id: str, runner: Runner | N
     try:
         checks = check_project(root, runner=runner)
     except Exception as error:  # noqa: BLE001  the example is already written: whatever went wrong, say it is saved
-        return ExampleOutcome(example_id, NOT_RUN, f"the example is saved, but the check did not finish: {error}")
+        return ExampleOutcome(
+            example_id, NOT_RUN, f"the example is saved, but the check did not finish: {error}"
+        )
     mine = next((each for each in checks if each.clause == clause and each.spec in ("", spec)), None)
     if mine is None or mine.result is None:
         return ExampleOutcome(example_id, NOT_RUN, mine.reason if mine else "the clause was not checked")
@@ -204,8 +210,8 @@ def _run(root: Path, spec: str, clause: str, example_id: str, runner: Runner | N
 
 
 class SubmitOnce:
-    """One-use form tokens, so a reload or a double click of the example form writes one example. In memory and
-    bounded: the oldest unused tokens are forgotten, and a restarted page issues fresh ones."""
+    """One-use form tokens, so a reload or a double click of the example form writes one example. In memory
+    and bounded: the oldest unused tokens are forgotten, and a restarted page issues fresh ones."""
 
     LIMIT = 10_000  # a few hundred page views of a project with dozens of bound clauses
 

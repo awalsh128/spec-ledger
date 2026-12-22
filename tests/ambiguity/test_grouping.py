@@ -2,11 +2,17 @@
 
 import pytest
 
-from spec_ledger.ambiguity.grouping import SHRINK_ROUNDS, Split, merge, shrink, simpler_values
+from spec_ledger.ambiguity.grouping import SHRINK_ROUNDS, Split, merge, simpler_values
 from spec_ledger.spec.ledger import Binding
 from spec_ledger.spec.values import ValueType
 
-BINDING = Binding(call="m:f", inputs={"n": ValueType("int", min="0", max="1000")}, outputs={"fee": ValueType("int")}, errors=(), confirmed=None)
+BINDING = Binding(
+    call="m:f",
+    inputs={"n": ValueType("int", min="0", max="1000")},
+    outputs={"fee": ValueType("int")},
+    errors=(),
+    confirmed=None,
+)
 
 
 def split(n, *fees):
@@ -33,18 +39,25 @@ def test_merge_ranks_by_probe_share_then_by_even_split():
 
 def test_shrink_finds_a_simpler_input_that_divides_the_candidates_the_same_way():
     def split_all(inputs):
-        return [split(i["n"], 0, 5 if i["n"] >= 100 else 0) for i in inputs]
+        def split_one(i):
+            n = i["n"]
+            assert isinstance(n, int)
+            return split(n, 0, 5 if n >= 100 else 0)
 
-    small = shrink(split(873, 0, 5), BINDING, [{"n": 50}], split_all)
+        return [split_one(i) for i in inputs]
 
-    assert 100 <= small.inputs["n"] < 873
+    small = split(873, 0, 5).shrink(BINDING, [{"n": 50}], split_all)
+
+    n = small.inputs["n"]
+    assert isinstance(n, int)
+    assert 100 <= n < 873
     assert small.groups == split(873, 0, 5).groups
 
 
 def test_shrink_keeps_the_original_when_nothing_simpler_divides_them():
     original = split(873, 0, 5)
 
-    assert shrink(original, BINDING, [], lambda inputs: [split(i["n"], 0, 0) for i in inputs]) == original
+    assert original.shrink(BINDING, [], lambda inputs: [split(i["n"], 0, 0) for i in inputs]) == original
 
 
 @pytest.mark.parametrize("value", [0, 1, 7, 1000])
@@ -61,7 +74,7 @@ def test_simpler_values_stay_in_the_domain_and_never_return_the_value(value):
 def test_shrink_rejects_an_input_that_loses_a_reading(smaller):
     original = split(873, 0, 5, 10)
 
-    found = shrink(original, BINDING, [], lambda inputs: [split(i["n"], *smaller) for i in inputs])
+    found = original.shrink(BINDING, [], lambda inputs: [split(i["n"], *smaller) for i in inputs])
 
     assert found == original
 
@@ -73,7 +86,7 @@ def test_shrink_rejects_an_input_where_other_fields_differ():
 
     original = split(873, 0, 5)
 
-    assert shrink(original, BINDING, [], other_field) == original
+    assert original.shrink(BINDING, [], other_field) == original
 
 
 # The round cap at three points; one step per round, and two rounds are needed to reach 0 from 2.
@@ -90,7 +103,7 @@ def test_shrink_goes_no_further_than_the_rounds_allowed(rounds, reached):
                 return [Split(each, witness.shown, witness.outputs)]
         return []
 
-    found = shrink(witness, binding, [], one_step_down, rounds=rounds)
+    found = witness.shrink(binding, [], one_step_down, rounds=rounds)
 
     assert found.inputs == {"n": reached}
 

@@ -2,12 +2,12 @@
 
 import pytest
 
-from spec_ledger.judging.checks import binding_hash
-from spec_ledger.spec.ledger import load_ledger
-from spec_ledger.review.proposals import accept_proposal, discard_proposal, discard_proposals, proposed
 from spec_ledger.ambiguity.questions import Question, store_search
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.review.proposals import accept_proposal, discard_proposal, discard_proposals, proposed
+from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.reader import read_spec
-
+from support import first_binding
 
 SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"
 
@@ -34,13 +34,18 @@ QUESTION = Question({"total": "100"}, ({"fee": "0"}, {"fee": "5"}), counts=(2, 1
 @pytest.fixture
 def project(tmp_path):
     (tmp_path / "shipping.md").write_text(SPEC, encoding="utf-8")
-    (tmp_path / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text(
+        "specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8"
+    )
     written = LEDGER.replace("HASH", read_spec(SPEC).clauses[0].hash)
     path = tmp_path / "shipping.ledger.yaml"
     path.write_text(written, encoding="utf-8")
-    digest = binding_hash(load_ledger(path).clauses[0].binding)
+    digest = binding_hash(first_binding(path))
     path.write_text(
-        written.replace("      outputs: { fee: { type: int } }\n", f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n"),
+        written.replace(
+            "      outputs: { fee: { type: int } }\n",
+            f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n",
+        ),
         encoding="utf-8",
     )
     store_search(tmp_path, "shipping.md", "c1", load_ledger(path), [QUESTION])
@@ -63,7 +68,9 @@ def test_accept_proposal_adds_the_block_as_the_next_clause(project):
 def test_accept_proposal_text_sent_with_crlf_line_breaks_is_stored_with_lf(project):
     (block,) = proposed(project, "shipping.md")
 
-    accept_proposal(project, "shipping.md", block.hash, "**WHEN** a fee is set\r\n**THEN** it is not negative")
+    accept_proposal(
+        project, "shipping.md", block.hash, "**WHEN** a fee is set\r\n**THEN** it is not negative"
+    )
 
     assert ledger_of(project).clauses[1].text == "**WHEN** a fee is set\n**THEN** it is not negative"
 

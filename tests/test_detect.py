@@ -1,14 +1,13 @@
 """`init --detect`: what it proposes for each layout, and that it writes only after a yes."""
 
-import pytest
-
-from spec_ledger.cli import main
-from spec_ledger.config import CONFIG_NAME, load_config
 import shutil
 import tomllib
 from pathlib import Path
 
-from spec_ledger.config import parse_config
+import pytest
+
+from spec_ledger.cli import main
+from spec_ledger.config import CONFIG_NAME, load_config, parse_config
 from spec_ledger.detect import KIT_ROOTS, detect, kits_used
 from spec_ledger.kits import SHIPPED_KITS
 
@@ -67,7 +66,9 @@ def test_detect_empty_folder_proposes_nothing_and_says_what_to_pass(tmp_path):
     proposal = detect(tmp_path)
 
     assert proposal.specs == () and proposal.source_roots == ()
-    assert any("--spec" in note for note in proposal.notes) and any("--source" in note for note in proposal.notes)
+    assert any("--spec" in note for note in proposal.notes) and any(
+        "--source" in note for note in proposal.notes
+    )
 
 
 @pytest.mark.parametrize(
@@ -88,7 +89,9 @@ def test_detect_source_root_declared_in_pyproject_is_proposed(tmp_path, pyprojec
 
 
 def test_detect_declared_root_that_is_not_a_folder_inside_the_project_is_dropped(tmp_path):
-    (tmp_path / "pyproject.toml").write_text('[tool.setuptools.packages.find]\nwhere = ["../elsewhere", "/abs", "missing"]\n')
+    (tmp_path / "pyproject.toml").write_text(
+        '[tool.setuptools.packages.find]\nwhere = ["../elsewhere", "/abs", "missing"]\n'
+    )
 
     assert detect(tmp_path).source_roots == ()
 
@@ -233,7 +236,9 @@ def test_main_init_without_detect_or_flags_fails_and_says_why(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("source", ["nonexistent", "../x", "/abs"])
-def test_main_init_detect_source_override_that_is_not_a_folder_inside_the_project_writes_nothing(tmp_path, source):
+def test_main_init_detect_source_override_that_is_not_a_folder_inside_the_project_writes_nothing(
+    tmp_path, source
+):
     project(tmp_path)
 
     exit_code = main(["init", str(tmp_path), "--detect", "--yes", "--source", source])
@@ -247,7 +252,10 @@ def test_main_init_detect_names_the_spec_files_the_patterns_matched(tmp_path, ca
 
     main(["init", str(tmp_path), "--detect", "--yes"])
 
-    assert "match 7 spec file(s): docs/a.md, docs/b.md, docs/c.md, docs/d.md, docs/e.md, ..." in capsys.readouterr().out
+    assert (
+        "match 7 spec file(s): docs/a.md, docs/b.md, docs/c.md, docs/d.md, docs/e.md, ..."
+        in capsys.readouterr().out
+    )
 
 
 def test_main_init_detect_declined_without_a_terminal_says_how_to_write(tmp_path, monkeypatch, capsys):
@@ -268,7 +276,9 @@ def test_detect_public_fixture_at_its_real_path_proposes_a_config_that_loads_it(
 
     proposal = detect(tmp_path)
 
-    config = parse_config(tmp_path, {"specs": list(proposal.specs), "source_roots": list(proposal.source_roots)}, tmp_path)
+    config = parse_config(
+        tmp_path, {"specs": list(proposal.specs), "source_roots": list(proposal.source_roots)}, tmp_path
+    )
     assert config.specs == (path,)
 
 

@@ -112,7 +112,9 @@ def test_load_config_same_file_written_two_ways_is_listed_once(project):
     assert load_config(root).specs == ("b.md", "a.md")
 
 
-@pytest.mark.parametrize(("value", "accepted"), [(-1, False), (0, False), (1, True)], ids=["below", "zero", "one"])
+@pytest.mark.parametrize(
+    ("value", "accepted"), [(-1, False), (0, False), (1, True)], ids=["below", "zero", "one"]
+)
 def test_load_config_limit_must_be_at_least_one(project, value, accepted):
     root = project("[a.md]", "a.md")
     path = root / "spec-ledger.yaml"

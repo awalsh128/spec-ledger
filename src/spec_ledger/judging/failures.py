@@ -5,10 +5,11 @@ A failure is removed only here, by `after_run`. Anything unclear leaves it in pl
 
 import io
 from collections.abc import Callable
-from dataclasses import asdict, dataclass, field, fields, replace
+from dataclasses import dataclass, field, fields, replace
 from datetime import datetime
 from pathlib import Path
 
+from dataclasses_json import DataClassJsonMixin
 from ruamel.yaml import YAML, YAMLError
 
 from spec_ledger.spec.ledger import conflict_marker_problem
@@ -24,7 +25,7 @@ class FailuresError(Exception):
 
 
 @dataclass(frozen=True)
-class Failure:
+class Failure(DataClassJsonMixin):
     """One entry of the failures file: a clause's outstanding failure of one kind of check."""
 
     clause: str
@@ -40,9 +41,44 @@ class Failure:
     env_hash: str
     oracle_version: str
     recorded_at: str
-    passes: dict[str, int] = field(default_factory=dict)  # passing runs in a row, for flaky names
+    passes: dict[str, int] = field(
+        default_factory=dict,
+    )  # passing runs in a row, for flaky names
     # Property failures: for each name, the case sequences that must pass again (Q-40).
     replay: dict[str, list] = field(default_factory=dict)
+
+    def cleared(self, run: "ClauseRun") -> "Failure":
+        """This entry once a later run has cleared what it passed and marked what is gone."""
+        # A run that began before the failure was recorded may have seen older code or records (Q-43).
+        if datetime.fromisoformat(self.recorded_at) >= run.started:
+            return self
+        # A stale example is unused but not gone (Q-184).
+        # A mark already made stays, whatever reuses the id (Q-80).
+        gone = [name for name in self.failed if name not in run.accepted and name not in run.stale]
+        deleted = _joined(self.deleted, gone)
+        entry = replace(self, deleted=deleted)
+        if not run.anchor_matched or run.binding_hash != entry.binding_hash:
+            return entry
+
+        cleared_names = set()
+        passes = dict(entry.passes)
+        for name in entry.failed:
+            if name in run.replay_failed and name in passes:
+                passes[name] = 0  # twenty in a row (Q-75)
+            if name in deleted or run.verdicts.get(name) != "pass":
+                continue
+            if name in entry.flaky:
+                passes[name] = passes.get(name, 0) + 1
+            if name not in entry.flaky or passes[name] >= FLAKY_PASSES_TO_CLEAR:
+                cleared_names.add(name)
+
+        return replace(
+            entry,
+            failed=tuple(name for name in entry.failed if name not in cleared_names),
+            flaky=tuple(name for name in entry.flaky if name not in cleared_names),
+            passes={name: count for name, count in passes.items() if name not in cleared_names},
+            replay={name: stored for name, stored in entry.replay.items() if name not in cleared_names},
+        )
 
 
 @dataclass(frozen=True)
@@ -52,7 +88,10 @@ class ClauseRun:
     clause: str
     started: datetime
     accepted: tuple[str, ...]  # ids of the checks of this kind the clause uses now
-    verdicts: dict[str, str]  # check id to pass | fail | flaky | error, for those that ran to an end
+    verdicts: dict[
+        str,
+        str,
+    ]  # check id to pass | fail | flaky | error, for those that ran to an end
     result: str | None
     detail: str
     binding_hash: str
@@ -62,8 +101,13 @@ class ClauseRun:
     oracle_version: str
     anchor_matched: bool
     kind: str = EXAMPLES
-    sequences: dict[str, dict] = field(default_factory=dict)  # a new failing sequence for each name
-    replay_failed: tuple[str, ...] = ()  # names whose stored sequences did not pass again
+    sequences: dict[str, dict] = field(
+        default_factory=dict,
+    )  # a new failing sequence for each name
+    replay_failed: tuple[
+        str,
+        ...,
+    ] = ()  # names whose stored sequences did not pass again
     stale: tuple[str, ...] = ()  # examples of stale picks: unused, but not gone (Q-184)
     build_hash: str = ""  # of the compiled output that ran; kept in the evidence only
 
@@ -72,18 +116,26 @@ def after_run(entry: Failure | None, run: ClauseRun, now: datetime) -> Failure |
     """The clause's entry once this run is applied to it; None when nothing is left."""
     newly_failed = tuple(name for name, verdict in run.verdicts.items() if verdict != "pass")
     if entry is not None:
-        entry = _clear(entry, run)
+        entry = entry.cleared(run)
     if not newly_failed:
         return entry if entry and entry.failed else None
 
     failed = _joined(entry.failed if entry else (), newly_failed)
-    flaky = _joined(entry.flaky if entry else (), [n for n in newly_failed if run.verdicts[n] == "flaky"])
-    passes = {**(entry.passes if entry else {}), **{name: 0 for name in newly_failed if name in flaky}}
+    flaky = _joined(
+        entry.flaky if entry else (),
+        [n for n in newly_failed if run.verdicts[n] == "flaky"],
+    )
+    passes = {
+        **(entry.passes if entry else {}),
+        **{name: 0 for name in newly_failed if name in flaky},
+    }
     replay = dict(entry.replay) if entry else {}
     for name, sequence in run.sequences.items():
         stored = replay.get(name, [])
         replay[name] = stored if sequence in stored else [*stored, sequence]
 
+    if run.result is None:
+        raise ValueError(f"{run.clause}: a run with failing verdicts has no result")
     return Failure(
         clause=run.clause,
         kind=run.kind,
@@ -101,38 +153,6 @@ def after_run(entry: Failure | None, run: ClauseRun, now: datetime) -> Failure |
         recorded_at=now.isoformat(),
         passes=passes,
         replay=replay,
-    )
-
-
-def _clear(entry: Failure, run: ClauseRun) -> Failure:
-    # A run that began before the failure was recorded may have seen older code or records (Q-43).
-    if datetime.fromisoformat(entry.recorded_at) >= run.started:
-        return entry
-    # A stale example is unused but not gone (Q-184). A mark already made stays, whatever reuses the id (Q-80).
-    gone = [name for name in entry.failed if name not in run.accepted and name not in run.stale]
-    deleted = _joined(entry.deleted, gone)
-    entry = replace(entry, deleted=deleted)
-    if not run.anchor_matched or run.binding_hash != entry.binding_hash:
-        return entry
-
-    cleared = set()
-    passes = dict(entry.passes)
-    for name in entry.failed:
-        if name in run.replay_failed and name in passes:
-            passes[name] = 0  # twenty in a row (Q-75)
-        if name in deleted or run.verdicts.get(name) != "pass":
-            continue
-        if name in entry.flaky:
-            passes[name] = passes.get(name, 0) + 1
-        if name not in entry.flaky or passes[name] >= FLAKY_PASSES_TO_CLEAR:
-            cleared.add(name)
-
-    return replace(
-        entry,
-        failed=tuple(name for name in entry.failed if name not in cleared),
-        flaky=tuple(name for name in entry.flaky if name not in cleared),
-        passes={name: count for name, count in passes.items() if name not in cleared},
-        replay={name: stored for name, stored in entry.replay.items() if name not in cleared},
     )
 
 
@@ -163,7 +183,14 @@ def load_failures(path: Path) -> tuple[Failure, ...]:
         if len({(entry.clause, entry.kind) for entry in entries}) != len(entries):
             raise ValueError("two entries for one clause; merge them by hand")
         return entries
-    except (OSError, UnicodeDecodeError, YAMLError, ValueError, TypeError, AttributeError) as error:
+    except (
+        OSError,
+        UnicodeDecodeError,
+        YAMLError,
+        ValueError,
+        TypeError,
+        AttributeError,
+    ) as error:
         raise FailuresError(f"{path}: not a failures file: {error}") from error
 
 
@@ -201,7 +228,10 @@ def _is_sequence(value: object) -> bool:
     return isinstance(cases, list) and bool(cases) and all(isinstance(case, dict) for case in cases)
 
 
-def update_failures(path: Path, change: Callable[[tuple[Failure, ...]], tuple[Failure, ...]]) -> None:
+def update_failures(
+    path: Path,
+    change: Callable[[tuple[Failure, ...]], tuple[Failure, ...]],
+) -> None:
     """Apply `change` to what the file holds now. A damaged file raises and is left as it is."""
     with locked(path.parent):
         before = load_failures(path)
@@ -212,12 +242,12 @@ def update_failures(path: Path, change: Callable[[tuple[Failure, ...]], tuple[Fa
         output = io.StringIO()
         yaml = YAML(typ="safe", pure=True)
         yaml.default_flow_style = False
-        yaml.sort_base_mapping_type_on_output = False
+        yaml.sort_base_mapping_type_on_output = False  # pyright: ignore[reportAttributeAccessIssue]
         yaml.allow_unicode = True
         yaml.dump({"version": int(FORMAT_VERSION), "failures": entries}, output)
         replace_file(path, output.getvalue())
 
 
 def _plain(entry: Failure) -> dict:
-    values = asdict(entry)
+    values = entry.to_dict()
     return {name: list(value) if isinstance(value, tuple) else value for name, value in values.items()}

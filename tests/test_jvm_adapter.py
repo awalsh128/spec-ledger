@@ -6,6 +6,7 @@ import shutil
 import subprocess
 
 import pytest
+
 from spec_ledger.kits import kit_directory, load_kit
 
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
@@ -78,12 +79,14 @@ def call_shape(tmp_path, function, value, outputs):
         "inputs": {"value": value},
         "outputs": outputs,
     }
+    image = load_kit(kit).image
+    assert image is not None
     done = subprocess.run(
         [
             "docker", "run", "--rm", "-i", "--pull", "never", "--network", "none", "--read-only",
             "--tmpfs", "/tmp", "--user", "65534:65534",
             "-v", f"{root}:/source:ro", "-v", f"{kit}:/kit:ro",
-            load_kit(kit).image, "sh", "-c",
+            image, "sh", "-c",
             "javac -nowarn -parameters -d /tmp/classes /source/com/example/Shapes.java "
             '&& exec java -cp /tmp/classes /kit/adapter.java "$0"',
             json.dumps(settings),

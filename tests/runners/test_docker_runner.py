@@ -4,12 +4,11 @@ import io
 import subprocess
 
 import pytest
-from support import Project
 
 from spec_ledger.config import load_config
 from spec_ledger.runners.docker_runner import OUTPUT_LIMIT, STARTED, DockerRunner
 from spec_ledger.runners.runner import Seeds
-
+from support import Project
 
 LIMIT = 100
 
@@ -25,7 +24,9 @@ class FakeProcess:
         return 0
 
 
-@pytest.mark.parametrize(("size", "stopped"), [(LIMIT - 1, False), (LIMIT, False), (LIMIT + 1, True)], ids=["below", "at", "above"])
+@pytest.mark.parametrize(
+    ("size", "stopped"), [(LIMIT - 1, False), (LIMIT, False), (LIMIT + 1, True)], ids=["below", "at", "above"]
+)
 def test_run_output_longer_than_the_cap_stops_the_run(tmp_path, monkeypatch, size, stopped):
     (tmp_path / "src").mkdir()
     (tmp_path / "a.md").write_text("A.\n", encoding="utf-8")

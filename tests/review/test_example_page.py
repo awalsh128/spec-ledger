@@ -1,10 +1,9 @@
-"""The example form on the Clauses view: what it shows, escapes and logs. The rules for what an example may say
-are the oracle's (tests/oracle/test_example_form.py)."""
+"""The example form on the Clauses view: what it shows, escapes and logs. The rules for what an example may
+say are the oracle's (tests/oracle/test_example_form.py)."""
 
 import re
 
-from test_server import ledger_of, page, project  # noqa: F401  (the demo project and its page)
-
+from review.test_server import ledger_of
 from spec_ledger.review.examples import SubmitOnce, add_example, example_form
 
 
@@ -26,14 +25,20 @@ def test_page_clauses_view_shows_no_value_in_any_example_box(page):
 def test_page_example_with_a_blank_expected_value_is_refused_and_nothing_is_written(page, project):
     before = (project / "shipping.ledger.yaml").read_text(encoding="utf-8")
 
-    status, body = page("/example/add", {"spec": "shipping.md", "clause": "c1", "given.total": "50", "expect.fee": "", "expect.raises": ""})
+    status, body = page(
+        "/example/add",
+        {"spec": "shipping.md", "clause": "c1", "given.total": "50", "expect.fee": "", "expect.raises": ""},
+    )
 
     assert status == 400 and "type the expected value of fee" in body
     assert (project / "shipping.ledger.yaml").read_text(encoding="utf-8") == before
 
 
 def test_page_example_with_an_unused_error_box_is_judged_on_its_outputs_alone(page):
-    _, body = page("/example/add", {"spec": "shipping.md", "clause": "c1", "given.total": "50", "expect.fee": "0", "expect.raises": " "})
+    _, body = page(
+        "/example/add",
+        {"spec": "shipping.md", "clause": "c1", "given.total": "50", "expect.fee": "0", "expect.raises": " "},
+    )
 
     assert "not both" not in body  # the empty raises box is not an expectation
 
@@ -45,7 +50,9 @@ def test_example_form_describes_each_field_by_its_declared_type(project):
 
 
 def test_page_example_value_longer_than_the_limit_is_refused(page, project):
-    status, body = page("/example/add", {"spec": "shipping.md", "clause": "c1", "given.total": "5" * 1001, "expect.fee": "0"})
+    status, body = page(
+        "/example/add", {"spec": "shipping.md", "clause": "c1", "given.total": "5" * 1001, "expect.fee": "0"}
+    )
 
     assert status == 400 and "longer than 1000" in body
 
@@ -83,14 +90,14 @@ def test_submit_once_forgets_the_oldest_unused_tokens_past_its_limit():
 
 
 def test_page_example_form_carries_a_fresh_token_each_time_it_is_drawn(page):
-    tokens = [re.search(r'name="nonce" value="([^"]+)"', page("/clauses")[1]).group(1) for _ in range(2)]
+    tokens = [_nonce(page("/clauses")[1]) for _ in range(2)]
 
     assert tokens[0] != tokens[1]
 
 
 def test_page_example_submitted_twice_with_one_form_is_written_once(page, project):
     _, form = page("/clauses")
-    nonce = re.search(r'name="nonce" value="([^"]+)"', form).group(1)
+    nonce = _nonce(form)
     fields = {"spec": "shipping.md", "clause": "c1", "given.total": "50", "expect.fee": "0", "nonce": nonce}
 
     first, _ = page("/example/add", fields)
@@ -101,14 +108,16 @@ def test_page_example_submitted_twice_with_one_form_is_written_once(page, projec
 
 
 def test_page_example_without_a_token_is_still_accepted_for_a_script(page, project):
-    status, _ = page("/example/add", {"spec": "shipping.md", "clause": "c1", "given.total": "50", "expect.fee": "0"})
+    status, _ = page(
+        "/example/add", {"spec": "shipping.md", "clause": "c1", "given.total": "50", "expect.fee": "0"}
+    )
 
     assert status == 200
 
 
 def test_page_refused_example_leaves_its_form_usable_for_the_corrected_values(page, project):
     _, form = page("/clauses")
-    nonce = re.search(r'name="nonce" value="([^"]+)"', form).group(1)
+    nonce = _nonce(form)
     base = {"spec": "shipping.md", "clause": "c1", "given.total": "50", "nonce": nonce}
 
     refused, _ = page("/example/add", {**base, "expect.fee": "lots"})
@@ -116,3 +125,10 @@ def test_page_refused_example_leaves_its_form_usable_for_the_corrected_values(pa
 
     assert (refused, accepted) == (400, 200)
     assert len(ledger_of(project).examples) == 1
+
+
+def _nonce(form: str) -> str:
+    """The one-use token the example form carries."""
+    found = re.search(r'name="nonce" value="([^"]+)"', form)
+    assert found is not None
+    return found.group(1)

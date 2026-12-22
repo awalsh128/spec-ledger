@@ -4,7 +4,7 @@ import pytest
 
 from spec_ledger.spec.reader import anchor_states, ensure_readable, read_spec, spec_unreadable
 
-SPECS_DIR = Path(__file__).parent / "fixtures" / "specs"
+SPECS_DIR = Path(__file__).parent.parent / "fixtures" / "specs"
 FIXTURE_SPECS = sorted(SPECS_DIR.glob("*/spec.md"))
 
 
@@ -172,7 +172,10 @@ def test_read_spec_lead_in_paragraph_with_a_colon_is_context_for_its_list(lead_i
 
 @pytest.mark.parametrize(
     "between",
-    [pytest.param("- old\n* used\n", id="marker-change"), pytest.param("<!-- note -->\n\n- used\n", id="comment")],
+    [
+        pytest.param("- old\n* used\n", id="marker-change"),
+        pytest.param("<!-- note -->\n\n- used\n", id="comment"),
+    ],
 )
 def test_read_spec_lead_in_reaches_a_list_split_by_markers_or_comments(between):
     reading = read_spec(f"Refused when:\n\n{between}")
@@ -285,6 +288,7 @@ def test_spec_unreadable_a_spec_that_is_not_utf_8_names_its_path_and_the_problem
 
     message = spec_unreadable(tmp_path, "a.md")
 
+    assert message is not None
     assert message.startswith(str(tmp_path / "a.md"))
     assert "cannot be read" in message
 
@@ -299,11 +303,11 @@ def test_ensure_readable_raises_value_error_with_the_same_message(tmp_path):
 def test_spec_unreadable_a_broken_link_is_not_gone(tmp_path):
     (tmp_path / "a.md").symlink_to(tmp_path / "elsewhere.md")
 
-    assert "cannot be read" in spec_unreadable(tmp_path, "a.md")
+    assert "cannot be read" in str(spec_unreadable(tmp_path, "a.md"))
 
 
 def test_spec_unreadable_a_missing_folder_is_not_gone(tmp_path):
-    assert "cannot be read" in spec_unreadable(tmp_path, "docs/a.md")
+    assert "cannot be read" in str(spec_unreadable(tmp_path, "docs/a.md"))
 
 
 def test_ensure_readable_a_gone_spec_is_refused_unless_missing_is_allowed(tmp_path):
@@ -311,4 +315,3 @@ def test_ensure_readable_a_gone_spec_is_refused_unless_missing_is_allowed(tmp_pa
         ensure_readable(tmp_path, "gone.md")
 
     ensure_readable(tmp_path, "gone.md", allow_missing=True)
-

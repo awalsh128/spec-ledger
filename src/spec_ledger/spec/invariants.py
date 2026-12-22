@@ -50,7 +50,8 @@ class ParsedInvariant:
 
     def evaluate(self, inputs: dict[str, object], outputs: dict[str, object]) -> bool:
         """Whether it holds for one case, which must hold every field the text names.
-        Raises InvariantError when that cannot be decided."""
+        Raises InvariantError when that cannot be decided.
+        """
         values = {"input": inputs, "output": outputs}
         scope = {name: _exact(values[side][field]) for name, (side, field) in self.names.items()}
         try:
@@ -58,8 +59,17 @@ class ParsedInvariant:
                 context.prec = PRECISION
                 context.traps[Overflow] = True
                 result = _value(self.tree, self.source, scope)
-        except (ArithmeticError, DecimalException, TypeError, ValueError, RecursionError, MemoryError) as error:
-            raise InvariantError(f"cannot be evaluated: {type(error).__name__}: {error}") from error
+        except (
+            ArithmeticError,
+            DecimalException,
+            TypeError,
+            ValueError,
+            RecursionError,
+            MemoryError,
+        ) as error:
+            raise InvariantError(
+                f"cannot be evaluated: {type(error).__name__}: {error}",
+            ) from error
         if not isinstance(result, bool):
             raise InvariantError("the result is not true or false")
         return result
@@ -67,7 +77,8 @@ class ParsedInvariant:
 
 def parse_invariant(text: str, binding: Binding) -> ParsedInvariant:
     """Raises InvariantError for text outside the language, naming a field the binding does not have, or
-    not true or false."""
+    not true or false.
+    """
     names = {name: ("input", name) for name in binding.inputs}
     for name in binding.outputs:
         written = f"{OUTPUT_PREFIX}{name}" if name in binding.inputs else name
@@ -133,8 +144,10 @@ def _value(node: ast.expr, source: str, scope: dict) -> object:
             return value
         case ast.Constant(value=float()):
             # From the text, so 0.1 means one tenth and not the nearest float.
-            return Decimal(ast.get_source_segment(source, node).replace("_", ""))
-        case ast.Constant(value=value):
+            segment = ast.get_source_segment(source, node)
+            assert segment is not None  # parsed from this source, so the node has a position
+            return Decimal(segment.replace("_", ""))
+        case ast.Constant(value=int() as value):  # parsing admits no other constant
             return Decimal(value)
         case ast.Name(id=name):
             return scope[name]
@@ -159,13 +172,21 @@ def _value(node: ast.expr, source: str, scope: dict) -> object:
         case ast.Call(func=ast.Name(id=function), args=args):
             values = [_present(_value(arg, source, scope)) for arg in args]
             # min and max compare their arguments, so the rule for a written number applies here too.
-            floating = next((value for value in values if isinstance(value, float)), None)
-            values = [_beside(value, floating, arg) for value, arg in zip(values, args)]
+            floating = next(
+                (value for value in values if isinstance(value, float)),
+                None,
+            )
+            values = [_beside(value, floating, arg) for value, arg in zip(values, args, strict=True)]
             result = FUNCTIONS[function](*values)
             return _exact(result)
 
 
-def _compare(sides: list[ast.expr], ops: list[ast.cmpop], source: str, scope: dict) -> bool:
+def _compare(
+    sides: list[ast.expr],
+    ops: list[ast.cmpop],
+    source: str,
+    scope: dict,
+) -> bool:
     """A chain such as `0 <= x <= 1`, stopping at the first part that does not hold."""
     first = _present(_value(sides[0], source, scope))
     for position, op in enumerate(ops):
@@ -215,13 +236,13 @@ def _kind(value: object) -> type:
     return Decimal if isinstance(value, float) else type(value)
 
 
-def _number(value: object) -> object:
-    if type(value) not in (Decimal, float):
-        raise InvariantError("arithmetic takes numbers")
-    return value
+def _number(value: object) -> Decimal | float:
+    if type(value) is Decimal or type(value) is float:
+        return value
+    raise InvariantError("arithmetic takes numbers")
 
 
-def _finite(value: object) -> object:
+def _finite(value: Decimal | float) -> Decimal | float:
     finite = value.is_finite() if isinstance(value, Decimal) else math.isfinite(value)
     if not finite:
         raise InvariantError("an intermediate value is not finite")

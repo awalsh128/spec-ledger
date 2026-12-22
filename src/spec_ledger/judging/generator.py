@@ -10,7 +10,7 @@ import random
 from decimal import Decimal
 
 from spec_ledger.spec.ledger import Binding
-from spec_ledger.spec.values import bounds, EMPTY_SPELLINGS, ValueType
+from spec_ledger.spec.values import EMPTY_SPELLINGS, Value, ValueType
 
 CASE_COUNT = 200  # leaves room for refused cases above the 100 a pass needs (Q-20)
 SMALL_DOMAIN = 100  # a smaller domain is listed in full (Q-30)
@@ -20,7 +20,11 @@ EDGE_SHARE = 0.2  # how often a bound or another telling value is chosen
 ALPHABET = "abcXYZ019 _-.,'\"\\/\t\néß漢é🙂"
 
 
-def generate_cases(binding: Binding, seed: int, count: int = CASE_COUNT) -> list[dict[str, object]]:
+def generate_cases(
+    binding: Binding,
+    seed: int,
+    count: int = CASE_COUNT,
+) -> list[dict[str, object]]:
     """Up to `count` distinct inputs; fewer when the domain does not hold that many."""
     source = random.Random(seed)
     cases: dict[str, dict] = {}
@@ -47,15 +51,17 @@ def list_domain(binding: Binding) -> list[dict[str, object]] | None:
         if total >= SMALL_DOMAIN:
             return None
         choices.append(values)
-    return [dict(zip(binding.inputs, combination)) for combination in itertools.product(*choices)]
+    return [
+        dict(zip(binding.inputs, combination, strict=True)) for combination in itertools.product(*choices)
+    ]
 
 
 class _EmptyDomain(Exception):
     pass
 
 
-def _bounds(value_type: ValueType) -> tuple[object, object]:
-    low, high = bounds(value_type)
+def _bounds(value_type: ValueType) -> tuple[Value, Value]:
+    low, high = value_type.bounds()
     return low, high
 
 
@@ -68,7 +74,9 @@ def _units(value_type: ValueType) -> tuple[int, int]:
     low, high = _bounds(value_type)
     match value_type.name:
         case "date":
-            return (low or datetime.date(1900, 1, 1)).toordinal(), (high or datetime.date(2100, 1, 1)).toordinal()
+            return (low or datetime.date(1900, 1, 1)).toordinal(), (
+                high or datetime.date(2100, 1, 1)
+            ).toordinal()
         case "int":
             scale = 1
         case _:
@@ -88,7 +96,7 @@ def _ceiling(number: Decimal) -> int:
     return int(number.to_integral_value(rounding="ROUND_CEILING"))
 
 
-def _from_units(value_type: ValueType, units: int) -> object:
+def _from_units(value_type: ValueType, units: int) -> Value:
     match value_type.name:
         case "int":
             return units
@@ -100,7 +108,7 @@ def _from_units(value_type: ValueType, units: int) -> object:
             return float(Decimal(units).scaleb(-_scale(value_type)))
 
 
-def _draw_steps(value_type: ValueType, source: random.Random) -> object:
+def _draw_steps(value_type: ValueType, source: random.Random) -> Value:
     first, last = _units(value_type)
     if first > last:
         raise _EmptyDomain
@@ -117,7 +125,7 @@ def _draw_steps(value_type: ValueType, source: random.Random) -> object:
     return _from_units(value_type, units)
 
 
-def _draw(value_type: ValueType, source: random.Random) -> object:
+def _draw(value_type: ValueType, source: random.Random) -> Value:
     match value_type.name:
         case "bool":
             return source.random() < 0.5
@@ -130,17 +138,21 @@ def _draw(value_type: ValueType, source: random.Random) -> object:
         case "str":
             return "".join(source.choice(ALPHABET) for _ in range(source.choice((0, 1, 2, 3, 5, 8, 13, 40))))
         case "datetime":
-            moment = datetime.datetime(2000, 1, 1) + datetime.timedelta(seconds=source.randrange(-(10**9), 10**9))
-            offset = datetime.timedelta(minutes=source.choice((0, 60, -300, 330, 765, -720)))
+            moment = datetime.datetime(2000, 1, 1) + datetime.timedelta(
+                seconds=source.randrange(-(10**9), 10**9),
+            )
+            offset = datetime.timedelta(
+                minutes=source.choice((0, 60, -300, 330, 765, -720)),
+            )
             return moment.replace(tzinfo=datetime.timezone(offset))
         case "list":
-            return [_draw(value_type.items, source) for _ in range(source.choice((0, 1, 2, 3, 5)))]
+            return [_draw(value_type.item_type, source) for _ in range(source.choice((0, 1, 2, 3, 5)))]
         case "record":
             return {name: _draw(part, source) for name, part in value_type.fields.items()}
         case _:  # optional
             if source.random() < EDGE_SHARE:
                 return None
-            value = _draw(value_type.of, source)
+            value = _draw(value_type.inner_type, source)
             # The ledger reads these spellings as absent, so a stored case could not be replayed.
             return None if value in EMPTY_SPELLINGS else value
 
@@ -161,13 +173,14 @@ def _list_values(value_type: ValueType) -> list | None:
                 return None
             return [_from_units(value_type, units) for units in range(first, last + 1)]
         case "optional":
-            values = _list_values(value_type.of)
+            values = _list_values(value_type.inner_type)
             return None if values is None else [None, *values]
         case "record":
             parts = [_list_values(part) for part in value_type.fields.values()]
-            if any(part is None for part in parts) or _product_size(parts) >= SMALL_DOMAIN:
+            listed = [part for part in parts if part is not None]
+            if len(listed) < len(parts) or _product_size(listed) >= SMALL_DOMAIN:
                 return None
-            return [dict(zip(value_type.fields, each)) for each in itertools.product(*parts)]
+            return [dict(zip(value_type.fields, each, strict=True)) for each in itertools.product(*listed)]
         case _:
             return None
 
@@ -179,8 +192,8 @@ def _product_size(parts: list[list]) -> int:
     return size
 
 
-def to_written(value: object) -> object:
-    """A value in the text form a ledger would hold it in, so `parse_value` reads it back."""
+def to_written(value: Value) -> Value:
+    """A value in the text form a ledger would hold it in, so `ValueType.parse` reads it back."""
     match value:
         case None:
             return "null"
@@ -196,4 +209,3 @@ def to_written(value: object) -> object:
             return {name: to_written(part) for name, part in value.items()}
         case _:
             return str(value)
-

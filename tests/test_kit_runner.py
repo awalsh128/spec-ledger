@@ -6,10 +6,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
-from spec_ledger.kits import kit_directory, load_kit
-from spec_ledger.runners.kit_runner import COMPILE_MEMORY_MB, kit_compile_command, kit_run_command
 
 from spec_ledger.config import load_config
+from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.runners import docker_runner
 from spec_ledger.runners.docker_runner import (
     BUILD_RETRY_SECONDS,
@@ -19,6 +18,7 @@ from spec_ledger.runners.docker_runner import (
     STARTED,
     DockerRunner,
 )
+from spec_ledger.runners.kit_runner import COMPILE_MEMORY_MB, kit_compile_command, kit_run_command
 from spec_ledger.runners.runner import CannotStart, Seeds
 
 
@@ -145,7 +145,8 @@ def test_a_failed_compile_reports_the_kit_scripts_own_line_over_an_earlier_error
         runner.run(["{}"], Seeds(random=1, hash=1))
 
     assert str(raised.value) == (
-        "the code did not compile: CMake Error at CMakeLists.txt:5 (message): the project has 2 library targets"
+        "the code did not compile: CMake Error at CMakeLists.txt:5 (message): "
+        "the project has 2 library targets"
     )
 
 
@@ -316,12 +317,15 @@ class FakeFinished:
     status = 0
 
 
-# --- a kit that builds with the project's own build file -----------------------------------------------------
+# --- a kit that builds with the project's own build file
+# -----------------------------------------------------
 
 
 @pytest.fixture
 def cmake_project(tmp_path):
-    """A CMake project with CMake files in a subfolder, in a folder CMake generated, and in an installed package."""
+    """A CMake project with CMake files in a subfolder, in a folder CMake generated, and in an installed
+    package.
+    """
     files = {
         "CMakeLists.txt": "project(shop)\n",
         "src/CMakeLists.txt": "add_library(shop shop.cpp)\n",
@@ -346,7 +350,9 @@ def image_contexts(monkeypatch):
     def run(command, **kwargs):
         if command[:2] == ["docker", "build"]:
             context = Path(command[-1])
-            contexts.append({path.relative_to(context).as_posix() for path in context.rglob("*") if path.is_file()})
+            contexts.append(
+                {path.relative_to(context).as_posix() for path in context.rglob("*") if path.is_file()}
+            )
         return subprocess.CompletedProcess(command, 0, b"", b"")
 
     monkeypatch.setattr(subprocess, "run", run)
@@ -364,7 +370,11 @@ def test_cmake_image_gets_the_projects_cmake_files_and_none_of_its_sources(cmake
         runner.environment_hash()
 
     project_files = {name for name in contexts[0] if name.startswith("project/")}
-    assert project_files == {"project/CMakeLists.txt", "project/src/CMakeLists.txt", "project/src/config.h.in"}
+    assert project_files == {
+        "project/CMakeLists.txt",
+        "project/src/CMakeLists.txt",
+        "project/src/config.h.in",
+    }
 
 
 def test_cmake_image_of_a_project_built_in_its_own_top_folder_still_gets_its_cmake_files(

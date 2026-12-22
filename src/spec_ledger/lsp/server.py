@@ -68,27 +68,33 @@ class SpecLedgerServer(LanguageServer):
         try:
             self.report = await asyncio.to_thread(report_project, root)
         except (ConfigError, OSError) as error:
-            self.window_log_message(types.LogMessageParams(type=types.MessageType.Warning, message=str(error)))
+            self.window_log_message(
+                types.LogMessageParams(type=types.MessageType.Warning, message=str(error))
+            )
             return
         for uri in list(self.workspace.text_documents):
             self.publish(uri)
         self.workspace_code_lens_refresh(None)
 
     def publish(self, uri: str) -> None:
-        """The report's diagnostics for the spec at `uri`, with the warnings of its unsaved edits, and its clause
-        statuses for clients that mark the gutter."""
-        spec = self.spec_of(uri)
-        if spec is None:
+        """The report's diagnostics for the spec at `uri`, with the warnings of its unsaved edits, and its
+        clause statuses for clients that mark the gutter."""
+        spec, root = self.spec_of(uri), self.root
+        if spec is None or root is None:
             return
-        diagnostics = view.report_diagnostics(self.report, spec, self.root)
+        diagnostics = view.report_diagnostics(self.report, spec, root)
         diagnostics += view.edit_diagnostics(self._edits(uri, spec), self.report, spec)
-        self.text_document_publish_diagnostics(types.PublishDiagnosticsParams(uri=uri, diagnostics=diagnostics))
+        self.text_document_publish_diagnostics(
+            types.PublishDiagnosticsParams(uri=uri, diagnostics=diagnostics)
+        )
         self.protocol.notify(view.STATUSES, view.spec_statuses(self.report, spec, uri))
 
     def _edits(self, uri: str, spec: str) -> tuple[ClauseEdit, ...]:
         """How the editor's text of the spec changes its clauses against the saved file; none when the
         ledger or the saved file cannot be read."""
         root = self.root
+        if root is None:
+            return ()
         try:
             clauses = load_ledger(ledger_path(root, spec)).clauses
             saved = (root / spec).read_text(encoding="utf-8")

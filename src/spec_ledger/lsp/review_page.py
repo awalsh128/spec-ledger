@@ -28,7 +28,9 @@ class ReviewPage:
         atexit.register(self.stop)
 
     def url_for(self, spec: str | None = None, clause: str | None = None) -> str:
-        """The page's address, scrolled to the clause when one is given. Raises OSError when it cannot start."""
+        """The page's address, scrolled to the clause when one is given. Raises OSError when it cannot
+        start.
+        """
         url = self._started()
         return f"{url}#{clause_anchor(spec, clause)}" if spec and clause else url
 
@@ -55,5 +57,6 @@ class ReviewPage:
             process.kill()
             process.wait()
             raise OSError(f"the review page did not start: {first.strip() or 'no output'}")
-        self._process, self._url = process, first.removeprefix(REVIEW_URL_PREFIX).strip()
-        return self._url
+        url = first.removeprefix(REVIEW_URL_PREFIX).strip()
+        self._process, self._url = process, url
+        return url

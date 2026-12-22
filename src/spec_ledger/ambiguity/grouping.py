@@ -5,10 +5,10 @@ from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
-from typing import NamedTuple
+from typing import Any, NamedTuple, cast
 
 from spec_ledger.spec.ledger import Binding
-from spec_ledger.spec.values import bounds, ValueType
+from spec_ledger.spec.values import ValueType
 
 SHRINK_ROUNDS = 20
 
@@ -61,8 +61,37 @@ class Split:
     def readings(self) -> list[ReadingGroup]:
         """(shown, output, candidates), the most supported first."""
         counts = Counter(s for s in self.shown if s is not None)
-        outputs = dict(zip(self.shown, self.outputs))
-        return [ReadingGroup(s, outputs[s], n) for s, n in sorted(counts.items(), key=lambda c: (-c[1], c[0]))]
+        outputs: dict[str, dict] = {}
+        for shown, output in zip(self.shown, self.outputs, strict=False):
+            if shown is not None and output is not None:
+                outputs[shown] = output
+        return [
+            ReadingGroup(s, outputs[s], n) for s, n in sorted(counts.items(), key=lambda c: (-c[1], c[0]))
+        ]
+
+    @property
+    def length(self) -> tuple[int, str]:
+        """How long the inputs read, then the text itself, so the shorter of two sorts first."""
+        text = repr(sorted(self.inputs.items()))
+        return len(text), text
+
+    def shrink(
+        self,
+        binding: Binding,
+        examples: list[dict],
+        split_all: Callable[[list[dict]], list["Split"]],
+        rounds: int = SHRINK_ROUNDS,
+    ) -> "Split":
+        """A simpler input on which the candidates divide the same way. A local minimum, not a proof."""
+        best = self
+        for _ in range(rounds):
+            before = best
+            for name, value_type in binding.inputs.items():
+                used = [e[name] for e in examples]
+                best = _simplified(best, self, name, value_type, used, split_all)
+            if best is before:
+                break
+        return best
 
 
 @dataclass(frozen=True)
@@ -75,35 +104,21 @@ class Merged:
 
 def merge(splits: list[Split]) -> list[Merged]:
     """One entry for each way of grouping the candidates and set of differing fields, ranked by the
-    share of probes that split that way, then by how evenly the candidates divide."""
+    share of probes that split that way, then by how evenly the candidates divide.
+    """
     alike: dict[tuple, list[Split]] = {}
     for split in splits:
         if split.disagrees:
             alike.setdefault((split.groups, split.differing_fields), []).append(split)
-    merged = [Merged(min(each, key=_length), len(each)) for each in alike.values()]
+    merged = [Merged(min(each, key=lambda split: split.length), len(each)) for each in alike.values()]
     return sorted(
         merged,
-        key=lambda m: (-m.probes, max(n for _, _, n in m.witness.readings()), _length(m.witness)),
+        key=lambda m: (
+            -m.probes,
+            max(n for _, _, n in m.witness.readings()),
+            m.witness.length,
+        ),
     )
-
-
-def shrink(
-    witness: Split,
-    binding: Binding,
-    examples: list[dict],
-    split_all: Callable[[list[dict]], list[Split]],
-    rounds: int = SHRINK_ROUNDS,
-) -> Split:
-    """A simpler input on which the candidates divide the same way. A local minimum, not a proof."""
-    best = witness
-    for _ in range(rounds):
-        before = best
-        for name, value_type in binding.inputs.items():
-            used = [e[name] for e in examples]
-            best = _simplified(best, witness, name, value_type, used, split_all)
-        if best is before:
-            break
-    return best
 
 
 def _simplified(
@@ -125,32 +140,63 @@ def _simplified(
 def simpler_values(value_type: ValueType, value: object, used: list) -> list:
     """Values in the domain strictly simpler than this one, so that shrinking always ends."""
     if value_type.name == "optional":
+        if value_type.of is None:
+            return []
         return [] if value is None else [None, *simpler_values(value_type.of, value, used)]
     match value_type.name:
         case "int" | "decimal" | "float":
             kind = {"int": int, "decimal": Decimal, "float": float}[value_type.name]
-            near = [0, 1, 10, 100, 1000, int(value / 2), int(value), value - 1 if value > 0 else value + 1]
+            if not isinstance(value, int | float | Decimal):
+                return []
+            near = [
+                0,
+                1,
+                10,
+                100,
+                1000,
+                int(value / 2),
+                int(value),
+                value - 1 if value > 0 else value + 1,
+            ]
             choices = [*used, *(kind(n) for n in near)]
         case "bool":
             choices = [False]
         case "str":
+            if not isinstance(value, str):
+                return []
             choices = [*used, "", "a", value[: len(value) // 2], value[:-1]]
         case "list":
+            if not isinstance(value, list):
+                return []
             choices = [[], value[: len(value) // 2], value[1:], value[:-1]]
         case "enum":
             choices = list(value_type.values)
         case "date":
-            choices = [*used, datetime.date(2000, 1, 1), datetime.date(value.year, 1, 1)]
+            if not isinstance(value, datetime.date):
+                return []
+            choices = [
+                *used,
+                datetime.date(2000, 1, 1),
+                datetime.date(value.year, 1, 1),
+            ]
         case _:
             return []
     rank = _simplicity(value_type, used)
-    low, high = bounds(value_type)
+    low, high = value_type.bounds()
     found = []
     for choice in sorted((c for c in choices if c is not None), key=rank):
-        inside = (low is None or choice >= low) and (high is None or choice <= high)
+        inside = _inside_bounds(choice, low, high)
         if inside and rank(choice) < rank(value) and choice not in found:
             found.append(choice)
     return found
+
+
+def _inside_bounds(choice: object, low: object, high: object) -> bool:
+    try:
+        comparable = cast(Any, choice)
+        return (low is None or comparable >= low) and (high is None or comparable <= high)
+    except TypeError:
+        return False
 
 
 def _simplicity(value_type: ValueType, used: list) -> Callable:
@@ -158,17 +204,18 @@ def _simplicity(value_type: ValueType, used: list) -> Callable:
         unused = value not in used
         match value_type.name:
             case "int" | "decimal" | "float":
+                if not isinstance(value, int | float | Decimal):
+                    return unused, 0, 0, False
                 return unused, len(f"{value}".strip("-0.")), abs(value), value < 0
             case "str" | "list":
+                if not isinstance(value, str | list):
+                    return unused, 0, repr(value)
                 return unused, len(value), repr(value)
             case "enum":
-                return 0, value_type.values.index(value)
+                if isinstance(value, str):
+                    return 0, value_type.values.index(value)
+                return 0, len(value_type.values)
             case _:
                 return unused, value
 
     return rank
-
-
-def _length(split: Split) -> tuple:
-    text = repr(sorted(split.inputs.items()))
-    return len(text), text

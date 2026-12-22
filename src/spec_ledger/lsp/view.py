@@ -74,7 +74,11 @@ def clause_statuses(report: Report | None, spec: str) -> list[ClauseStatus]:
 
 def clauses_at(report: Report | None, spec: str, line: int) -> list[ClauseStatus]:
     """The spec's clauses whose block starts on `line` (from 0)."""
-    return [status for status in clause_statuses(report, spec) if status.spec_line and _from_zero(status.spec_line) == line]
+    return [
+        status
+        for status in clause_statuses(report, spec)
+        if status.spec_line and _from_zero(status.spec_line) == line
+    ]
 
 
 def report_diagnostics(report: Report | None, spec: str, root: Path) -> list[types.Diagnostic]:
@@ -103,7 +107,9 @@ def _error_prefixes(spec: str, root: Path) -> tuple[str, ...]:
     return (f"{spec}: ", *(f"{path}:" for path in paths))
 
 
-def edit_diagnostics(changes: tuple[ClauseEdit, ...], report: Report | None, spec: str) -> list[types.Diagnostic]:
+def edit_diagnostics(
+    changes: tuple[ClauseEdit, ...], report: Report | None, spec: str
+) -> list[types.Diagnostic]:
     """A warning for each clause the unsaved edit would change, saying what evidence it would lose."""
     held = {status.clause: status for status in clause_statuses(report, spec)}
     diagnostics = []
@@ -170,7 +176,9 @@ def hover_text(report: Report | None, spec: str, line: int) -> str | None:
 def review_action(spec: str, clause: str) -> types.CodeAction:
     """A code action that opens the clause on the review page."""
     command = types.Command(
-        title=f"Open {clause} on the review page", command=OPEN_REVIEW, arguments=[{"spec": spec, "clause": clause}]
+        title=f"Open {clause} on the review page",
+        command=OPEN_REVIEW,
+        arguments=[{"spec": spec, "clause": clause}],
     )
     return types.CodeAction(title=command.title, kind=types.CodeActionKind.Empty, command=command)
 
@@ -197,10 +205,14 @@ def _label(headline: str) -> str:
 
 
 def _line_range(line: int) -> types.Range:
-    return types.Range(start=types.Position(line=line, character=0), end=types.Position(line=line, character=0))
+    return types.Range(
+        start=types.Position(line=line, character=0), end=types.Position(line=line, character=0)
+    )
 
 
-def _diagnostic(line: int, severity: types.DiagnosticSeverity, message: str, clause: str | None) -> types.Diagnostic:
+def _diagnostic(
+    line: int, severity: types.DiagnosticSeverity, message: str, clause: str | None
+) -> types.Diagnostic:
     return types.Diagnostic(
         range=_line_range(line), severity=severity, message=message, source=SOURCE, code=clause, data=clause
     )

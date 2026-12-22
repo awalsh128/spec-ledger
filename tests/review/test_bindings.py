@@ -1,10 +1,10 @@
 """The binding form: its fields become a binding, and the Clauses view offers and saves it."""
 
 import pytest
-from test_server import SPEC, ledger_of, page, project, serving  # noqa: F401  (fixtures and the demo project)
 
+from review.test_server import ledger_of
 from spec_ledger.review.bindings import binding_from_form, draft_fields, save_binding, suggest_functions
-from spec_ledger.spec.reader import read_spec
+from spec_ledger.spec.ledger import Binding
 
 CLAUSE_TEXT = "Orders of 100 or more ship free."
 FEE_CODE = 'def fee(total: int) -> int:\n    """The shipping fee for an order total."""\n    return 0\n'
@@ -37,7 +37,10 @@ def test_binding_from_form_reads_inputs_outputs_and_errors():
 
     assert binding_from_form(form) == {
         "call": "shipping:fee",
-        "inputs": {"total": {"type": "int", "min": "0", "max": "1000"}, "kind": {"type": "enum", "values": ["a", "b"]}},
+        "inputs": {
+            "total": {"type": "int", "min": "0", "max": "1000"},
+            "kind": {"type": "enum", "values": ["a", "b"]},
+        },
         "outputs": {"fee": {"type": "int"}},
         "errors": ["Bad", "Worse"],
     }
@@ -64,7 +67,11 @@ def test_save_binding_with_a_todo_type_is_refused(unbound):
 
 
 def test_save_binding_with_a_range_the_type_cannot_hold_is_refused(unbound):
-    binding = {"call": "shipping:fee", "inputs": {"total": {"type": "int", "min": "lots"}}, "outputs": {"fee": {"type": "int"}}}
+    binding = {
+        "call": "shipping:fee",
+        "inputs": {"total": {"type": "int", "min": "lots"}},
+        "outputs": {"fee": {"type": "int"}},
+    }
 
     with pytest.raises(ValueError, match="domain of total"):
         save_binding(unbound, "shipping.md", "c1", binding)
@@ -73,7 +80,9 @@ def test_save_binding_with_a_range_the_type_cannot_hold_is_refused(unbound):
 def test_suggest_functions_matches_on_the_name_and_the_docstring(unbound):
     found = suggest_functions(unbound, CLAUSE_TEXT)
 
-    assert [(each.call, each.summary) for each in found] == [("shipping:fee", "The shipping fee for an order total.")]
+    assert [(each.call, each.summary) for each in found] == [
+        ("shipping:fee", "The shipping fee for an order total.")
+    ]
 
 
 def test_suggest_functions_reaches_a_package_function_by_its_dotted_module(unbound):
@@ -99,7 +108,9 @@ def test_page_clauses_view_offers_an_editable_form_for_a_clause_with_no_binding(
 
 
 def test_page_clauses_view_escapes_a_docstring_that_holds_markup(page, unbound):
-    (unbound / "src" / "shipping.py").write_text('def fee(total: int) -> int:\n    """<script>x</script> ship"""\n', encoding="utf-8")
+    (unbound / "src" / "shipping.py").write_text(
+        'def fee(total: int) -> int:\n    """<script>x</script> ship"""\n', encoding="utf-8"
+    )
 
     _, body = page("/clauses")
 
@@ -116,6 +127,7 @@ def test_page_save_from_the_form_fields_writes_an_unconfirmed_binding_and_offers
     status, body = page("/binding/save", fields)
 
     binding = ledger_of(unbound).clauses[0].binding
+    assert isinstance(binding, Binding)
     assert (status, binding.inputs["total"].max, binding.confirmed) == (200, "500", None)
     assert "Confirm binding" in body
 
@@ -128,7 +140,17 @@ def test_page_save_that_is_refused_says_nothing_was_written(page, unbound):
 
 
 def test_page_save_is_logged_without_the_binding(page, unbound):
-    page("/binding/save", {"spec": "shipping.md", "clause": "c1", "call": "shipping:fee", "in.total.type": "int", "out.0.name": "secretname", "out.0.type": "int"})
+    page(
+        "/binding/save",
+        {
+            "spec": "shipping.md",
+            "clause": "c1",
+            "call": "shipping:fee",
+            "in.total.type": "int",
+            "out.0.name": "secretname",
+            "out.0.type": "int",
+        },
+    )
 
     log = (unbound / ".spec-ledger" / "events.jsonl").read_text(encoding="utf-8")
     assert "binding_saved" in log and "secretname" not in log and "shipping:fee" not in log
@@ -155,7 +177,13 @@ def test_save_binding_with_a_placeholder_or_empty_type_is_refused(unbound, input
 
 @pytest.mark.parametrize("names", [("fee", "fee"), ("fee", "")], ids=["duplicate", "blank"])
 def test_binding_from_form_refuses_duplicate_or_blank_output_names(names):
-    form = {"call": ["shipping:fee"], "out.0.name": [names[0]], "out.0.type": ["int"], "out.1.name": [names[1]], "out.1.type": ["int"]}
+    form = {
+        "call": ["shipping:fee"],
+        "out.0.name": [names[0]],
+        "out.0.type": ["int"],
+        "out.1.name": [names[1]],
+        "out.1.type": ["int"],
+    }
 
     with pytest.raises(ValueError, match="output"):
         binding_from_form(form)
@@ -175,7 +203,9 @@ def test_suggest_functions_skips_a_source_file_that_is_a_link_out_of_the_root(un
     assert all(not each.call.startswith("linked:") for each in suggest_functions(unbound, "ship order"))
 
 
-GO_FEE_CODE = "package rates\n\n// Fee is the shipping fee for an order total.\nfunc Fee(total int) int { return 0 }\n"
+GO_FEE_CODE = (
+    "package rates\n\n// Fee is the shipping fee for an order total.\nfunc Fee(total int) int { return 0 }\n"
+)
 
 
 def test_page_save_from_the_form_fields_of_a_suggested_go_function_writes_it_unconfirmed(page, unbound):
@@ -192,5 +222,6 @@ def test_page_save_from_the_form_fields_of_a_suggested_go_function_writes_it_unc
     status, _ = page("/binding/save", fields)
 
     binding = ledger_of(unbound).clauses[0].binding
+    assert isinstance(binding, Binding)
     assert "rates:Fee" in offered
     assert (status, binding.call, binding.confirmed) == (200, "rates:Fee", None)

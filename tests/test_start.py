@@ -3,10 +3,10 @@
 import json
 
 import pytest
-from test_doctor import FakeMachine
 
 from spec_ledger.cli import main
 from spec_ledger.start import DONE, FAILED, PENDING, SKIPPED, STEPS, files_to_commit, mark, step_states
+from test_doctor import FakeMachine
 
 SPEC = "# Pricing\n\n- Gold members get 10% off.\n"
 
@@ -14,7 +14,12 @@ SPEC = "# Pricing\n\n- Gold members get 10% off.\n"
 @pytest.fixture(autouse=True)
 def healthy(monkeypatch):
     monkeypatch.setattr("spec_ledger.cli.MachineProbe", lambda: FakeMachine())
-    monkeypatch.setattr("spec_ledger.cli.run_doctor", lambda project, probe: __import__("spec_ledger.doctor", fromlist=["x"]).run_doctor(project, probe, (3, 12)))
+    monkeypatch.setattr(
+        "spec_ledger.cli.run_doctor",
+        lambda project, probe: __import__("spec_ledger.doctor", fromlist=["x"]).run_doctor(
+            project, probe, (3, 12)
+        ),
+    )
 
 
 @pytest.fixture
@@ -60,7 +65,10 @@ def test_mark_skipped_is_remembered(project):
 def test_step_states_a_saved_done_for_a_derived_step_does_not_outlive_its_files(project):
     main(["init", str(project), "--detect", "--yes"])
     import json as _json
-    (project / ".spec-ledger" / "start.json").write_text(_json.dumps({"check": "done", "clauses": "done"}), encoding="utf-8")
+
+    (project / ".spec-ledger" / "start.json").write_text(
+        _json.dumps({"check": "done", "clauses": "done"}), encoding="utf-8"
+    )
 
     states = by_name(step_states(project, checked=False))
 
@@ -134,6 +142,8 @@ class _NoRun:
 
     run_root = "/run/source"
     source_modules = ()
+    code_hash = ""
+    build_hash = ""
 
     def environment_hash(self):
         return "image"

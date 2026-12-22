@@ -6,22 +6,30 @@ Evidence sits in the ignored state directory and is disposable.
 import hashlib
 import io
 import json
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from pathlib import Path
 
+from dataclasses_json import DataClassJsonMixin, Undefined, config
+from dataclasses_json.undefined import UndefinedParameterError
 from ruamel.yaml import YAML, YAMLError
 
 from spec_ledger.spec.ledger import Ledger
-from spec_ledger.spec.records import accepted_examples, binding_of
 from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 
 ORACLE_VERSION = "2"  # raise it when the judge or a fixed run limit changes what can pass
 
 
+# A stored record with a field this version does not know is damaged, not read past.
+STRICT = config(undefined=Undefined.RAISE)["dataclasses_json"]
+
+
 @dataclass(frozen=True)
-class Keys:
+class Keys(DataClassJsonMixin):
     """The four things a result was checked against. It is current only while all four are unchanged
-    (Q-11)."""
+    (Q-11).
+    """
+
+    dataclass_json_config = STRICT
 
     code_hash: str
     check_hash: str
@@ -33,17 +41,23 @@ class Keys:
 
     def changed_since(self, earlier: "Keys") -> tuple[str, ...]:
         """The names, for a person, of the keys that differ from `earlier`."""
-        names = {"code_hash": "code", "check_hash": "records", "env_hash": "environment"}
+        names = {
+            "code_hash": "code",
+            "check_hash": "records",
+            "env_hash": "environment",
+        }
         names["oracle_version"] = "oracle version"
         names["build_hash"] = "build"
         return tuple(label for key, label in names.items() if getattr(self, key) != getattr(earlier, key))
 
 
 @dataclass(frozen=True)
-class Evidence:
+class Evidence(DataClassJsonMixin):
     """The latest recorded result of one kind of check on one clause. A check that records nothing leaves the
-    older result in place."""
+    older result in place.
+    """
 
+    dataclass_json_config = STRICT
     spec: str
     clause: str
     result: str
@@ -58,14 +72,19 @@ class Evidence:
 def check_hash(ledger: Ledger, clause_id: str) -> str:
     """The clause text, anchor, binding, accepted examples and invariants used, in canonical form."""
     clause = next(c for c in ledger.clauses if c.id == clause_id)
-    binding = binding_of(ledger, clause)
+    binding = ledger.binding_of(clause)
     content = {
         "text": clause.text,
-        "anchor": asdict(clause.anchor),
-        "binding": {**asdict(binding), "errors": sorted(binding.errors)} if binding else None,
+        "anchor": clause.anchor.to_dict(),
+        "binding": {
+            **binding.to_dict(),
+            "errors": sorted(binding.errors),
+        }
+        if binding
+        else None,
         "examples": sorted(
             (e.id, json.dumps([e.given, e.expect], sort_keys=True))
-            for e in accepted_examples(ledger, {clause_id})
+            for e in ledger.accepted_examples({clause_id})
         ),
         "invariants": sorted((i.id, i.text) for i in ledger.invariants if i.clause == clause_id),
     }
@@ -77,11 +96,16 @@ def load_evidence(root: Path) -> dict[tuple[str, str, str], Evidence]:
     path = root / STATE_DIR / "evidence.yaml"
     try:
         document = YAML(typ="safe", pure=True).load(path.read_text(encoding="utf-8"))
-        records = [
-            Evidence(**{**item, "keys": Keys(**item["keys"]), "runs": tuple(item["runs"])})
-            for item in document["evidence"]
-        ]
-    except (OSError, UnicodeDecodeError, YAMLError, TypeError, KeyError):
+        records = [Evidence.from_dict(item) for item in document["evidence"]]
+    except (
+        OSError,
+        UnicodeDecodeError,
+        YAMLError,
+        TypeError,
+        KeyError,
+        AttributeError,
+        UndefinedParameterError,
+    ):
         return {}
     return {(record.spec, record.clause, record.kind): record for record in records}
 
@@ -93,10 +117,12 @@ def store_evidence(root: Path, new: list[Evidence]) -> None:
     state = state_dir(root)
     with locked(state):
         records = load_evidence(root)
-        records.update({(record.spec, record.clause, record.kind): record for record in new})
+        records.update(
+            {(record.spec, record.clause, record.kind): record for record in new},
+        )
         output = io.StringIO()
         yaml = YAML(typ="safe", pure=True)
         yaml.default_flow_style = False
-        items = [{**asdict(record), "runs": list(record.runs)} for record in records.values()]
+        items = [record.to_dict() for record in records.values()]
         yaml.dump({"evidence": items}, output)
         replace_file(state / "evidence.yaml", output.getvalue())

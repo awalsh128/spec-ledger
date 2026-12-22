@@ -1,4 +1,6 @@
-"""Drafting for Python methods: the ways a class can be written that the oracle's drafting tests leave open."""
+"""Drafting for Python methods: the ways a class can be written that the oracle's drafting tests leave
+open.
+"""
 
 import pytest
 
@@ -31,15 +33,22 @@ CART_BODY = "    def size(self, n: int) -> int: ...\n"
         pytest.param(
             f"@dataclass\nclass Cart(object):\n    held: str\n{CART_BODY}", id="dataclass-based-on-object"
         ),
-        pytest.param(f"@final\nclass Cart:\n    def __init__(self, held: str): ...\n{CART_BODY}", id="decorated"),
+        pytest.param(
+            f"@final\nclass Cart:\n    def __init__(self, held: str): ...\n{CART_BODY}", id="decorated"
+        ),
         pytest.param(
             f"class Cart:\n    @inject\n    def __init__(self, held: str): ...\n{CART_BODY}",
             id="decorated-constructor",
         ),
-        pytest.param(f"class Cart:\n    def __init__(self, /, held: str): ...\n{CART_BODY}", id="only-self-by-position"),
-        pytest.param(f"@dataclasses.dataclass(frozen=True)\nclass Cart:\n    held: str\n{CART_BODY}", id="dataclass"),
         pytest.param(
-            f"@dataclass\nclass Cart:\n    held: str\n    _: KW_ONLY\n    seen: int = field(init=False)\n{CART_BODY}",
+            f"class Cart:\n    def __init__(self, /, held: str): ...\n{CART_BODY}", id="only-self-by-position"
+        ),
+        pytest.param(
+            f"@dataclasses.dataclass(frozen=True)\nclass Cart:\n    held: str\n{CART_BODY}", id="dataclass"
+        ),
+        pytest.param(
+            "@dataclass\nclass Cart:\n    held: str\n    _: KW_ONLY\n"
+            f"    seen: int = field(init=False)\n{CART_BODY}",
             id="dataclass-fields-that-are-not-inputs",
         ),
     ],
@@ -53,15 +62,39 @@ def test_draft_binding_method_takes_the_constructors_input_however_the_class_is_
 @pytest.mark.parametrize(
     ("source", "reason"),
     [
-        pytest.param(f"@attrs.define\nclass Cart:\n    held: str\n{CART_BODY}", "no constructor of its own", id="other-decorator"),
-        pytest.param(f"@dataclass(init=False)\nclass Cart:\n    held: str\n{CART_BODY}", "no constructor of its own", id="dataclass-without-init"),
-        pytest.param(f"class Cart:\n    def __new__(cls, held: str): ...\n{CART_BODY}", "no constructor of its own", id="new"),
-        pytest.param(f"class Cart:\n    def __init__(self, *held: str): ...\n{CART_BODY}", "*held", id="typed-args"),
-        pytest.param(f"class Cart:\n    def __init__(self, held, /): ...\n{CART_BODY}", "needs held by position", id="constructor-by-position"),
-        pytest.param("class Cart:\n    def size(self, n, /): ...\n", "needs n by position", id="method-by-position"),
-        pytest.param("class Cart:\n    @functools.cached_property\n    def size(self): ...\n", "property", id="cached-property"),
+        pytest.param(
+            f"@attrs.define\nclass Cart:\n    held: str\n{CART_BODY}",
+            "no constructor of its own",
+            id="other-decorator",
+        ),
+        pytest.param(
+            f"@dataclass(init=False)\nclass Cart:\n    held: str\n{CART_BODY}",
+            "no constructor of its own",
+            id="dataclass-without-init",
+        ),
+        pytest.param(
+            f"class Cart:\n    def __new__(cls, held: str): ...\n{CART_BODY}",
+            "no constructor of its own",
+            id="new",
+        ),
+        pytest.param(
+            f"class Cart:\n    def __init__(self, *held: str): ...\n{CART_BODY}", "*held", id="typed-args"
+        ),
+        pytest.param(
+            f"class Cart:\n    def __init__(self, held, /): ...\n{CART_BODY}",
+            "needs held by position",
+            id="constructor-by-position",
+        ),
+        pytest.param(
+            "class Cart:\n    def size(self, n, /): ...\n", "needs n by position", id="method-by-position"
+        ),
+        pytest.param(
+            "class Cart:\n    @functools.cached_property\n    def size(self): ...\n",
+            "property",
+            id="cached-property",
+        ),
     ],
-)  # fmt: skip
+)
 def test_draft_binding_method_whose_inputs_are_not_known_is_refused_with_the_reason(draft, source, reason):
     with pytest.raises(ValueError) as raised:
         draft(source, "Cart.size")

@@ -1,5 +1,6 @@
-"""Fill in a binding on the review page. Saving writes the binding unconfirmed: nothing runs against it until the
-person confirms it in `confirm.py`, and no path here writes a `confirmed` value, an example or a decision."""
+"""Fill in a binding on the review page. Saving writes the binding unconfirmed: nothing runs against it until
+the person confirms it in `confirm.py`, and no path here writes a `confirmed` value, an example or a decision.
+"""
 
 import copy
 import inspect
@@ -17,7 +18,7 @@ from spec_ledger.signatures import DoesNotParse, functions_in
 from spec_ledger.spec.ledger import Binding, LedgerError, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import edit_ledger
 from spec_ledger.spec.reader import ensure_readable
-from spec_ledger.spec.records import clause_by_id, record_errors
+from spec_ledger.spec.records import record_errors
 from spec_ledger.spec.values import SCALAR_NAMES
 
 # A call in any kit's language, `module:function`. Nothing that is not a name gets into the ledger.
@@ -33,7 +34,29 @@ MAX_SOURCE_BYTES = 1_000_000
 WORD = re.compile(r"[a-z]{3,}")
 # Words that join a clause together and say nothing about which function it is.
 FILLER = frozenset(
-    "the and for with that this are all any each when than then its not get gets has have from into".split()
+    [
+        "the",
+        "and",
+        "for",
+        "with",
+        "that",
+        "this",
+        "are",
+        "all",
+        "any",
+        "each",
+        "when",
+        "than",
+        "then",
+        "its",
+        "not",
+        "get",
+        "gets",
+        "has",
+        "have",
+        "from",
+        "into",
+    ]
 )
 
 
@@ -48,7 +71,8 @@ class Candidate:
 
 
 def suggest_functions(root: Path, clause_text: str) -> list[Candidate]:
-    """Public functions and methods under the source roots whose name or docstring shares words with the clause, best first.
+    """Public functions and methods under the source roots whose name or docstring shares words with the
+    clause, best first.
     Only reads source files as text: nothing is imported or run."""
     wanted = _words(clause_text)
     kits = {extension: kit for kit in shipped_kits() for extension in kit.extensions}
@@ -69,7 +93,8 @@ def _candidates_in(base: Path, path: Path, wanted: set[str], kit: Kit) -> list[C
         return []
     try:
         if not path.resolve().is_relative_to(base) or path.stat().st_size > MAX_SOURCE_BYTES:
-            return []  # a link out of the source root, or a file too big to be worth reading on every page view
+            # A link out of the source root, or a file too big to be worth reading on every page view.
+            return []
         source = path.read_bytes()
         source.decode("utf-8")
         signatures = functions_in(source, kit)
@@ -88,7 +113,9 @@ def _candidates_in(base: Path, path: Path, wanted: set[str], kit: Kit) -> list[C
 
 
 def _words(text: str) -> set[str]:
-    """The clause's or function's words, trimmed to a stem so "orders" meets "order" and "shipping" meets "ship"."""
+    """The clause's or function's words, trimmed to a stem so "orders" meets "order" and "shipping" meets
+    "ship".
+    """
     return {_stem(word) for word in WORD.findall(text.lower()) if word not in FILLER}
 
 
@@ -146,7 +173,7 @@ def save_binding(root: Path, spec: str, clause: str, binding: dict) -> None:
     ensure_readable(root, spec)
     path = ledger_path(root, spec)
     read = path.read_text(encoding="utf-8") if path.exists() else ""
-    found = clause_by_id(load_ledger(path), clause) if path.exists() else None
+    found = load_ledger(path).clause_by_id(clause) if path.exists() else None
     if found is None:
         raise ValueError(f"no clause {clause}")
     if isinstance(found.binding, str):
@@ -205,8 +232,8 @@ def _check_module_is_ours(root: Path, call: str) -> None:
 
 
 def _try_it_on_a_copy(path: Path, read: str, clause: str, write) -> None:
-    """Load what the write would produce, so a binding the loader or the record checks refuse never reaches the
-    ledger."""
+    """Load what the write would produce, so a binding the loader or the record checks refuse never reaches
+    the ledger."""
     with tempfile.TemporaryDirectory() as folder:
         copy_path = Path(folder) / path.name
         copy_path.write_text(read, encoding="utf-8")

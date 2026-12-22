@@ -6,16 +6,12 @@ from dataclasses import dataclass
 from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from spec_ledger.judging.generator import generate_cases, to_written
-from spec_ledger.spec.ledger import Binding, Ledger
+from spec_ledger.spec.ledger import GENERATED, Binding, Ledger
 from spec_ledger.spec.records import (
-    GENERATED,
-    accepted_examples,
-    binding_of,
     check_places,
     read_input,
-    sharing,
 )
-from spec_ledger.spec.values import bounds, ValueType, parse_value
+from spec_ledger.spec.values import Value, ValueType
 
 BUDGET = 200
 NUMBER_OR_QUOTED = re.compile(r'-?\d+(?:\.\d+)?|"([^"]*)"|\'([^\']*)\'')
@@ -25,21 +21,28 @@ NUMBER_OR_QUOTED = re.compile(r'-?\d+(?:\.\d+)?|"([^"]*)"|\'([^\']*)\'')
 class Probe:
     """One input to try the candidates on, and where it came from."""
 
-    inputs: dict[str, object]
+    inputs: dict[str, Value]
     source: str  # example | variant | boundary | clause | random
 
 
-def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET) -> list[Probe]:
+def make_probes(
+    ledger: Ledger,
+    clause_id: str,
+    seed: int,
+    budget: int = BUDGET,
+) -> list[Probe]:
     """Up to `budget` distinct inputs for the clause's function. The same records and seed give the same
-    list."""
+    list.
+    """
     clause = next(c for c in ledger.clauses if c.id == clause_id)
-    binding = binding_of(ledger, clause)
-    ids = {c.id for c in sharing(ledger, binding)}
-    given = [_parsed(binding, e.given) for e in accepted_examples(ledger, ids)]
+    binding = ledger.required_binding_of(clause)
+    ids = {c.id for c in ledger.sharing(binding)}
+    given = [_parsed(binding, e.given) for e in ledger.accepted_examples(ids)]
     given += _answered_inputs(ledger, binding, ids)
     # Filtered here too, so that a field's usual value is one every probe can keep.
     boundaries = {
-        name: [value for value in _boundaries(t) if _fits_places(t, value)] for name, t in binding.inputs.items()
+        name: [value for value in _boundaries(t) if _fits_places(t, value)]
+        for name, t in binding.inputs.items()
     }
     texts = [c.text for c in ledger.clauses if c.id in ids]
     texts += [i.text for i in ledger.invariants if i.clause in ids]
@@ -78,8 +81,9 @@ def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET)
 
 def _answered_inputs(ledger: Ledger, binding: Binding, ids: set[str]) -> list[dict]:
     """Where a question was answered. A dismissed one is recognized only at its witness, and a stale pick's
-    disagreement must be found again, though its expected output no longer counts."""
-    accepted = {e.id for e in accepted_examples(ledger, ids)}
+    disagreement must be found again, though its expected output no longer counts.
+    """
+    accepted = {e.id for e in ledger.accepted_examples(ids)}
     written_inputs = [d.witness.given for d in ledger.decisions if d.clause in ids and d.witness]
     written_inputs += [
         e.given for e in ledger.examples if e.clause in ids and e.id not in accepted and e.source != GENERATED
@@ -132,21 +136,21 @@ def _fits_places(value_type: ValueType, value: object) -> bool:
 
 
 def _parsed(binding: Binding, written: dict) -> dict:
-    return {name: parse_value(t, written[name]) for name, t in binding.inputs.items()}
+    return {name: t.parse(written[name]) for name, t in binding.inputs.items()}
 
 
 def _within(value_type: ValueType, values: list) -> list:
-    low, high = bounds(value_type)
+    low, high = value_type.bounds()
     return [v for v in values if (low is None or v >= low) and (high is None or v <= high)]
 
 
-def _step(value_type: ValueType) -> object:
+def _step(value_type: ValueType) -> Value:
     if value_type.name == "int":
         return 1
     return Decimal(1).scaleb(-(2 if value_type.places is None else value_type.places))
 
 
-def _as_type(value_type: ValueType, number: Decimal) -> object:
+def _as_type(value_type: ValueType, number: Decimal) -> Value:
     match value_type.name:
         case "int":
             return int(number)
@@ -165,23 +169,40 @@ def _boundaries(value_type: ValueType) -> list:
         case "str":
             return ["", " ", "a", "A"]
         case "list":
-            return [[], *([item] for item in _boundaries(value_type.items)[:3])]
+            return [[], *([item] for item in _boundaries(value_type.item_type)[:3])]
         case "optional":
-            return [None, *_boundaries(value_type.of)]
+            return [None, *_boundaries(value_type.inner_type)]
         case "int" | "decimal" | "float":
             numbers = [Decimal(0), Decimal(1), Decimal(-1)]
             numbers += [Decimal(b) for b in (value_type.min, value_type.max) if b is not None]
             if value_type.name != "int":
                 half = Decimal(_step(value_type)) / 2
                 numbers += [Decimal(1) + half, Decimal(_step(value_type))]
-            return _within(value_type, list(dict.fromkeys(_as_type(value_type, n) for n in numbers)))
+            return _within(
+                value_type,
+                list(dict.fromkeys(_as_type(value_type, n) for n in numbers)),
+            )
         case "date":
-            days = ["2024-02-28", "2024-02-29", "2024-03-01", "2026-01-31", "2026-12-31", "2027-01-01"]
+            days = [
+                "2024-02-28",
+                "2024-02-29",
+                "2024-03-01",
+                "2026-01-31",
+                "2026-12-31",
+                "2027-01-01",
+            ]
             days += [b for b in (value_type.min, value_type.max) if b is not None]
-            return _within(value_type, [parse_value(value_type, day) for day in dict.fromkeys(days)])
+            return _within(
+                value_type,
+                [value_type.parse(day) for day in dict.fromkeys(days)],
+            )
         case "datetime":
-            texts = ["2026-01-01T00:00:00+00:00", "2025-12-31T23:59:59-12:00", "2026-01-01T00:00:00+14:00"]
-            return [parse_value(value_type, text) for text in texts]
+            texts = [
+                "2026-01-01T00:00:00+00:00",
+                "2025-12-31T23:59:59-12:00",
+                "2026-01-01T00:00:00+14:00",
+            ]
+            return [value_type.parse(text) for text in texts]
         case _:
             return []
 
@@ -201,4 +222,7 @@ def _mentioned(value_type: ValueType, texts: list[str]) -> list:
     around = [n + delta for n in numbers for delta in (0, -step, step)]
     if value_type.name == "int":
         around = [n for n in around if n == int(n)]
-    return _within(value_type, list(dict.fromkeys(_as_type(value_type, n) for n in around)))
+    return _within(
+        value_type,
+        list(dict.fromkeys(_as_type(value_type, n) for n in around)),
+    )

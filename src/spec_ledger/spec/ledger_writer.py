@@ -9,6 +9,7 @@ import io
 from collections import Counter
 from collections.abc import Callable
 from pathlib import Path
+from typing import Any
 
 from ruamel.yaml import YAML, YAMLError
 
@@ -16,7 +17,11 @@ from spec_ledger.spec.ledger import FORMAT_VERSION, LedgerError, load_ledger
 from spec_ledger.store import locked, replace_file
 
 
-def edit_ledger(path: Path, change: Callable[[dict], None], read: str | None = None) -> None:
+def edit_ledger(
+    path: Path,
+    change: Callable[[dict], None],
+    read: str | None = None,
+) -> None:
     """Apply `change` to the document; a missing file starts as an empty ledger.
 
     `change` is applied twice, to the document that is written and to a plain reading of the old one,
@@ -34,7 +39,12 @@ def edit_ledger(path: Path, change: Callable[[dict], None], read: str | None = N
         replace_file(path, written.replace("\n", "\r\n") if windows else written)
 
 
-def _changed_text(path: Path, before: str | None, text: str, change: Callable[[dict], None]) -> str:
+def _changed_text(
+    path: Path,
+    before: str | None,
+    text: str,
+    change: Callable[[dict], None],
+) -> str:
     """`text` with the change applied. Raises LedgerError when more than the change would differ."""
     writer = YAML()
     writer.preserve_quotes = True
@@ -55,9 +65,13 @@ def _changed_text(path: Path, before: str | None, text: str, change: Callable[[d
     writer.dump(document, output)
     written = _as_it_was(text, output.getvalue())
     if _plain(written) != _as_text(copy.deepcopy(expected)):
-        raise LedgerError(f"{path}: writing would change other values; edit the file by hand")
+        raise LedgerError(
+            f"{path}: writing would change other values; edit the file by hand",
+        )
     if _comments(written) < _comments(text):
-        raise LedgerError(f"{path}: writing would lose a comment; edit the file by hand")
+        raise LedgerError(
+            f"{path}: writing would lose a comment; edit the file by hand",
+        )
     return written
 
 
@@ -67,7 +81,7 @@ def _text_of(path: Path) -> str | None:
 
 def _comments(text: str) -> Counter:
     """Each comment, however it moved. A `#` inside a value is counted on both sides alike."""
-    return Counter(line[line.index("#"):].rstrip() for line in text.splitlines() if "#" in line)
+    return Counter(line[line.index("#") :].rstrip() for line in text.splitlines() if "#" in line)
 
 
 def append(document: dict, section: str, record: dict) -> None:
@@ -89,7 +103,7 @@ def _closed_up(line: str) -> str:
     return line
 
 
-def _plain(text: str) -> object:
+def _plain(text: str) -> Any:
     return YAML(typ="base", pure=True).load(text)
 
 

@@ -23,7 +23,11 @@ def command_origin() -> str:
 
 
 def log_event(
-    root: Path, event: str, by: str, clock: Callable[[], datetime] | None = None, **fields: object
+    root: Path,
+    event: str,
+    by: str,
+    clock: Callable[[], datetime] | None = None,
+    **fields: object,
 ) -> None:
     """Append one line. A field that is None is left out."""
     now = clock() if clock else datetime.now(UTC)
@@ -31,7 +35,11 @@ def log_event(
     written |= {name: value for name, value in fields.items() if value is not None}
     line = f"{json.dumps(written)}\n".encode()
     try:
-        handle = os.open(state_dir(root) / LOG_NAME, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
+        handle = os.open(
+            state_dir(root) / LOG_NAME,
+            os.O_WRONLY | os.O_APPEND | os.O_CREAT,
+            0o644,
+        )
         try:
             os.write(handle, line)
         finally:

@@ -6,7 +6,7 @@ A runner reply encodes each value with the type it saw, as {"type": ..., "value"
 import datetime
 from decimal import ROUND_HALF_EVEN, Decimal, InvalidOperation, localcontext
 
-from spec_ledger.spec.values import ValueType, decimal_places
+from spec_ledger.spec.values import Value, ValueType, decimal_places
 
 # The largest float has 309 digits; the default context keeps only 28.
 FLOAT_DIGITS = 1000
@@ -16,15 +16,18 @@ class Mismatch(Exception):
     """The returned value is not a valid value of the declared type."""
 
 
-def encode(value_type: ValueType, value: object) -> dict:
+def encode(value_type: ValueType, value: Value) -> dict:
     """A parsed input, as sent to the runner."""
     if value is None:
         return {"type": "none"}
     match value_type.name:
         case "optional":
-            return encode(value_type.of, value)
+            return encode(value_type.inner_type, value)
         case "list":
-            return {"type": "list", "value": [encode(value_type.items, item) for item in value]}
+            return {
+                "type": "list",
+                "value": [encode(value_type.item_type, item) for item in value],
+            }
         case "record":
             parts = {name: encode(part, value[name]) for name, part in value_type.fields.items()}
             return {"type": "dict", "value": parts}
@@ -40,13 +43,13 @@ def encode(value_type: ValueType, value: object) -> dict:
             return {"type": value_type.name, "value": value.isoformat()}
 
 
-def decode(value_type: ValueType, encoded: object) -> object:
+def decode(value_type: ValueType, encoded: object) -> Value:
     """A returned value as a Python value of the declared type, or Mismatch."""
     if not isinstance(encoded, dict):
         raise Mismatch("not an encoded value")
     seen = encoded.get("type")
     if value_type.name == "optional":
-        return None if seen == "none" else decode(value_type.of, encoded)
+        return None if seen == "none" else decode(value_type.inner_type, encoded)
 
     wire_names = {"enum": "str", "record": "dict"}
     if seen != wire_names.get(value_type.name, value_type.name):
@@ -54,10 +57,10 @@ def decode(value_type: ValueType, encoded: object) -> object:
     return _decode_value(value_type, encoded.get("value"))
 
 
-def _decode_value(value_type: ValueType, value: object) -> object:
+def _decode_value(value_type: ValueType, value: object) -> Value:
     name = value_type.name
     if name == "list" and isinstance(value, list):
-        return [decode(value_type.items, item) for item in value]
+        return [decode(value_type.item_type, item) for item in value]
     if name == "record" and isinstance(value, dict) and value.keys() == value_type.fields.keys():
         return {part: decode(declared, value[part]) for part, declared in value_type.fields.items()}
     if name == "bool" and isinstance(value, bool):
@@ -85,15 +88,15 @@ def _decode_value(value_type: ValueType, value: object) -> object:
     raise Mismatch(f"not a {name} value: {value!r}")
 
 
-def canonical(value_type: ValueType, value: object) -> object:
+def canonical(value_type: ValueType, value: Value) -> Value:
     """The form two values of a type are compared in. Raises Mismatch for a value the type excludes."""
     if value is None:
         return None
     match value_type.name:
         case "optional":
-            return canonical(value_type.of, value)
+            return canonical(value_type.inner_type, value)
         case "list":
-            return [canonical(value_type.items, item) for item in value]
+            return [canonical(value_type.item_type, item) for item in value]
         case "record":
             return {name: canonical(part, value[name]) for name, part in value_type.fields.items()}
         case "decimal":
@@ -114,7 +117,7 @@ def _canonical_decimal(value_type: ValueType, value: Decimal) -> Decimal:
     if not value.is_finite():
         raise Mismatch(f"not a finite number: {value}")
     if value_type.places is not None and decimal_places(value) > value_type.places:
-            raise Mismatch(f"more than {value_type.places} places: {value}")
+        raise Mismatch(f"more than {value_type.places} places: {value}")
     return value
 
 
@@ -127,4 +130,7 @@ def _canonical_float(value_type: ValueType, value: float) -> Decimal:
         return exact
     with localcontext() as context:
         context.prec = FLOAT_DIGITS
-        return exact.quantize(Decimal(1).scaleb(-value_type.places), rounding=ROUND_HALF_EVEN)
+        return exact.quantize(
+            Decimal(1).scaleb(-value_type.places),
+            rounding=ROUND_HALF_EVEN,
+        )

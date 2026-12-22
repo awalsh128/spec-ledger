@@ -1,6 +1,6 @@
 import pytest
 
-from spec_ledger.spec.ledger import LedgerError, load_ledger
+from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.spec.values import ValueType
 
 LEDGER = """\
@@ -42,6 +42,7 @@ def test_load_ledger_well_formed_file_gives_typed_records(tmp_path):
     ledger = load_ledger(write(tmp_path, LEDGER))
 
     price, discount = ledger.clauses
+    assert isinstance(price.binding, Binding)
     assert price.binding.call == "pricing:price"
     assert price.binding.inputs["tier"] == ValueType("enum", values=("standard", "gold"))
     assert price.binding.inputs["subtotal"] == ValueType("decimal", places=2, min="0", max="10000")
@@ -81,19 +82,25 @@ def test_load_ledger_unsupported_type_is_kept_for_the_check_to_report(tmp_path):
 
     ledger = load_ledger(write(tmp_path, text))
 
-    assert ledger.clauses[0].binding.inputs["tier"] == ValueType("set")
+    binding = ledger.clauses[0].binding
+    assert isinstance(binding, Binding)
+    assert binding.inputs["tier"] == ValueType("set")
 
 
 @pytest.mark.parametrize(
     ("written", "replacement", "problem"),
     [
         pytest.param("min: 0,", "mim: 0,", "unknown key mim", id="type-key"),
-        pytest.param("errors: [InvalidCoupon]", "error: [InvalidCoupon]", "unknown key error", id="binding-key"),
+        pytest.param(
+            "errors: [InvalidCoupon]", "error: [InvalidCoupon]", "unknown key error", id="binding-key"
+        ),
         pytest.param("source: human", "source: genrated", "source: expected human", id="source-typo"),
         pytest.param("source: human", "source:", "source: is empty", id="source-blank"),
         pytest.param("binding: c2", "binding: ~", "binding: is empty", id="binding-null"),
         pytest.param("min: 0,", "min: [0],", "min: expected text", id="min-list"),
-        pytest.param("places: 2, min", 'places: "\u00b2", min', "places: expected a whole number", id="places"),
+        pytest.param(
+            "places: 2, min", 'places: "\u00b2", min', "places: expected a whole number", id="places"
+        ),
         pytest.param("id: e1", "id:", "id: is empty", id="blank-id"),
     ],
 )

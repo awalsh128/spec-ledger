@@ -3,17 +3,19 @@
 from dataclasses import dataclass
 from typing import Protocol
 
+from dataclasses_json import DataClassJsonMixin
 
 SEED_LIMIT = 2**32  # the largest hash seed Python accepts, plus one
 
 
 class CannotStart(Exception):
     """No check ran, so there is nothing to judge. The module may still have been imported, as when the
-    function is not found in it."""
+    function is not found in it.
+    """
 
 
 @dataclass(frozen=True)
-class Seeds:
+class Seeds(DataClassJsonMixin):
     """The random and hash seeds of one process, kept so a result can be reproduced."""
 
     random: int
@@ -31,10 +33,26 @@ class RunnerOutput:
 class Runner(Protocol):
     """Runs requests against one copy of the repository's code."""
 
-    run_root: str  # where the run copy of the source sits for the code that runs
-    source_modules: tuple[str, ...]  # top-level module names found under the source roots
-    code_hash: str  # of the copy of the source and dependency files that this runner runs
-    build_hash: str  # of the compiled output the last run used; empty for a kit with no build step
+    # Read-only, so an implementation may narrow the types (a tuple of literal names, say).
+    @property
+    def run_root(self) -> str:
+        """Where the run copy of the source sits for the code that runs."""
+        ...
+
+    @property
+    def source_modules(self) -> tuple[str, ...]:
+        """Top-level module names found under the source roots."""
+        ...
+
+    @property
+    def code_hash(self) -> str:
+        """Of the copy of the source and dependency files that this runner runs."""
+        ...
+
+    @property
+    def build_hash(self) -> str:
+        """Of the compiled output the last run used; empty for a kit with no build step."""
+        ...
 
     def environment_hash(self) -> str:
         """Identify the environment the code runs in. Raises CannotStart when there is none."""

@@ -66,7 +66,9 @@ def moved_spec_hint(root: Path, missing: str) -> str:
     old_ledger = ledger_path(root, missing)
     if not old_ledger.is_file():
         return ""
-    markdown = [path.relative_to(root).as_posix() for path in root.rglob("*.md") if _is_project_file(root, path)]
+    markdown = [
+        path.relative_to(root).as_posix() for path in root.rglob("*.md") if _is_project_file(root, path)
+    ]
     without_ledger = [spec for spec in sorted(markdown) if not ledger_path(root, spec).exists()]
     spec = _spec_matching_anchors(root, old_ledger, without_ledger)
     if spec is None:
@@ -82,7 +84,8 @@ def _stray_error(root: Path, stray: StrayRecords) -> str:
     kind = "ledger" if name.endswith(LEDGER_SUFFIX) else "failures file"
     if stray.spec is None:
         return (
-            f"{name}: belongs to no spec in the configuration: move it beside its spec, or delete it with the "
+            f"{name}: belongs to no spec in the configuration: "
+            "move it beside its spec, or delete it with the "
             "spec's other records if the spec is gone"
         )
     target = ledger_path(root, stray.spec) if kind == "ledger" else failures_path(root, stray.spec)
@@ -117,7 +120,11 @@ def _spec_holding_clauses(root: Path, failures: Path, specs: tuple[str, ...]) ->
         return None
     if not clauses:
         return None
-    holders = [spec for spec in specs if not failures_path(root, spec).exists() and clauses <= _clause_ids(root, spec)]
+    holders = [
+        spec
+        for spec in specs
+        if not failures_path(root, spec).exists() and clauses <= _clause_ids(root, spec)
+    ]
     return holders[0] if len(holders) == 1 else None
 
 
@@ -149,7 +156,9 @@ def _is_project_file(root: Path, path: Path) -> bool:
     relative = path.relative_to(root)
     if not path.is_file() or set(relative.parts) & set(NOT_SPECS):
         return False
-    return not any((root / folder / CONFIG_NAME).is_file() for folder in relative.parents if folder != Path("."))
+    return not any(
+        (root / folder / CONFIG_NAME).is_file() for folder in relative.parents if folder != Path(".")
+    )
 
 
 def _base(path: Path, suffix: str) -> Path:

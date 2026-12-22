@@ -25,8 +25,9 @@ class _Refused(Exception):
 
 @dataclass(frozen=True)
 class _Target:
-    """The function a binding calls. `file` is the file that defines it, under the source root numbered `root`;
-    `import_path` is its package's; `error_variables` are the listed errors that are variables of the package."""
+    """The function a binding calls. `file` is the file that defines it, under the source root numbered
+    `root`; `import_path` is its package's; `error_variables` are the listed errors that are variables of
+    the package."""
 
     root: int
     file: str
@@ -106,7 +107,9 @@ def _target(
     root, files = _package(kit, project, source_roots, module)
     folder = Path(source_roots[root], *module.split("/"))
     if "internal" in folder.parts[1:]:
-        raise _Refused(f"{folder.as_posix()} is under a nested internal folder, which only its own parent can import")
+        raise _Refused(
+            f"{folder.as_posix()} is under a nested internal folder, which only its own parent can import"
+        )
 
     try:
         sources = {path: path.read_bytes() for path in files}
@@ -167,7 +170,9 @@ def _parameters(binding: Binding, definitions: list[_Definition], name: str) -> 
     (names,) = listed
     if sorted(names) != sorted(binding.inputs):
         inputs = ", ".join(sorted(binding.inputs))
-        raise _Refused(f"the binding's inputs ({inputs}) are not the parameters of {name} ({', '.join(names)})")
+        raise _Refused(
+            f"the binding's inputs ({inputs}) are not the parameters of {name} ({', '.join(names)})"
+        )
     return names
 
 
@@ -192,5 +197,7 @@ def _texts(values: Iterable[str]) -> str:
 
 
 def _text(value: str) -> str:
-    """A Go string literal for `value`. Go reads every escape JSON writes when non-ASCII text is left as is."""
+    """A Go string literal for `value`. Go reads every escape JSON writes when non-ASCII text is left as
+    is.
+    """
     return json.dumps(value, ensure_ascii=False)

@@ -23,6 +23,10 @@ inputs:
     required: false
     default: ${{ github.token }}
 
+outputs:
+  failing-clauses:
+    description: "The number of clauses whose status is failing, as a number. Set whether check passes or fails; unset only when spec-ledger could not be installed or its report could not be read."
+
 runs:
   using: "node24"
   main: "dist/action/index.js"

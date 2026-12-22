@@ -19,7 +19,7 @@ export function summarize(report: Report, problems: readonly string[]): string {
   const lines = ["## spec-ledger", "", `Statuses checked against code hash ${hash}.`, ""];
   lines.push("| Status | Clauses |", "| --- | --- |");
   for (const [status, count] of report.counts) {
-    lines.push(`| ${status} | ${count} |`);
+    lines.push(`| ${status} | ${String(count)} |`);
   }
 
   const notVerified = report.clauses.filter((clause) => !VERIFIED_STATUSES.has(clause.status));

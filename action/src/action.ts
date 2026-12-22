@@ -62,12 +62,19 @@ export interface ActionDependencies {
   readonly openCheckRun: (() => CheckRunTransport) | undefined;
 }
 
+/** Outputs of the action. Field names are camelCase versions of the `action.yml` outputs. */
+export interface ActionOutputs {
+  /** The number of clauses whose status is `failing` in the fresh report. */
+  readonly failingClauses: number;
+}
+
 /** What the run found. The entrypoint writes the summary and fails the step when `failure` is set. */
 export interface ActionResult {
   /** The job summary, as Markdown. */
   readonly summary: string;
   /** Why the step fails; undefined when `check` passed. */
   readonly failure: string | undefined;
+  readonly outputs: ActionOutputs;
 }
 
 /** The annotation each status gets; other statuses get none. */
@@ -114,8 +121,10 @@ export class ActionRunner {
     for (const problem of problems) {
       this.dependencies.logger.error(problem);
     }
-    const failure = check.exitCode === 0 ? undefined : `spec-ledger check exited with ${check.exitCode}.`;
-    return { summary: summarize(report, problems), failure };
+    const failure =
+      check.exitCode === 0 ? undefined : `spec-ledger check exited with ${String(check.exitCode)}.`;
+    const failingClauses = report.clauses.filter((clause) => clause.status === FAILING).length;
+    return { summary: summarize(report, problems), failure, outputs: { failingClauses } };
   }
 
   private async inGroup<T>(title: string, work: () => Promise<T>): Promise<T> {
@@ -127,16 +136,28 @@ export class ActionRunner {
     }
   }
 
-  /** Installs spec-ledger as a uv tool and returns the path of its command. */
+  /**
+   * Installs spec-ledger as a uv tool and returns the path of its command.
+   *
+   * @throws Error when `ref` is set but the action's repository is unknown, or a uv command fails.
+   */
   private async install(uv: string, ref: string): Promise<string> {
-    const source =
-      ref === "" ? this.context.actionRoot : `git+https://github.com/${this.context.actionRepository}@${ref}`;
+    const { actionRoot, actionRepository } = this.context;
+    if (ref !== "" && actionRepository === "") {
+      throw new Error(`Cannot install spec-ledger from ref "${ref}": the action's repository is unknown.`);
+    }
+    const source = ref === "" ? actionRoot : `git+https://github.com/${actionRepository}@${ref}`;
     const cwd = this.context.workspace;
     await this.mustRun(uv, ["tool", "install", "--force", source], cwd);
     const binDirectory = (await this.mustRun(uv, ["tool", "dir", "--bin"], cwd, true)).stdout.trim();
     return resolve(binDirectory, "spec-ledger");
   }
 
+  /**
+   * Runs a command and returns what it printed.
+   *
+   * @throws Error naming the command, its exit code and its stderr when it exits non-zero.
+   */
   private async mustRun(
     command: string,
     args: string[],
@@ -146,7 +167,7 @@ export class ActionRunner {
     const result = await this.dependencies.commands.run(command, args, { cwd, silent });
     if (result.exitCode !== 0) {
       throw new Error(
-        `${[command, ...args].join(" ")} exited with ${result.exitCode}: ${result.stderr.trim()}`,
+        `${[command, ...args].join(" ")} exited with ${String(result.exitCode)}: ${result.stderr.trim()}`,
       );
     }
     return result;
@@ -157,6 +178,8 @@ export class ActionRunner {
    * committed to the branch cannot read as a pass (design Q-56). When the report exits non-zero with no
    * failing clause, the reason is not in the JSON (unreadable records, removed clauses), so the text
    * report's lines that say it are read too.
+   *
+   * @throws Error when the report prints no JSON, or JSON that is not a report.
    */
   private async readReport(
     specLedger: string,
@@ -168,11 +191,11 @@ export class ActionRunner {
       silent: true,
     });
     if (result.stdout.trim() === "") {
-      throw new Error(`spec-ledger report exited with ${result.exitCode}: ${result.stderr.trim()}`);
+      throw new Error(`spec-ledger report exited with ${String(result.exitCode)}: ${result.stderr.trim()}`);
     }
     const report = parseReport(result.stdout);
     for (const [status, count] of report.counts) {
-      logger.info(`${status}: ${count}`);
+      logger.info(`${status}: ${String(count)}`);
     }
     const failing = report.clauses.some((clause) => clause.status === FAILING);
     if (result.exitCode === 0 || failing) {
@@ -181,7 +204,7 @@ export class ActionRunner {
     const text = await commands.run(specLedger, ["report", "--fresh"], { cwd: project, silent: true });
     const problems = problemLines(text.stdout);
     if (problems.length === 0) {
-      problems.push(`spec-ledger report exited with ${result.exitCode} without a failing clause.`);
+      problems.push(`spec-ledger report exited with ${String(result.exitCode)} without a failing clause.`);
     }
     return { report, problems };
   }
@@ -208,6 +231,8 @@ export class ActionRunner {
         ? openCheckRun()
         : undefined;
     if (checkRun !== undefined) {
+      // The rule misreads winston-transport's class declaration; CheckRunTransport extends TransportStream.
+      // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
       logger.add(checkRun);
     }
     for (const annotation of annotations) {
@@ -217,6 +242,8 @@ export class ActionRunner {
     if (checkRun === undefined) {
       return;
     }
+    // The rule misreads winston-transport's class declaration, as above.
+    // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
     logger.remove(checkRun);
     try {
       await checkRun.flush();

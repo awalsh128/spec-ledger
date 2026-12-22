@@ -908,6 +908,10 @@ cannot count as a pass), and:
 | `ref`               | empty          | A git ref of the action's repository to install spec-ledger from; empty installs the copy the action runs from |
 | `github-token`      | `github.token` | Reports more than 10 annotations as a check run; empty skips the check run                                     |
 
+| Output            | Is                                                                                                                                                           |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `failing-clauses` | The number of `failing` clauses in the fresh report. Set whether `check` passes or fails; unset only when spec-ledger cannot be installed or its report read |
+
 This repository's own CI runs the action, as below, on its pilot spec [docs/spec.md](spec.md), and on
 [a fixture project](../action/test/fixtures/failing-project) whose `check` must fail, to keep the annotations
 and the summary tested:
@@ -947,10 +951,10 @@ run from another repository yet.
 - 🔒 **`check --strict`** also fails for a clause with no binding or an unchecked output field, which you may
   have on purpose while adopting the tool. Use it as the gate once every clause you keep is bound; until then
   gate on `check` alone.
-- The runner needs Docker. The action uses the `uv` on the PATH, or downloads a pinned uv release and checks
-  its SHA-256. The first run builds an image and needs the network; your code then runs with none. The
-  repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as a failure; copy that
-  idea.
+- The runner needs Docker. The action uses the `uv` on the PATH, or downloads a pinned uv release (failing
+  after 2 minutes) and checks its SHA-256. The first run builds an image and needs the network; your code then
+  runs with none. The repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as
+  a failure; copy that idea.
 - Commit the failures files. A fresh clone with no failures file reads as no failures
   ([design, open points](design.md#open-until-the-build-needs-them)), and a failure you never committed can be
   removed unnoticed.

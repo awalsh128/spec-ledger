@@ -26,7 +26,9 @@ export interface Report {
 /** The statuses that say the code was checked and passed. */
 export const VERIFIED_STATUSES: ReadonlySet<string> = new Set(["example_verified", "property_checked"]);
 
+/** The status of a clause whose recorded check failed. */
 export const FAILING = "failing";
+/** The status of a clause whose spec text changed since it was checked. */
 export const SOURCE_CHANGED = "source_changed";
 
 // Lines of the text report that make its exit code non-zero without a failing clause.
@@ -62,9 +64,14 @@ export function problemLines(text: string): string[] {
   return text.split("\n").filter((line) => PROBLEM_PREFIXES.some((prefix) => line.startsWith(prefix)));
 }
 
+/**
+ * Parses one entry of the report's `clauses`.
+ *
+ * @throws Error when the entry is not an object or a field is missing or of the wrong type.
+ */
 function parseClause(value: unknown, index: number): ClauseEntry {
   if (!isRecord(value)) {
-    throw new Error(`The report's clause ${index} is not an object.`);
+    throw new Error(`The report's clause ${String(index)} is not an object.`);
   }
   const line = field(value, "line", (v): v is number | null => v === null || typeof v === "number");
   return {
@@ -76,6 +83,11 @@ function parseClause(value: unknown, index: number): ClauseEntry {
   };
 }
 
+/**
+ * Returns the named field when the guard accepts it.
+ *
+ * @throws Error naming the field when it is missing or the guard rejects it.
+ */
 function field<T>(record: Record<string, unknown>, name: string, guard: (value: unknown) => value is T): T {
   const value = record[name];
   if (!guard(value)) {

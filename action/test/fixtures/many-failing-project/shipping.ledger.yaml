@@ -1,0 +1,103 @@
+version: 1
+clauses:
+  - id: c1
+    text: An order of total 1 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: 911e71d9be3218bc5e0b3ad7ee442dae55fb3af066bb936be07cb3a9e8e9b926 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c2
+    text: An order of total 2 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: 7de52c849724ca7765ab8ded36efff4a28a2725c16ad0c9d7ec4cf8334e6d994 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c3
+    text: An order of total 3 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: 2e391a97bd34c4bd6045a503f0c755d8f74bbd5bdcea498b49e26cca40f9fd57 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c4
+    text: An order of total 4 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: 0b5af3f1d3c93c2e04793137489f77cc8b20d3200955288733fae11505f18cf3 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c5
+    text: An order of total 5 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: 67419792a4d153598240f2486bd63664deac0cd448f5ce58a421edcaca86bb41 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c6
+    text: An order of total 6 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: 71405c87bb83757211368ea543fa09ca6b14fb3d7abc25fca147f037b00ed1ee }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c7
+    text: An order of total 7 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: e319bbd80a7272b6b069200325120848e2f64b9f3b94654b7d4acba103ccd955 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c8
+    text: An order of total 8 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: 528b90ec10d975b9cd0094af554e75cd56d9267dead8ea7483f6e57eba9d5295 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c9
+    text: An order of total 9 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: 8914a289070fdd1e3c5917c046102801fe1a4f0c997f5e0c477a926b36722166 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c10
+    text: An order of total 10 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: 64849a4ab97b7da3add404e87a94fa8a5e79010c4dc4904e0dbc5a709f179e42 }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+  - id: c11
+    text: An order of total 11 pays a fee of 6.
+    anchor: { file: shipping.md, headings: [Shipping], hash: a5c20a889e99782d6348f618ed3ad574ebf240a811c7ac69c29b11640f00873c }
+    binding:
+      call: shipping:fee
+      inputs: { total: { type: int, min: 0, max: 10000 } }
+      outputs: { fee: { type: int } }
+      confirmed: 1d3334caeb4b64045e21d373138f9605e8ee5a7152727695ded2f0c0c8595a36
+examples:
+  # Wrong on purpose: the code charges 5, so all 11 clauses fail and the action reports a check run.
+  - { id: e1, clause: c1, given: { total: 1 }, expect: { fee: 6 }, source: human }
+  - { id: e2, clause: c2, given: { total: 2 }, expect: { fee: 6 }, source: human }
+  - { id: e3, clause: c3, given: { total: 3 }, expect: { fee: 6 }, source: human }
+  - { id: e4, clause: c4, given: { total: 4 }, expect: { fee: 6 }, source: human }
+  - { id: e5, clause: c5, given: { total: 5 }, expect: { fee: 6 }, source: human }
+  - { id: e6, clause: c6, given: { total: 6 }, expect: { fee: 6 }, source: human }
+  - { id: e7, clause: c7, given: { total: 7 }, expect: { fee: 6 }, source: human }
+  - { id: e8, clause: c8, given: { total: 8 }, expect: { fee: 6 }, source: human }
+  - { id: e9, clause: c9, given: { total: 9 }, expect: { fee: 6 }, source: human }
+  - { id: e10, clause: c10, given: { total: 10 }, expect: { fee: 6 }, source: human }
+  - { id: e11, clause: c11, given: { total: 11 }, expect: { fee: 6 }, source: human }

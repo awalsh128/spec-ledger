@@ -221,8 +221,12 @@ jobs:
       - name: Check type coverage
         run: npm run type-coverage
 
-      - name: Audit runtime dependencies
-        run: npm audit --audit-level=high --omit=dev
+      - name: Audit runtime dependencies at any severity
+        run: npm audit --omit=dev
+
+      # Development tools run with the job's token, so a high or critical advisory fails too.
+      - name: Audit all dependencies for high and critical advisories
+        run: npm audit --audit-level=high
 
       # Workflows run the committed bundle, so it must be what the source builds.
       - name: Fail if the committed bundle is stale
@@ -577,10 +581,11 @@ jobs:
           RESULT: ${{ needs.binary.result }}
         run: test "$RESULT" = success
 
-  # Runs the action where check must fail, so its annotations and job summary show on every run.
+  # Runs the action on fixture projects for each input and failure mode, and checks its outputs, job
+  # summary and check run. Each run that must fail continues, and a later step asserts the outcome.
   action-on-a-failing-project:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read # Checkout only
       checks: write # The action reports more than 10 annotations as a check run
@@ -601,11 +606,147 @@ jobs:
         with:
           working-directory: action/test/fixtures/failing-project
 
-      - name: Fail unless the action failed
+      - name: Check the failing project's outcome, output and job summary
         env:
           OUTCOME: ${{ steps.failing.outcome }}
+          FAILING_CLAUSES: ${{ steps.failing.outputs.failing-clauses }}
+        shell: bash
         run: |
+          set -euo pipefail
           if [ "$OUTCOME" != "failure" ]; then
             echo "::error::The action passed on a project whose check fails (outcome: $OUTCOME)."
             exit 1
           fi
+          if [ "$FAILING_CLAUSES" != "1" ]; then
+            echo "::error::failing-clauses is '$FAILING_CLAUSES', not 1."
+            exit 1
+          fi
+          # Each step writes its own summary file beside this step's; the runner keeps them until the job ends.
+          summaries=$(dirname "$GITHUB_STEP_SUMMARY")
+          for expected in "| failing | 1 |" "| shipping.md | 5 | c2 | failing |"; do
+            if ! grep -qF -- "$expected" "$summaries"/step_summary_*; then
+              echo "::error::No job summary has the line '$expected'."
+              exit 1
+            fi
+          done
+
+      - name: Run the action on a project with 11 failing clauses
+        id: many
+        continue-on-error: true
+        uses: ./action
+        with:
+          working-directory: action/test/fixtures/many-failing-project
+
+      - name: Run the action on a project with 11 failing clauses and no token
+        id: many-no-token
+        continue-on-error: true
+        uses: ./action
+        with:
+          working-directory: action/test/fixtures/many-failing-project
+          github-token: ""
+
+      - name: Check the 11 failing clauses' outcomes and outputs
+        env:
+          OUTCOME: ${{ steps.many.outcome }}
+          FAILING_CLAUSES: ${{ steps.many.outputs.failing-clauses }}
+          NO_TOKEN_OUTCOME: ${{ steps.many-no-token.outcome }}
+          NO_TOKEN_FAILING_CLAUSES: ${{ steps.many-no-token.outputs.failing-clauses }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$OUTCOME/$NO_TOKEN_OUTCOME" != "failure/failure" ]; then
+            echo "::error::Outcomes are $OUTCOME with a token and $NO_TOKEN_OUTCOME without one; both must fail."
+            exit 1
+          fi
+          if [ "$FAILING_CLAUSES/$NO_TOKEN_FAILING_CLAUSES" != "11/11" ]; then
+            echo "::error::failing-clauses is $FAILING_CLAUSES with a token and $NO_TOKEN_FAILING_CLAUSES without one, not 11."
+            exit 1
+          fi
+
+      # A fork's pull request gets a read-only token, so the action only warns and no check run exists.
+      - name: Check that the 11 annotations were reported as a check run
+        if: ${{ !github.event.pull_request.head.repo.fork }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          counts=$(gh api "repos/$REPOSITORY/commits/$SHA/check-runs?check_name=spec-ledger" \
+            --jq '.check_runs[].output.annotations_count')
+          if ! grep -qx 11 <<< "$counts"; then
+            echo "::error::No spec-ledger check run on $SHA has 11 annotations (found: ${counts:-none})."
+            exit 1
+          fi
+
+      - name: Run the action on a project with an unbound clause
+        id: unbound
+        uses: ./action
+        with:
+          working-directory: action/test/fixtures/unbound-project
+
+      - name: Run the action strictly on a project with an unbound clause
+        id: unbound-strict
+        continue-on-error: true
+        uses: ./action
+        with:
+          working-directory: action/test/fixtures/unbound-project
+          strict: true
+
+      # Installs spec-ledger from this commit on GitHub instead of from the checked-out copy.
+      - name: Run the action with spec-ledger installed from a ref
+        id: from-ref
+        uses: ./action
+        with:
+          working-directory: action/test/fixtures/unbound-project
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Check the unbound project's outcomes and outputs
+        env:
+          FAILING_CLAUSES: ${{ steps.unbound.outputs.failing-clauses }}
+          STRICT_OUTCOME: ${{ steps.unbound-strict.outcome }}
+          FROM_REF_FAILING_CLAUSES: ${{ steps.from-ref.outputs.failing-clauses }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$STRICT_OUTCOME" != "failure" ]; then
+            echo "::error::strict: true passed on a project with an unbound clause (outcome: $STRICT_OUTCOME)."
+            exit 1
+          fi
+          if [ "$FAILING_CLAUSES/$FROM_REF_FAILING_CLAUSES" != "0/0" ]; then
+            echo "::error::failing-clauses is $FAILING_CLAUSES, and $FROM_REF_FAILING_CLAUSES from a ref, not 0."
+            exit 1
+          fi
+
+  # Scans the TypeScript of the action and the VS Code client; findings go to code scanning.
+  codeql:
+    # A fork's pull request gets a token that cannot upload security events.
+    if: ${{ !github.event.pull_request.head.repo.fork }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      actions: read # CodeQL reads the workflow run it reports for
+      contents: read # Checkout only
+      security-events: write # Uploads the findings to code scanning
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: javascript-typescript
+          build-mode: none
+          config: |
+            paths:
+              - action/src
+              - editors/vscode/src
+
+      - name: Analyze
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:javascript-typescript

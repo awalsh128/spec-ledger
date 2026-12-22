@@ -913,8 +913,8 @@ cannot count as a pass), and:
 | `failing-clauses` | The number of `failing` clauses in the fresh report. Set whether `check` passes or fails; unset only when spec-ledger cannot be installed or its report read |
 
 This repository's own CI runs the action, as below, on its pilot spec [docs/spec.md](spec.md), and on
-[a fixture project](../action/test/fixtures/failing-project) whose `check` must fail, to keep the annotations
-and the summary tested:
+[fixture projects](../action/test/fixtures) for each input and failure mode, to keep the annotations, the
+check run, the output and the summary tested:
 
 ```yaml
 permissions:

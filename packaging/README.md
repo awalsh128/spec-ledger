@@ -14,12 +14,12 @@ SPEC_LEDGER_BINARY=dist/spec-ledger/spec-ledger uv run pytest tests/test_binary.
 ```
 
 CI builds and tests it on Linux x64 and arm64 and macOS arm64 and x64, and keeps each as a workflow artifact
-(`spec-ledger-<target>.tar.gz`) for 14 days. Nothing is released or signed. macOS's Gatekeeper checks
-software downloaded from outside the App Store for a signature and notarization
+(`spec-ledger-<target>.tar.gz`) for 14 days. Nothing is released or signed. macOS's Gatekeeper checks software
+downloaded from outside the App Store for a signature and notarization
 ([Apple Platform Security](https://support.apple.com/guide/security/gatekeeper-and-runtime-protection-sec5599b66df/web)),
 so it holds back an unsigned binary downloaded through a browser. Clearing its quarantine attribute lets it
-run (our judgment): `xattr -dr com.apple.quarantine spec-ledger`.
-There is no Windows build; on Windows, use the Linux binary in WSL.
+run (our judgment): `xattr -dr com.apple.quarantine spec-ledger`. There is no Windows build; on Windows, use
+the Linux binary in WSL.
 
-To try one in VS Code, unpack it and set the `specLedger.server.path` setting to the
-`spec-ledger` executable inside.
+To try one in VS Code, unpack it and set the `specLedger.server.path` setting to the `spec-ledger` executable
+inside.

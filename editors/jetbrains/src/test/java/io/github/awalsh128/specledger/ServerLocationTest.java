@@ -17,6 +17,7 @@ import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class ServerLocationTest {
+
     private static final String RUNNABLE = "rwxr-xr-x";
     private static final String NOT_RUNNABLE = "rw-r--r--";
 
@@ -47,12 +48,17 @@ class ServerLocationTest {
 
     @ParameterizedTest
     @NullAndEmptySource
-    @ValueSource(strings = {"   "})
+    @ValueSource(strings = { "   " })
     void find_blankSetting_usesTheFirstRunnableSpecLedgerOnThePath(String blank) throws IOException {
         Path notRunnable = file("first", NOT_RUNNABLE);
         Path runnable = file("second", RUNNABLE);
         Path later = file("third", RUNNABLE);
-        String path = pathOf(folder.resolve("empty"), notRunnable.getParent(), runnable.getParent(), later.getParent());
+        String path = pathOf(
+            folder.resolve("empty"),
+            notRunnable.getParent(),
+            runnable.getParent(),
+            later.getParent()
+        );
 
         var found = ServerLocation.find(blank, path);
 
@@ -77,7 +83,10 @@ class ServerLocationTest {
         var found = ServerLocation.find(missing.toString(), pathOf(onPath.getParent()));
 
         assertEquals(Optional.empty(), found.executable());
-        assertEquals("The spec-ledger path in Settings > Tools > spec-ledger is not a file: " + missing, found.problem());
+        assertEquals(
+            "The spec-ledger path in Settings > Tools > spec-ledger is not a file: " + missing,
+            found.problem()
+        );
     }
 
     @Test
@@ -87,6 +96,9 @@ class ServerLocationTest {
         var found = ServerLocation.find(plain.toString(), "");
 
         assertEquals(Optional.empty(), found.executable());
-        assertEquals("The spec-ledger path in Settings > Tools > spec-ledger is not executable: " + plain, found.problem());
+        assertEquals(
+            "The spec-ledger path in Settings > Tools > spec-ledger is not executable: " + plain,
+            found.problem()
+        );
     }
 }

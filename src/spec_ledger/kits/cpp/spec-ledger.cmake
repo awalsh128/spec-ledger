@@ -36,8 +36,11 @@ function(_spec_ledger_library out)
     set(chosen "$ENV{SPEC_LEDGER_CMAKE_TARGET}")
     if(chosen)
         if(NOT TARGET "${chosen}")
-            message(FATAL_ERROR "spec-ledger.yaml names the CMake target ${chosen}, which the project does not define. "
-                "Its library targets: ${names}")
+            message(
+                FATAL_ERROR
+                "spec-ledger.yaml names the CMake target ${chosen}, which the project does not define. "
+                "Its library targets: ${names}"
+            )
         endif()
         set(${out} "${chosen}" PARENT_SCOPE)
         return()
@@ -45,10 +48,16 @@ function(_spec_ledger_library out)
 
     list(LENGTH libraries count)
     if(count EQUAL 0)
-        message(FATAL_ERROR "the project has no library target, so there is nothing for the calls to link against")
+        message(
+            FATAL_ERROR
+            "the project has no library target, so there is nothing for the calls to link against"
+        )
     elseif(count GREATER 1)
-        message(FATAL_ERROR "the project has ${count} library targets (${names}). "
-            "Name one in spec-ledger.yaml, as in cmake: { target: name }")
+        message(
+            FATAL_ERROR
+            "the project has ${count} library targets (${names}). "
+            "Name one in spec-ledger.yaml, as in cmake: { target: name }"
+        )
     endif()
     set(${out} "${libraries}" PARENT_SCOPE)
 endfunction()
@@ -69,7 +78,8 @@ function(_spec_ledger_finish)
     # A project may build with -Werror or without exceptions, which the kit's own sources are not written for.
     target_compile_options(spec_ledger_adapter PRIVATE -w -fexceptions)
     set_target_properties(
-        spec_ledger_adapter PROPERTIES OUTPUT_NAME adapter RUNTIME_OUTPUT_DIRECTORY /run/spec-ledger/out
+        spec_ledger_adapter
+        PROPERTIES OUTPUT_NAME adapter RUNTIME_OUTPUT_DIRECTORY /run/spec-ledger/out
     )
 endfunction()
 

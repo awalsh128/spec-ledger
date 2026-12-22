@@ -1,11 +1,11 @@
 # spec-ledger for JetBrains IDEs
 
-A plugin that runs `spec-ledger lsp` for Markdown files through [LSP4IJ](https://github.com/redhat-developer/lsp4ij).
-It works in IntelliJ IDEA, PyCharm and the other JetBrains IDEs from 2024.2 on, Community editions included.
-It needs the LSP4IJ plugin (install it from the Marketplace first) and `spec-ledger` with the `lsp` extra:
-on the `PATH` (`uv tool install --from . 'spec-ledger[lsp]'` in a clone of the repository) or set in
-**Settings > Tools > spec-ledger**. A binary from CI ([`packaging/`](../../packaging)) works there too.
-Nothing is downloaded.
+A plugin that runs `spec-ledger lsp` for Markdown files through
+[LSP4IJ](https://github.com/redhat-developer/lsp4ij). It works in IntelliJ IDEA, PyCharm and the other
+JetBrains IDEs from 2024.2 on, Community editions included. It needs the LSP4IJ plugin (install it from the
+Marketplace first) and `spec-ledger` with the `lsp` extra: on the `PATH`
+(`uv tool install --from . 'spec-ledger[lsp]'` in a clone of the repository) or set in **Settings > Tools >
+spec-ledger**. A binary from CI ([`packaging/`](../../packaging)) works there too. Nothing is downloaded.
 
 What you get, from LSP4IJ: each clause's status as a code lens above it, failing, changed and orphaned clauses
 as problems, a warning while you type that an edit will need re-accepting, open questions on hover, and a

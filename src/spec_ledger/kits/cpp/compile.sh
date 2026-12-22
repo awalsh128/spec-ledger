@@ -9,14 +9,14 @@
 #   /run/spec-ledger/kit      this kit, with adapter.cpp and codec.h
 set -e
 umask 0000
-. "$(dirname "$0")/cmake-error.sh"
+. "$(dirname "${0}")/cmake-error.sh"
 
 CMAKE_ROOT=/opt/spec-ledger/cmake
-if [ -d "$CMAKE_ROOT/project" ]; then
+if [ -d "${CMAKE_ROOT}/project" ]; then
     unset CXXFLAGS
-    cp -R /run/spec-ledger/sources/. "$CMAKE_ROOT/project/"
+    cp -R /run/spec-ledger/sources/. "${CMAKE_ROOT}/project/"
     # The downloads are already in the build folder. CMP0170 makes one that is missing an error.
-    if ! cmake -Wno-dev -S "$CMAKE_ROOT/project" -B "$CMAKE_ROOT/build" \
+    if ! cmake -Wno-dev -S "${CMAKE_ROOT}/project" -B "${CMAKE_ROOT}/build" \
         -DCMAKE_PROJECT_TOP_LEVEL_INCLUDES=/run/spec-ledger/kit/spec-ledger.cmake \
         -DSPEC_LEDGER_FETCHED= \
         -DFETCHCONTENT_FULLY_DISCONNECTED=ON \
@@ -25,19 +25,22 @@ if [ -d "$CMAKE_ROOT/project" ]; then
         exit 1
     fi
     cat /work/configure.log
-    cmake --build "$CMAKE_ROOT/build" --target spec_ledger_adapter --parallel 2
+    cmake --build "${CMAKE_ROOT}/build" --target spec_ledger_adapter --parallel 2
     mkdir /run/spec-ledger/out/lib
-    find "$CMAKE_ROOT" -name '*.so*' -exec cp -L {} /run/spec-ledger/out/lib/ \;
+    find "${CMAKE_ROOT}" -name '*.so*' -exec cp -L {} /run/spec-ledger/out/lib/ \;
     find /run/spec-ledger/out -mindepth 1 -exec chmod a+rX {} +
     exit 0
 fi
 
 cd /work
 
-INCLUDES=""
+# g++ reads each list from a response file (@file) and splits it there, so the shell never splits or globs a
+# word. CXXFLAGS (from kit.toml) is a list of words; a root is quoted, since it may hold a space.
+printf '%s\n' "${CXXFLAGS:-}" > /work/flags.rsp
+: > /work/includes.rsp
 while IFS= read -r root; do
-    if [ -n "$root" ]; then
-        INCLUDES="$INCLUDES -I/run/spec-ledger/sources/$root"
+    if [ -n "${root}" ]; then
+        printf "'-I/run/spec-ledger/sources/%s'\n" "${root}" >> /work/includes.rsp
     fi
 done < /run/spec-ledger/glue/roots.txt
 
@@ -45,18 +48,15 @@ find /run/spec-ledger/sources -type f \( -name '*.cpp' -o -name '*.cc' \) | sort
 echo /run/spec-ledger/glue/glue.cpp >> /work/sources.txt
 echo /run/spec-ledger/kit/adapter.cpp >> /work/sources.txt
 
-OBJECTS=""
+: > /work/objects.rsp
 index=0
 while IFS= read -r source; do
     index=$((index + 1))
-    object="/work/unit-$index.o"
-    # CXXFLAGS and INCLUDES are lists of words, so they split on purpose.
-    # shellcheck disable=SC2086
-    g++ $CXXFLAGS $INCLUDES -I/run/spec-ledger/kit -c "$source" -o "$object"
-    OBJECTS="$OBJECTS $object"
+    object="/work/unit-${index}.o"
+    g++ @/work/flags.rsp @/work/includes.rsp -I/run/spec-ledger/kit -c "${source}" -o "${object}"
+    echo "${object}" >> /work/objects.rsp
 done < /work/sources.txt
 
-# shellcheck disable=SC2086  # as above, and OBJECTS too
-g++ $CXXFLAGS -o /run/spec-ledger/out/adapter $OBJECTS
+g++ @/work/flags.rsp -o /run/spec-ledger/out/adapter @/work/objects.rsp
 # The host reads the output to hash it (D-241); the output keeps the container's modes.
 find /run/spec-ledger/out -mindepth 1 -exec chmod a+rX {} +

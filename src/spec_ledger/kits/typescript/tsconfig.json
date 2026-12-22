@@ -7,5 +7,5 @@
     "erasableSyntaxOnly": true,
     "types": ["node"]
   },
-  "files": ["../src/spec_ledger/kits/typescript/adapter.ts"]
+  "files": ["adapter.ts"]
 }

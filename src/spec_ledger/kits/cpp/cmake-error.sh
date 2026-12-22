@@ -5,7 +5,7 @@
 # first CMake error in the log with the message CMake prints below it. The message may hold blank lines, and ends
 # where the call stack starts. A log with no CMake error gets no such line, and the core reports the log's last line.
 cmake_error() {
-    cat "$1"
+    cat "${1}"
     awk '
         /CMake Error/ { reading = 1 }
         !reading { next }
@@ -16,5 +16,5 @@ cmake_error() {
             if ($0 != "") message = message (message == "" ? "" : " ") $0
         }
         END { if (message != "") print "spec-ledger: " message }
-    ' "$1"
+    ' "${1}"
 }

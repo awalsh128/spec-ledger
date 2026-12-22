@@ -6,11 +6,18 @@ import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
+from typing import Any
+
+from dataclasses_json import DataClassJsonMixin
 
 WHOLE_NUMBER = re.compile(r"-?[0-9]+")
 # Ledger text is read as written, so a YAML null arrives as one of these.
 EMPTY_SPELLINGS = ("", "~", "null", "Null", "NULL")
 SCALAR_NAMES = ("bool", "int", "decimal", "float", "str", "enum", "date", "datetime")
+
+# A value of a declared type. Its Python type follows the ValueType at run time, which a type checker
+# cannot see, so it is Any rather than object.
+Value = Any
 
 
 class UnsupportedTypeError(ValueError):
@@ -18,7 +25,7 @@ class UnsupportedTypeError(ValueError):
 
 
 @dataclass(frozen=True)
-class ValueType:
+class ValueType(DataClassJsonMixin):
     """A declared type. Each optional part applies only to the type names that use it."""
 
     name: str
@@ -32,7 +39,8 @@ class ValueType:
 
     def described(self) -> str:
         """The type as a person reads it, such as `int (min 0, max 1000)` or `list of str`. Every part that
-        the binding hash covers is shown, so what the person confirms is what runs."""
+        the binding hash covers is shown, so what the person confirms is what runs.
+        """
         core = self.name
         if self.name == "list" and self.items is not None:
             core = f"list of {self.items.described()}"
@@ -52,6 +60,50 @@ class ValueType:
             details.append(f"one of {', '.join(self.values)}")
         return f"{core} ({', '.join(details)})" if details else core
 
+    @property
+    def item_type(self) -> "ValueType":
+        """The element type of a list. Raises ValueError when none is declared."""
+        if self.items is None:
+            raise ValueError(f"{self.name} declares no item type")
+        return self.items
+
+    @property
+    def inner_type(self) -> "ValueType":
+        """The type an optional holds. Raises ValueError when none is declared."""
+        if self.of is None:
+            raise ValueError(f"{self.name} declares no inner type")
+        return self.of
+
+    def bounds(self) -> tuple[Value, Value]:
+        """The domain's ends as values of the type, None where there is none."""
+        low = None if self.min is None else self.parse(self.min)
+        high = None if self.max is None else self.parse(self.max)
+        return low, high
+
+    def parse(self, raw: object) -> Value:
+        """Read a ledger value as this type. Raises ValueError when it is not one."""
+        match self.name:
+            case "optional" if self.of is not None:
+                if isinstance(raw, str) and raw in EMPTY_SPELLINGS:
+                    return None
+                return self.of.parse(raw)
+            case "list" if self.items is not None:
+                if not isinstance(raw, list):
+                    raise ValueError(f"not a list: {raw!r}")
+                return [self.items.parse(item) for item in raw]
+            case "record" if self.fields:
+                if not isinstance(raw, dict) or raw.keys() != self.fields.keys():
+                    raise ValueError(
+                        f"not a record with fields {', '.join(self.fields)}: {raw!r}",
+                    )
+                return {name: part.parse(raw[name]) for name, part in self.fields.items()}
+            case name if name in SCALAR_NAMES:
+                if not isinstance(raw, str):
+                    raise ValueError(f"not a single {name} value: {raw!r}")
+                return _parse_scalar(self, raw)
+            case _:
+                raise UnsupportedTypeError(f"unsupported type: {self.name}")
+
     def unsupported_names(self) -> Iterator[str]:
         """Names, at any depth, that cannot be checked."""
         if self.name == "list" and self.items is not None:
@@ -65,37 +117,7 @@ class ValueType:
             yield self.name
 
 
-def bounds(value_type: ValueType) -> tuple[object, object]:
-    """The domain's ends as values of the type, None where there is none."""
-    low = None if value_type.min is None else parse_value(value_type, value_type.min)
-    high = None if value_type.max is None else parse_value(value_type, value_type.max)
-    return low, high
-
-
-def parse_value(value_type: ValueType, raw: object) -> object:
-    """Read a ledger value as the declared type. Raises ValueError when it is not one."""
-    match value_type.name:
-        case "optional" if value_type.of is not None:
-            if isinstance(raw, str) and raw in EMPTY_SPELLINGS:
-                return None
-            return parse_value(value_type.of, raw)
-        case "list" if value_type.items is not None:
-            if not isinstance(raw, list):
-                raise ValueError(f"not a list: {raw!r}")
-            return [parse_value(value_type.items, item) for item in raw]
-        case "record" if value_type.fields:
-            if not isinstance(raw, dict) or raw.keys() != value_type.fields.keys():
-                raise ValueError(f"not a record with fields {', '.join(value_type.fields)}: {raw!r}")
-            return {name: parse_value(part, raw[name]) for name, part in value_type.fields.items()}
-        case name if name in SCALAR_NAMES:
-            if not isinstance(raw, str):
-                raise ValueError(f"not a single {name} value: {raw!r}")
-            return _parse_scalar(value_type, raw)
-        case _:
-            raise UnsupportedTypeError(f"unsupported type: {value_type.name}")
-
-
-def _parse_scalar(value_type: ValueType, text: str) -> object:
+def _parse_scalar(value_type: ValueType, text: str) -> Value:
     match value_type.name:
         case "str":
             return text
@@ -141,8 +163,13 @@ def _parse_decimal(text: str) -> Decimal:
 
 
 def decimal_places(number: Decimal) -> int:
-    """Places after the point that carry a digit; trailing zeros do not count."""
+    """Places after the point that carry a digit; trailing zeros do not count.
+
+    Raises ValueError for a number that is not finite.
+    """
     _, digits, exponent = number.as_tuple()
+    if not isinstance(exponent, int):
+        raise ValueError(f"not a finite number: {number}")
     trailing_zeros = 0
     for digit in reversed(digits):
         if digit != 0:
@@ -153,7 +180,7 @@ def decimal_places(number: Decimal) -> int:
     return max(0, -(exponent + trailing_zeros))
 
 
-def written_text(value: object) -> str:
+def written_text(value: Value) -> str:
     """Written values for a person to read."""
     if isinstance(value, dict):
         return ", ".join(f"{name}={written_text(item)}" for name, item in value.items())

@@ -33,8 +33,8 @@ def refused_build_file(path: str) -> str:
 
 
 def refused_build_files(project: Path, source_roots: list[str]) -> list[str]:
-    """The build files at the top of a source root that stop the C++ kit, as paths relative to the project. None
-    when the project's top folder has the build file the kit builds with."""
+    """The build files at the top of a source root that stop the C++ kit, as paths relative to the project.
+    None when the project's top folder has the build file the kit builds with."""
     if _builds_with_cmake(project):
         return []
     found = []
@@ -189,8 +189,8 @@ def _refused(binding: Binding, module: str, root: int, reason: str, header: str 
 
 
 def _names_key(declared: Mapping[str, ValueType]) -> str:
-    """A binding's inputs or outputs as the adapter writes a request's, so two bindings of one function each get
-    their own row: `name:type`, sorted by name and joined by commas."""
+    """A binding's inputs or outputs as the adapter writes a request's, so two bindings of one function each
+    get their own row: `name:type`, sorted by name and joined by commas."""
     return ",".join(f"{name}:{declared[name].name}" for name in sorted(declared))
 
 

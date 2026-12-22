@@ -4,16 +4,18 @@ Every scalar is read as text and converted later by the declared type, so YAML n
 Loading checks the file's shape only. Rules about what the records say belong to the checks.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Collection
 from dataclasses import dataclass
 from pathlib import Path
 
+from dataclasses_json import DataClassJsonMixin
 from ruamel.yaml import YAML, YAMLError
 
 from spec_ledger.spec.values import EMPTY_SPELLINGS, ValueType
 
 FORMAT_VERSION = "1"
 DECISION_SOURCE_PREFIX = "decision:"
+GENERATED = "generated"  # the source of an example the tool wrote, which never counts
 # A decision's outcomes: the first two confirm a behavior, the last two dismiss a question.
 PICKED, IN_SPEC, EITHER, NOT_REAL = "picked", "in_spec", "either", "not_real"
 CONFIRMING_OUTCOMES = (PICKED, IN_SPEC)
@@ -27,7 +29,7 @@ class LedgerError(Exception):
 
 
 @dataclass(frozen=True)
-class Anchor:
+class Anchor(DataClassJsonMixin):
     """Where in the spec a clause was taken from, and the hash of what it said there."""
 
     file: str
@@ -36,9 +38,10 @@ class Anchor:
 
 
 @dataclass(frozen=True)
-class Binding:
+class Binding(DataClassJsonMixin):
     """The function a clause is about: its signature as declared types, and the errors it may raise.
-    `confirmed` must equal the binding hash for it to run; who wrote it is not established."""
+    `confirmed` must equal the binding hash for it to run; who wrote it is not established.
+    """
 
     call: str
     inputs: dict[str, ValueType]
@@ -60,7 +63,8 @@ class Clause:
 @dataclass(frozen=True)
 class Example:
     """Inputs and what the function must give for them. `source` says who wrote it: human, generated or
-    decision:<id>."""
+    decision:<id>.
+    """
 
     id: str
     clause: str
@@ -118,6 +122,49 @@ class Ledger:
     invariants: tuple[Invariant, ...]
     decisions: tuple[Decision, ...]
 
+    def clause_by_id(self, clause_id: str) -> Clause | None:
+        return next((clause for clause in self.clauses if clause.id == clause_id), None)
+
+    def binding_of(self, clause: Clause) -> Binding | None:
+        """The clause's own binding, or the one held by the clause it names."""
+        if not isinstance(clause.binding, str):
+            return clause.binding
+        for other in self.clauses:
+            if other.id == clause.binding and isinstance(other.binding, Binding):
+                return other.binding
+        return None
+
+    def required_binding_of(self, clause: Clause) -> Binding:
+        """The clause's resolved binding. Raises ValueError when there is none."""
+        binding = self.binding_of(clause)
+        if binding is None:
+            raise ValueError(f"{clause.id}: no binding")
+        return binding
+
+    def sharing(self, binding: Binding) -> list[Clause]:
+        """The clauses on this bound function, in ledger order."""
+        return [clause for clause in self.clauses if self.binding_of(clause) == binding]
+
+    def accepted_examples(self, clause_ids: Collection[str]) -> list[Example]:
+        """The examples that count for these clauses. A generated example never does, nor one whose pick is
+        stale until ticked again (Q-176, Q-179).
+        """
+        stale = self.stale_sources()
+        return [
+            e
+            for e in self.examples
+            if e.clause in clause_ids and e.source != GENERATED and e.source not in stale
+        ]
+
+    def stale_examples(self, clause_ids: Collection[str]) -> list[Example]:
+        """The examples of these clauses that a stale pick wrote: still in the ledger, not counting."""
+        stale = self.stale_sources()
+        return [e for e in self.examples if e.clause in clause_ids and e.source in stale]
+
+    def stale_sources(self) -> set[str]:
+        """The sources of examples written by a pick that has since gone stale."""
+        return {f"{DECISION_SOURCE_PREFIX}{decision.id}" for decision in self.decisions if decision.stale}
+
 
 def ledger_path(root: Path, spec: str) -> Path:
     return (root / spec).with_suffix(".ledger.yaml")
@@ -128,7 +175,10 @@ def conflict_marker_problem(text: str) -> str | None:
     start of a line, where YAML could otherwise read some of them as values."""
     for number, line in enumerate(text.splitlines(), start=1):
         if line.rstrip() == "=======" or line.startswith(CONFLICT_MARKERS):
-            return f"line {number}: merge conflict marker left in; resolve the conflict by hand (see the user guide)"
+            return (
+                f"line {number}: merge conflict marker left in; "
+                "resolve the conflict by hand (see the user guide)"
+            )
     return None
 
 
@@ -169,7 +219,10 @@ def _parse_ledger(document: object, problems: list[str]) -> Ledger:
 
 
 def _records[Record](
-    top: dict, section: str, parse: Callable[[dict, str, list[str]], Record], problems: list[str]
+    top: dict,
+    section: str,
+    parse: Callable[[dict, str, list[str]], Record],
+    problems: list[str],
 ) -> tuple[Record, ...]:
     items = top.get(section, [])
     if not isinstance(items, list):
@@ -198,7 +251,11 @@ def _parse_clause(record: dict, where: str, problems: list[str]) -> Clause:
         text=_text(record, "text", where, problems),
         anchor=Anchor(
             file=_text(anchor, "file", anchor_where, problems),
-            headings=_texts(anchor.get("headings", []), f"{anchor_where}.headings", problems),
+            headings=_texts(
+                anchor.get("headings", []),
+                f"{anchor_where}.headings",
+                problems,
+            ),
             hash=_text(anchor, "hash", anchor_where, problems),
         ),
         binding=binding,
@@ -209,7 +266,12 @@ def _parse_binding(record: dict, where: str, problems: list[str]) -> Binding:
     confirmed = None
     if "confirmed" in record:
         confirmed = _text(record, "confirmed", where, problems)
-    _reject_unknown_keys(record, ("call", "inputs", "outputs", "errors", "confirmed"), where, problems)
+    _reject_unknown_keys(
+        record,
+        ("call", "inputs", "outputs", "errors", "confirmed"),
+        where,
+        problems,
+    )
     return Binding(
         call=_text(record, "call", where, problems),
         inputs=_parse_types(record.get("inputs"), f"{where}.inputs", problems),
@@ -219,7 +281,11 @@ def _parse_binding(record: dict, where: str, problems: list[str]) -> Binding:
     )
 
 
-def _parse_types(value: object, where: str, problems: list[str]) -> dict[str, ValueType]:
+def _parse_types(
+    value: object,
+    where: str,
+    problems: list[str],
+) -> dict[str, ValueType]:
     declared = _mapping(value, where, problems)
     return {name: _parse_type(part, f"{where}.{name}", problems) for name, part in declared.items()}
 
@@ -250,9 +316,16 @@ def _parse_type(value: object, where: str, problems: list[str]) -> ValueType:
 
 
 def _parse_example(record: dict, where: str, problems: list[str]) -> Example:
-    _reject_unknown_keys(record, ("id", "clause", "given", "expect", "source"), where, problems)
+    _reject_unknown_keys(
+        record,
+        ("id", "clause", "given", "expect", "source"),
+        where,
+        problems,
+    )
     source = _text(record, "source", where, problems)
-    known_source = source in ("human", "generated") or source.startswith(DECISION_SOURCE_PREFIX)
+    known_source = source in ("human", "generated") or source.startswith(
+        DECISION_SOURCE_PREFIX,
+    )
     if source not in EMPTY_SPELLINGS and not known_source:
         problems.append(f"{where}.source: expected human, generated or decision:<id>")
     return Example(
@@ -291,7 +364,12 @@ def _parse_decision(record: dict, where: str, problems: list[str]) -> Decision:
     )
 
 
-def _reject_unknown_keys(record: dict, known: tuple[str, ...], where: str, problems: list[str]) -> None:
+def _reject_unknown_keys(
+    record: dict,
+    known: tuple[str, ...],
+    where: str,
+    problems: list[str],
+) -> None:
     """A misspelled key would otherwise vanish, and with it what the person meant to say."""
     for key in record:
         if key not in known:

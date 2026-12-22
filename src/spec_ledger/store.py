@@ -18,7 +18,6 @@ def state_dir(root: Path) -> Path:
     return directory
 
 
-
 @contextmanager
 def locked(directory: Path) -> Iterator[None]:
     """An exclusive lock on the directory itself, so no lock file appears beside the records."""

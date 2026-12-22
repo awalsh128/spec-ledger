@@ -6,7 +6,7 @@ import pytest
 from spec_ledger.runners.docker_runner import dependency_lines
 from spec_ledger.runners.runner import CannotStart
 
-REPOSITORY = Path(__file__).parent.parent
+REPOSITORY = Path(__file__).parent.parent.parent
 
 
 def test_dependency_lines_uv_lock_gives_the_locked_runtime_versions(tmp_path):
@@ -39,7 +39,9 @@ def test_dependency_lines_lock_older_than_pyproject_cannot_start(tmp_path):
     for name in ("pyproject.toml", "uv.lock"):
         shutil.copy(REPOSITORY / name, tmp_path / name)
     pyproject = tmp_path / "pyproject.toml"
-    pyproject.write_text(pyproject.read_text().replace('"markdown-it-py', '"markdown-it-py>=999'), encoding="utf-8")
+    pyproject.write_text(
+        pyproject.read_text().replace('"markdown-it-py', '"markdown-it-py>=999'), encoding="utf-8"
+    )
 
     with pytest.raises(CannotStart):
         dependency_lines(tmp_path)

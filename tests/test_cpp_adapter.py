@@ -1,11 +1,12 @@
-"""The C++ adapter's choice of a glue row, with the adapter and the glue compiled by the host's g++. The pinned
-image compiles them in test_cpp_check.py; this covers what a request alone decides."""
+"""The C++ adapter's choice of a glue row, with the adapter and the glue compiled by the host's g++. The
+pinned image compiles them in test_cpp_check.py; this covers what a request alone decides."""
 
 import json
 import shutil
 import subprocess
 
 import pytest
+
 from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.protocol import request_line
 from spec_ledger.runners.glue import generate
@@ -46,7 +47,9 @@ def replies(tmp_path, bindings, requests):
     (source_root / "pricing.h").write_text(HEADER, encoding="utf-8")
     (source_root / "pricing.cpp").write_text(SOURCE, encoding="utf-8")
     glue = tmp_path / "glue.cpp"
-    glue.write_text(generate(load_kit(kit), tmp_path, ["src"], bindings).source, encoding="utf-8")
+    generated = generate(load_kit(kit), tmp_path, ["src"], bindings)
+    assert generated is not None
+    glue.write_text(generated.source, encoding="utf-8")
     adapter = tmp_path / "adapter"
     sources = [kit / "adapter.cpp", glue, source_root / "pricing.cpp"]
     subprocess.run(
@@ -56,7 +59,11 @@ def replies(tmp_path, bindings, requests):
     )
     settings = json.dumps({"roots": [str(source_root)], "case_seconds": 5})
     finished = subprocess.run(
-        [adapter, settings], input="".join(f"{line}\n" for line in requests), capture_output=True, text=True, timeout=30
+        [adapter, settings],
+        input="".join(f"{line}\n" for line in requests),
+        capture_output=True,
+        text=True,
+        timeout=30,
     )
     return [json.loads(line) for line in finished.stdout.splitlines()][1:]
 
@@ -76,18 +83,30 @@ def test_handle_two_bindings_of_one_function_answers_each_by_its_own_inputs(tmp_
     )
 
     assert "inputs (coupon, total) are not the parameters of price" in refused["cannot_start"]
-    assert (called["id"], called["outcome"], called["value"]) == ("right", "value", {"type": "int", "value": "42"})
+    assert (called["id"], called["outcome"], called["value"]) == (
+        "right",
+        "value",
+        {"type": "int", "value": "42"},
+    )
 
 
-@pytest.mark.parametrize("outputs_in_order", [("float", "int"), ("int", "float")], ids=["refused_first", "refused_last"])
-def test_handle_two_bindings_with_the_same_inputs_answers_each_by_its_declared_output(tmp_path, outputs_in_order):
+@pytest.mark.parametrize(
+    "outputs_in_order", [("float", "int"), ("int", "float")], ids=["refused_first", "refused_last"]
+)
+def test_handle_two_bindings_with_the_same_inputs_answers_each_by_its_declared_output(
+    tmp_path, outputs_in_order
+):
     bindings = tuple(binding(RIGHT_NAMES, output) for output in outputs_in_order)
     inputs = {"subtotal": 50, "coupon": 8}
 
     refused, called = replies(tmp_path, bindings, [request("float", inputs, "float"), request("int", inputs)])
 
     assert "does not return float values yet" in refused["cannot_start"]
-    assert (called["id"], called["outcome"], called["value"]) == ("int", "value", {"type": "int", "value": "42"})
+    assert (called["id"], called["outcome"], called["value"]) == (
+        "int",
+        "value",
+        {"type": "int", "value": "42"},
+    )
 
 
 def test_handle_a_request_without_outputs_is_answered_by_the_binding_with_its_inputs(tmp_path):

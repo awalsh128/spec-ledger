@@ -20,7 +20,8 @@ AGENT_LINE = (
 
 def init_project(root: Path, specs: list[str], source_roots: list[str]) -> Path:
     """Write the configuration file. Raises ValueError rather than replace one, and ConfigError, writing
-    nothing, when the specs do not resolve."""
+    nothing, when the specs do not resolve.
+    """
     path = root / CONFIG_NAME
     if path.exists():
         raise ValueError(f"{path} already exists")
@@ -32,8 +33,8 @@ def init_project(root: Path, specs: list[str], source_roots: list[str]) -> Path:
 
 def check_choices(root: Path, specs: list[str], source_roots: list[str]) -> Config:
     """The checks `init --detect` makes before it writes, shared with the Set up page so both refuse the same
-    choices. Raises ValueError for an existing file, an empty list or a source root that is not a folder inside
-    the project, and ConfigError for spec patterns the loader refuses."""
+    choices. Raises ValueError for an existing file, an empty list or a source root that is not a folder
+    inside the project, and ConfigError for spec patterns the loader refuses."""
     path = root / CONFIG_NAME
     if path.exists():
         raise ValueError(f"{path} already exists")

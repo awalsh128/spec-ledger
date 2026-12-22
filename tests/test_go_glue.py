@@ -52,7 +52,9 @@ def binding(call, *inputs, errors=()):
 
 
 def source_for(project, *bindings, roots=(".",)):
-    return generate(load_kit(kit_directory("go")), project, list(roots), bindings).source
+    glue = generate(load_kit(kit_directory("go")), project, list(roots), bindings)
+    assert glue is not None
+    return glue.source
 
 
 def test_generate_callable_binding_lists_parameters_in_the_functions_order(project):
@@ -122,16 +124,17 @@ def test_generate_binding_that_cannot_be_called_gives_its_reason_and_imports_not
 
 
 def test_generate_refused_binding_leaves_the_others_callable(project):
-    source = source_for(
-        project, binding("pricing:Same", "x"), binding("pricing:Price", "subtotal", "coupon")
-    )
+    source = source_for(project, binding("pricing:Same", "x"), binding("pricing:Price", "subtotal", "coupon"))
 
     assert "refusal:" in source and "function: p0.Price" in source
 
 
 @pytest.mark.parametrize(
     ("go_mod", "reason"),
-    [pytest.param(None, "no go.mod", id="missing"), pytest.param("go 1.24\n", "no module line", id="no-module")],
+    [
+        pytest.param(None, "no go.mod", id="missing"),
+        pytest.param("go 1.24\n", "no module line", id="no-module"),
+    ],
 )
 def test_generate_project_that_is_not_a_module_cannot_start(project, go_mod, reason):
     (project / "go.mod").unlink()

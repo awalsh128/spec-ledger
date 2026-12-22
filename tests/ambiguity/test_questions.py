@@ -2,9 +2,8 @@
 
 import pytest
 
-from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.ambiguity.questions import Question, is_settled, search_for, store_search
-from spec_ledger.spec.records import binding_of
+from spec_ledger.spec.ledger import load_ledger
 
 LEDGER = """\
 version: 1
@@ -28,7 +27,7 @@ def ledger_of(tmp_path, more=""):
     path = tmp_path / "s.ledger.yaml"
     path.write_text(LEDGER + more, encoding="utf-8")
     ledger = load_ledger(path)
-    return ledger, binding_of(ledger, ledger.clauses[0])
+    return ledger, ledger.required_binding_of(ledger.clauses[0])
 
 
 @pytest.mark.parametrize(
@@ -63,6 +62,7 @@ def test_search_for_combines_searches_of_clauses_sharing_a_binding(tmp_path):
 
     found = search_for(tmp_path, "s.md", ledger, binding)
 
+    assert found is not None
     assert [question.settled for question in found.questions] == [False]
 
 
@@ -142,7 +142,8 @@ def test_is_settled_dismissal_with_optional_and_nested_values(tmp_path, inputs, 
     path.write_text(OPTIONAL, encoding="utf-8")
     ledger = load_ledger(path)
 
-    assert is_settled(ledger, binding_of(ledger, ledger.clauses[0]), inputs, readings) is settled
+    binding = ledger.required_binding_of(ledger.clauses[0])
+    assert is_settled(ledger, binding, inputs, readings) is settled
 
 
 @pytest.mark.parametrize("clause", ["[]", "{}"], ids=["list", "mapping"])
@@ -151,7 +152,11 @@ def test_search_for_entry_whose_clause_is_not_text_is_skipped(tmp_path, clause):
     path.write_text(LEDGER, encoding="utf-8")
     ledger = load_ledger(path)
     (tmp_path / ".spec-ledger").mkdir()
-    entry = f'{{"spec": "pricing.md", "clause": {clause}, "state": "searched", "questions": [], "records_hash": "", "summary": ""}}'
+    entry = (
+        f'{{"spec": "pricing.md", "clause": {clause}, "state": "searched", '
+        '"questions": [], "records_hash": "", "summary": ""}'
+    )
     (tmp_path / ".spec-ledger" / "searches.json").write_text(f'{{"x": {entry}}}', encoding="utf-8")
 
-    assert search_for(tmp_path, "pricing.md", ledger, binding_of(ledger, ledger.clauses[0])) is None
+    binding = ledger.required_binding_of(ledger.clauses[0])
+    assert search_for(tmp_path, "pricing.md", ledger, binding) is None

@@ -3,7 +3,7 @@ from decimal import Decimal
 
 import pytest
 
-from spec_ledger.spec.values import UnsupportedTypeError, ValueType, parse_value
+from spec_ledger.spec.values import UnsupportedTypeError, ValueType
 
 
 @pytest.mark.parametrize(
@@ -25,7 +25,7 @@ from spec_ledger.spec.values import UnsupportedTypeError, ValueType, parse_value
     ],
 )
 def test_parse_value_valid_text_gives_the_declared_python_type(value_type, text, expected):
-    value = parse_value(value_type, text)
+    value = value_type.parse(text)
 
     assert value == expected
     assert type(value) is type(expected)
@@ -50,18 +50,18 @@ def test_parse_value_valid_text_gives_the_declared_python_type(value_type, text,
 )
 def test_parse_value_text_outside_the_type_raises(value_type, text):
     with pytest.raises(ValueError):
-        parse_value(value_type, text)
+        value_type.parse(text)
 
 
 def test_parse_value_datetime_keeps_the_written_offset():
-    moment = parse_value(ValueType("datetime"), "2026-11-30T23:30-08:00")
+    moment = ValueType("datetime").parse("2026-11-30T23:30-08:00")
 
     assert moment.utcoffset() == datetime.timedelta(hours=-8)
 
 
 def test_parse_value_unsupported_type_is_told_apart_from_a_bad_value():
     with pytest.raises(UnsupportedTypeError):
-        parse_value(ValueType("set"), "x")
+        ValueType("set").parse("x")
 
 
 @pytest.mark.parametrize(
@@ -70,7 +70,9 @@ def test_parse_value_unsupported_type_is_told_apart_from_a_bad_value():
         pytest.param(ValueType("str"), "str", id="plain"),
         pytest.param(ValueType("int", min="0", max="1000"), "int (min 0, max 1000)", id="range"),
         pytest.param(ValueType("decimal", places=2), "decimal (2 places)", id="places"),
-        pytest.param(ValueType("enum", values=("standard", "gold")), "enum (one of standard, gold)", id="enum"),
+        pytest.param(
+            ValueType("enum", values=("standard", "gold")), "enum (one of standard, gold)", id="enum"
+        ),
         pytest.param(ValueType("list", items=ValueType("int")), "list of int", id="list"),
         pytest.param(ValueType("optional", of=ValueType("date")), "optional date", id="optional"),
         pytest.param(

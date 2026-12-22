@@ -41,7 +41,10 @@ def write(root, files):
 
 
 def test_stray_record_errors_ledger_in_a_nested_project_is_not_stray(tmp_path):
-    write(tmp_path, {"demo/spec-ledger.yaml": "", "demo/a.ledger.yaml": ledger_for(SPEC_TEXT), "a.md": SPEC_TEXT})
+    write(
+        tmp_path,
+        {"demo/spec-ledger.yaml": "", "demo/a.ledger.yaml": ledger_for(SPEC_TEXT), "a.md": SPEC_TEXT},
+    )
 
     errors = stray_record_errors(tmp_path, ("a.md",))
 
@@ -49,12 +52,16 @@ def test_stray_record_errors_ledger_in_a_nested_project_is_not_stray(tmp_path):
 
 
 def test_stray_record_errors_spec_that_already_has_a_ledger_is_not_named(tmp_path):
-    write(tmp_path, {"old.ledger.yaml": ledger_for(SPEC_TEXT), "new.md": SPEC_TEXT, "new.ledger.yaml": "version: 1\n"})
+    write(
+        tmp_path,
+        {"old.ledger.yaml": ledger_for(SPEC_TEXT), "new.md": SPEC_TEXT, "new.ledger.yaml": "version: 1\n"},
+    )
 
     errors = stray_record_errors(tmp_path, ("new.md",))
 
     assert errors == [
-        "old.ledger.yaml: belongs to no spec in the configuration: move it beside its spec, or delete it with "
+        "old.ledger.yaml: belongs to no spec in the configuration: "
+        "move it beside its spec, or delete it with "
         "the spec's other records if the spec is gone"
     ]
 
@@ -67,7 +74,8 @@ def test_stray_record_errors_failures_target_exists_says_to_merge(tmp_path):
 
     assert errors == [
         "new.md: its ledger is still old.ledger.yaml: git mv old.ledger.yaml new.ledger.yaml",
-        "new.md: its failures file is still old.failures.yaml, and new.failures.yaml exists: merge them by hand",
+        "new.md: its failures file is still old.failures.yaml, and new.failures.yaml exists: "
+        "merge them by hand",
     ]
 
 
@@ -88,7 +96,9 @@ def test_find_stray_records_spec_with_other_text_is_not_matched(tmp_path):
 
 
 def test_find_stray_records_failures_file_follows_a_ledger_that_moved(tmp_path):
-    write(tmp_path, {"a.md": SPEC_TEXT, "a.ledger.yaml": ledger_for(SPEC_TEXT), "old.failures.yaml": FAILURES})
+    write(
+        tmp_path, {"a.md": SPEC_TEXT, "a.ledger.yaml": ledger_for(SPEC_TEXT), "old.failures.yaml": FAILURES}
+    )
 
     strays = find_stray_records(tmp_path, ("a.md",))
 
@@ -112,7 +122,10 @@ def test_moved_spec_hint_gone_spec_without_a_ledger_gives_no_hint(tmp_path):
 
 
 def test_moved_spec_hint_renamed_spec_names_the_entry_and_both_moves(tmp_path):
-    write(tmp_path, {"old.ledger.yaml": ledger_for(SPEC_TEXT), "old.failures.yaml": FAILURES, "docs/new.md": SPEC_TEXT})
+    write(
+        tmp_path,
+        {"old.ledger.yaml": ledger_for(SPEC_TEXT), "old.failures.yaml": FAILURES, "docs/new.md": SPEC_TEXT},
+    )
 
     hint = moved_spec_hint(tmp_path, "old.md")
 

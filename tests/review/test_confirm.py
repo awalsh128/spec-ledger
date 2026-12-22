@@ -4,14 +4,13 @@ import re
 
 import pytest
 
-from spec_ledger.review.answers import Answer, answer_question
+from spec_ledger.ambiguity.questions import Question, search_for, store_search
 from spec_ledger.judging.checks import binding_hash
+from spec_ledger.review.answers import Answer, answer_question
 from spec_ledger.review.confirm import confirm_binding, confirm_text
 from spec_ledger.spec.ledger import load_ledger
-from spec_ledger.ambiguity.questions import Question, search_for, store_search
 from spec_ledger.spec.reader import read_spec
-from spec_ledger.spec.records import binding_of
-
+from support import first_binding
 
 SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"
 
@@ -42,13 +41,18 @@ QUESTION = Question({"total": "100"}, ({"fee": "0"}, {"fee": "5"}), counts=(2, 1
 @pytest.fixture
 def project(tmp_path):
     (tmp_path / "shipping.md").write_text(SPEC, encoding="utf-8")
-    (tmp_path / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text(
+        "specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8"
+    )
     written = LEDGER.replace("HASH", read_spec(SPEC).clauses[0].hash)
     path = tmp_path / "shipping.ledger.yaml"
     path.write_text(written, encoding="utf-8")
-    digest = binding_hash(load_ledger(path).clauses[0].binding)
+    digest = binding_hash(first_binding(path))
     path.write_text(
-        written.replace("      outputs: { fee: { type: int } }\n", f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n"),
+        written.replace(
+            "      outputs: { fee: { type: int } }\n",
+            f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n",
+        ),
         encoding="utf-8",
     )
     store_search(tmp_path, "shipping.md", "c1", load_ledger(path), [QUESTION])
@@ -61,7 +65,10 @@ def ledger_of(project):
 
 def questions_of(project):
     ledger = ledger_of(project)
-    return search_for(project, "shipping.md", ledger, binding_of(ledger, ledger.clauses[0])).questions
+    binding = ledger.required_binding_of(ledger.clauses[0])
+    search = search_for(project, "shipping.md", ledger, binding)
+    assert search is not None
+    return search.questions
 
 
 def test_confirm_binding_other_than_the_one_shown_is_refused(project):
@@ -103,16 +110,19 @@ def test_confirm_text_covers_dismissals_of_other_clauses_on_the_function(project
     assert [question.settled for question in questions_of(project)] == [bool(keep)]
 
 
-
-
 @pytest.mark.parametrize(
-    "call, stale", [("shipping:fee", True), ("shipping:other", False)], ids=["same function", "other function"]
+    "call, stale",
+    [("shipping:fee", True), ("shipping:other", False)],
+    ids=["same function", "other function"],
 )
 def test_confirm_text_follows_the_function_a_written_out_binding_calls(project, call, stale):
     """c2 writes its own binding, unconfirmed, so it does not equal c1's."""
     file_dismissal_under_a_second_clause_of_the_function(project)
     path = project / "shipping.ledger.yaml"
-    own = f"    binding: {{ call: '{call}', inputs: {{ total: {{ type: int }} }}, outputs: {{ fee: {{ type: int }} }} }}\n"
+    own = (
+        f"    binding: {{ call: '{call}', inputs: {{ total: {{ type: int }} }}, "
+        "outputs: { fee: { type: int } } }\n"
+    )
     path.write_text(path.read_text(encoding="utf-8").replace("    binding: c1\n", own), encoding="utf-8")
 
     confirm_text(project, "shipping.md", ["c1"])
@@ -123,7 +133,9 @@ def test_confirm_text_follows_the_function_a_written_out_binding_calls(project, 
 def test_confirm_text_does_not_revive_a_stale_decision_of_an_unchanged_clause(project):
     file_dismissal_under_a_second_clause_of_the_function(project)
     path = project / "shipping.ledger.yaml"
-    written = path.read_text(encoding="utf-8").replace("outcome: either", "outcome: either\n    stale: 'true'")
+    written = path.read_text(encoding="utf-8").replace(
+        "outcome: either", "outcome: either\n    stale: 'true'"
+    )
     assert "stale" in written
     path.write_text(written, encoding="utf-8")
 

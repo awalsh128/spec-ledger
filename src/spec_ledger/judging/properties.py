@@ -1,7 +1,7 @@
 """Property checks: run generated cases in two orders and judge each invariant on what came back."""
 
 import random
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import NamedTuple
 
 from spec_ledger.judging.compare import encode
@@ -21,7 +21,6 @@ from spec_ledger.runners.runner import SEED_LIMIT, CannotStart, Runner, Seeds
 from spec_ledger.spec.invariants import InvariantError, ParsedInvariant, parse_invariant
 from spec_ledger.spec.ledger import Binding, Ledger
 from spec_ledger.spec.records import record_errors
-from spec_ledger.spec.values import bounds, parse_value
 
 TOO_FEW = "too_few"
 NEEDED = 100  # evaluated cases, unless the whole domain is smaller (Q-20, Q-30)
@@ -68,7 +67,10 @@ class _Session:
     def run(self, cases: list[dict], seeds: Seeds | None = None) -> list[Run]:
         """The outcome of each case, run in this order in one fresh process."""
         if seeds is None:
-            drawn = (self.rng.randrange(1, SEED_LIMIT), self.rng.randrange(1, SEED_LIMIT))
+            drawn = (
+                self.rng.randrange(1, SEED_LIMIT),
+                self.rng.randrange(1, SEED_LIMIT),
+            )
             seeds = Seeds(random=drawn[0], hash=drawn[1])
         requests = [
             request_line(str(number), self.binding.call, self._encoded(case), self.binding.outputs)
@@ -78,7 +80,9 @@ class _Session:
         self.used.append(seeds)
         if output.failure is not None or len(output.lines) != len(cases):
             reason = output.failure or f"expected {len(cases)} replies, got {len(output.lines)}"
-            return [Run(ERROR, None, reason, intermittent=False, returned=PROCESS_FAILED)] * len(cases)
+            return [
+                Run(ERROR, None, reason, intermittent=False, returned=PROCESS_FAILED),
+            ] * len(cases)
         return [
             read_reply(line, str(number), self.binding, self.runner)
             for number, line in enumerate(output.lines)
@@ -97,7 +101,8 @@ def check_properties(
     shrink_runs: int = SHRINK_RUNS,
 ) -> PropertyCheck:
     """Judge every invariant of the clause on generated cases. `seed` fixes the cases; without it one is
-    drawn from `rng`."""
+    drawn from `rng`.
+    """
     errors = record_errors(ledger)
     if errors:
         return PropertyCheck(clause_id, RECORD_ERROR, reason="; ".join(errors))
@@ -113,13 +118,23 @@ def check_properties(
         domain = list_domain(binding)
         cases = generate_cases(binding, seed) if domain is None else domain
     except (ArithmeticError, ValueError) as error:
-        return PropertyCheck(clause_id, ERROR, reason=f"no cases can be made from the domain: {error}")
+        return PropertyCheck(
+            clause_id,
+            ERROR,
+            reason=f"no cases can be made from the domain: {error}",
+        )
     session = _Session(binding, runner, [], rng, shrink_runs)
     try:
         first, second = _both_orders(session, cases)
         results = tuple(
             _judge_invariant(
-                record.id, parse_invariant(record.text, binding), session, cases, first, second, domain
+                record.id,
+                parse_invariant(record.text, binding),
+                session,
+                cases,
+                first,
+                second,
+                domain,
             )
             for record in records
         )
@@ -151,13 +166,19 @@ def _both_orders(session: _Session, cases: list[dict]) -> tuple[list[Run], list[
     return first, second
 
 
-def judge_case(invariant: ParsedInvariant, case: dict, outcome: Run) -> tuple[str | None, str]:
+def judge_case(
+    invariant: ParsedInvariant,
+    case: dict,
+    outcome: Run,
+) -> tuple[str | None, str]:
     """PASS, FAIL or ERROR with why; None when the function refused the case, so nothing was evaluated."""
     if outcome.verdict != PASS:
         return outcome.verdict, outcome.reason
+    assert outcome.outcome is not None  # a run that passed came back with something
     kind, got = outcome.outcome
     if kind == "raised":
         return None, f"raised {got}"
+    assert outcome.returned is not None  # a value outcome keeps what was returned
     try:
         holds = invariant.evaluate(case, outcome.returned)
     except InvariantError as error:
@@ -175,8 +196,11 @@ def _judge_invariant(
     domain: list | None,
 ) -> InvariantResult:
     evaluated = skipped = 0
-    problems: dict[str, tuple[int, str]] = {}  # verdict to the first case that showed it, and why
-    for number, (case, one, other) in enumerate(zip(cases, first, second)):
+    problems: dict[
+        str,
+        tuple[int, str],
+    ] = {}  # verdict to the first case that showed it, and why
+    for number, (case, one, other) in enumerate(zip(cases, first, second, strict=True)):
         # A real wrong answer in one order counts even if the other order could not finish.
         if other.returned is PROCESS_FAILED and judge_case(invariant, case, one)[0] == FAIL:
             problems.setdefault(FAIL, (number, "the invariant is false"))
@@ -184,7 +208,10 @@ def _judge_invariant(
             problems.setdefault(ERROR, (number, one.reason or other.reason))
             continue
         if one.outcome != other.outcome:
-            problems.setdefault(FLAKY, (number, "the two orders gave different outcomes"))  # Q-154
+            problems.setdefault(
+                FLAKY,
+                (number, "the two orders gave different outcomes"),
+            )  # Q-154
             continue
         verdict, why = judge_case(invariant, case, one)
         if verdict is None:
@@ -218,14 +245,29 @@ def _judge_invariant(
             skipped,
             failing_case=shown,
             detail=f"{why} on {to_written(shown)}",
-            sequence={"seeds": asdict(seeds), "cases": [to_written(case) for case in kept]},
+            sequence={
+                "seeds": seeds.to_dict(),
+                "cases": [to_written(case) for case in kept],
+            },
         )
     result = PASS if enough else TOO_FEW
     detail = counts if enough else f"too few: {counts}"
-    return InvariantResult(invariant_id, result, evaluated, skipped, whole and enough, detail=detail)
+    return InvariantResult(
+        invariant_id,
+        result,
+        evaluated,
+        skipped,
+        whole and enough,
+        detail=detail,
+    )
 
 
-def _confirm(invariant: ParsedInvariant, session: _Session, case: dict, seen: Run) -> tuple[str, str, dict]:
+def _confirm(
+    invariant: ParsedInvariant,
+    session: _Session,
+    case: dict,
+    seen: Run,
+) -> tuple[str, str, dict]:
     """Repeat a failing case alone in a fresh process, then shrink it."""
     try:
         # A different result means earlier calls mattered.
@@ -245,7 +287,12 @@ def _shrink(invariant: ParsedInvariant, session: _Session, case: dict) -> dict:
         improved = False
         for name, value_type in session.binding.inputs.items():
             case, tried = _shrink_input(
-                invariant, session, case, name, value_type, session.shrink_runs - runs
+                invariant,
+                session,
+                case,
+                name,
+                value_type,
+                session.shrink_runs - runs,
             )
             runs += tried.runs
             improved = improved or tried.improved
@@ -258,7 +305,12 @@ class _Tried(NamedTuple):
 
 
 def _shrink_input(
-    invariant: ParsedInvariant, session: _Session, case: dict, name: str, value_type, allowed: int
+    invariant: ParsedInvariant,
+    session: _Session,
+    case: dict,
+    name: str,
+    value_type,
+    allowed: int,
 ) -> tuple[dict, _Tried]:
     """The first simpler value of one input that still fails, within the runs allowed."""
     runs = 0
@@ -293,7 +345,7 @@ def _allowed(value_type, value: object) -> bool:
         return value in value_type.values
     if value_type.name != "int":
         return True
-    low, high = bounds(value_type)
+    low, high = value_type.bounds()
     return (low is None or low <= value) and (high is None or value <= high)
 
 
@@ -310,7 +362,10 @@ def replays_clean(
     The last case is the one that failed, so it must be evaluated: refusing it does not pass (Q-153).
     """
     binding, _ = checkable_binding(ledger, clause_id)
-    record = next((i for i in ledger.invariants if i.clause == clause_id and i.id == invariant_id), None)
+    record = next(
+        (i for i in ledger.invariants if i.clause == clause_id and i.id == invariant_id),
+        None,
+    )
     if binding is None or record is None:
         return False
     invariant = parse_invariant(record.text, binding)
@@ -318,14 +373,16 @@ def replays_clean(
     for sequence in sequences:
         try:
             cases = [
-                {name: parse_value(t, written[name]) for name, t in binding.inputs.items()}
+                {name: t.parse(written[name]) for name, t in binding.inputs.items()}
                 for written in sequence["cases"]
             ]
-            seeds = Seeds(**{key: int(value) for key, value in sequence["seeds"].items()})
+            seeds = Seeds(
+                **{key: int(value) for key, value in sequence["seeds"].items()},
+            )
             outcomes = session.run(cases, seeds)
         except (CannotStart, KeyError, TypeError, ValueError):
             return False
-        verdicts = [judge_case(invariant, c, o)[0] for c, o in zip(cases, outcomes)]
+        verdicts = [judge_case(invariant, c, o)[0] for c, o in zip(cases, outcomes, strict=True)]
         if verdicts[-1] != PASS or any(verdict not in (PASS, None) for verdict in verdicts):
             return False
     return True

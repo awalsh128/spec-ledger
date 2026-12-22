@@ -4,13 +4,13 @@ import datetime
 
 import pytest
 
-from spec_ledger.review.answers import Answer, answer_question, question_digest, remove_decision
-from spec_ledger.judging.checks import binding_hash
-from spec_ledger.spec.ledger import LedgerError, load_ledger
 from spec_ledger.ambiguity.questions import Question, search_for, store_search
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.review.answers import Answer, answer_question, remove_decision
+from spec_ledger.spec.ledger import LedgerError, load_ledger
 from spec_ledger.spec.reader import read_spec
-from spec_ledger.spec.records import binding_of, record_errors
-
+from spec_ledger.spec.records import record_errors
+from support import first_binding
 
 SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"
 
@@ -37,13 +37,18 @@ QUESTION = Question({"total": "100"}, ({"fee": "0"}, {"fee": "5"}), counts=(2, 1
 @pytest.fixture
 def project(tmp_path):
     (tmp_path / "shipping.md").write_text(SPEC, encoding="utf-8")
-    (tmp_path / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text(
+        "specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8"
+    )
     written = LEDGER.replace("HASH", read_spec(SPEC).clauses[0].hash)
     path = tmp_path / "shipping.ledger.yaml"
     path.write_text(written, encoding="utf-8")
-    digest = binding_hash(load_ledger(path).clauses[0].binding)
+    digest = binding_hash(first_binding(path))
     path.write_text(
-        written.replace("      outputs: { fee: { type: int } }\n", f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n"),
+        written.replace(
+            "      outputs: { fee: { type: int } }\n",
+            f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n",
+        ),
         encoding="utf-8",
     )
     store_search(tmp_path, "shipping.md", "c1", load_ledger(path), [QUESTION])
@@ -56,7 +61,10 @@ def ledger_of(project):
 
 def questions_of(project):
     ledger = ledger_of(project)
-    return search_for(project, "shipping.md", ledger, binding_of(ledger, ledger.clauses[0])).questions
+    binding = ledger.required_binding_of(ledger.clauses[0])
+    search = search_for(project, "shipping.md", ledger, binding)
+    assert search is not None
+    return search.questions
 
 
 def test_answer_question_pick_writes_an_example_and_a_decision_and_settles_it(project):
@@ -66,7 +74,11 @@ def test_answer_question_pick_writes_an_example_and_a_decision_and_settles_it(pr
     (example,) = ledger.examples
     (decision,) = ledger.decisions
     assert (example.given, example.expect, example.source) == ({"total": "100"}, {"fee": "0"}, "decision:d1")
-    assert (decision.outcome, decision.fields["chosen"], decision.fields["rejected"]) == ("picked", "reading1", ["reading2"])
+    assert (decision.outcome, decision.fields["chosen"], decision.fields["rejected"]) == (
+        "picked",
+        "reading1",
+        ["reading2"],
+    )
     assert record_errors(ledger) == []
     assert [question.settled for question in questions_of(project)] == [True]
 
@@ -116,17 +128,21 @@ def test_answer_question_after_the_records_changed_is_refused(project):
 
 
 def test_answer_question_that_is_not_the_one_shown_is_refused(project):
-    store_search(project, "shipping.md", "c1", ledger_of(project), [Question({"total": "7"}, QUESTION.readings)])
+    store_search(
+        project, "shipping.md", "c1", ledger_of(project), [Question({"total": "7"}, QUESTION.readings)]
+    )
 
     with pytest.raises(ValueError, match="shown"):
-        answer_question(project, "shipping.md", "c1", 0, Answer("either"), seen=question_digest(QUESTION))
+        answer_question(project, "shipping.md", "c1", 0, Answer("either"), seen=QUESTION.digest())
 
     assert ledger_of(project).decisions == ()
 
 
 def test_answer_question_partial_expect_that_breaks_an_invariant_is_refused(project):
     path = project / "shipping.ledger.yaml"
-    text = path.read_text().replace("outputs: { fee: { type: int } }", "outputs: { fee: { type: int }, tax: { type: int } }")
+    text = path.read_text().replace(
+        "outputs: { fee: { type: int } }", "outputs: { fee: { type: int }, tax: { type: int } }"
+    )
     path.write_text(text)
     readings = ({"fee": "0", "tax": "1"}, {"fee": "5", "tax": "1"})
     store_search(project, "shipping.md", "c1", ledger_of(project), [Question({"total": "100"}, readings)])

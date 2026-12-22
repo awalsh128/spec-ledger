@@ -34,9 +34,9 @@ def output_descriptors(outputs: Mapping[str, ValueType]) -> dict:
 def _descriptor(value_type: ValueType) -> dict:
     described: dict = {"type": value_type.name}
     if value_type.name == "list":
-        described["items"] = _descriptor(value_type.items)
+        described["items"] = _descriptor(value_type.item_type)
     elif value_type.name == "optional":
-        described["of"] = _descriptor(value_type.of)
+        described["of"] = _descriptor(value_type.inner_type)
     elif value_type.name == "record":
         described["fields"] = {name: _descriptor(part) for name, part in value_type.fields.items()}
     elif value_type.name == "enum":

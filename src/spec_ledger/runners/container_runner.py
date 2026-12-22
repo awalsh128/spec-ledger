@@ -31,8 +31,9 @@ def take_channel():
     null = os.open(os.devnull, os.O_RDWR)
     for stream in (0, 1, 2):
         os.dup2(null, stream)
-    sys.stdin = open(os.devnull, encoding="utf-8")
-    sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")
+    # These replace the process's streams for the rest of its life, so no context manager closes them.
+    sys.stdin = open(os.devnull, encoding="utf-8")  # noqa: SIM115
+    sys.stdout = sys.stderr = open(os.devnull, "w", encoding="utf-8")  # noqa: SIM115
     return requests, replies
 
 
@@ -79,7 +80,10 @@ def encode(value):
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         value = {part.name: getattr(value, part.name) for part in dataclasses.fields(value)}
     if isinstance(value, dict) and all(isinstance(name, str) for name in value):
-        return {"type": "dict", "value": {name: encode(item) for name, item in value.items()}}
+        return {
+            "type": "dict",
+            "value": {name: encode(item) for name, item in value.items()},
+        }
     raise TypeError(type(value).__name__)
 
 
@@ -136,7 +140,8 @@ def find_method(owner, name, call):
 
 
 def instance_method(owner, name, method):
-    """A function that builds a new object from the constructor's inputs and calls the method with the rest."""
+    """A function that builds a new object from the constructor's inputs and calls the method with the
+    rest."""
     label = f"{owner.__name__}.{name}"
     constructor = parameters_of(owner, f"the constructor of {owner.__name__}")
     for parameter in constructor:
@@ -158,10 +163,12 @@ def instance_method(owner, name, method):
         return getattr(built, name)(**rest)
 
     # Keyword-only, so that a default in the constructor can come before a method input without one.
-    build_and_call.__signature__ = inspect.Signature([
-        each if each.kind == each.VAR_KEYWORD else each.replace(kind=each.KEYWORD_ONLY)
-        for each in (*constructor, *own)
-    ])
+    build_and_call.__signature__ = inspect.Signature(
+        [
+            each if each.kind == each.VAR_KEYWORD else each.replace(kind=each.KEYWORD_ONLY)
+            for each in (*constructor, *own)
+        ]
+    )
     return build_and_call
 
 
@@ -196,10 +203,14 @@ def run_case(function, inputs, case_seconds):
         if signature is not None:
             signature.bind(**arguments)
     except Exception as error:
-        return {"outcome": "crash", "detail": f"the inputs do not fit the function: {error}"}
+        return {
+            "outcome": "crash",
+            "detail": f"the inputs do not fit the function: {error}",
+        }
 
     started = time.monotonic()
     signal.setitimer(signal.ITIMER_REAL, case_seconds)
+    result = None
     try:
         result = finished(function(**arguments))
         signal.setitimer(signal.ITIMER_REAL, 0)
@@ -235,7 +246,8 @@ def stop_case(signal_number, frame):
 
 def main():
     """Take the settings from the first argument, then answer requests until input ends or the function
-    cannot be found."""
+    cannot be found.
+    """
     settings = json.loads(sys.argv[1])
     requests, replies = take_channel()
     signal.signal(signal.SIGALRM, stop_case)

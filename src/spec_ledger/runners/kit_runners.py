@@ -9,7 +9,6 @@ from spec_ledger.kits import Kit, kit_for_module, load_kit, parse_call, python_k
 from spec_ledger.runners.docker_runner import DockerRunner
 from spec_ledger.runners.runner import CannotStart, Runner, RunnerOutput, Seeds
 from spec_ledger.spec.ledger import Binding, Clause, Ledger, LedgerError, ledger_path, load_ledger
-from spec_ledger.spec.records import binding_of
 
 
 def bindings_of_project(root: Path, config: Config) -> tuple[Binding, ...]:
@@ -30,15 +29,13 @@ def _bindings_of_spec(root: Path, spec: str) -> list[Binding]:
     except (LedgerError, OSError):
         return []
     return [
-        binding
-        for binding in (binding_of(ledger, clause) for clause in ledger.clauses)
-        if binding is not None
+        binding for binding in (ledger.binding_of(clause) for clause in ledger.clauses) if binding is not None
     ]
 
 
 def call_of(ledger: Ledger, clause: Clause) -> str:
     """The call of the clause's binding, or "" when it has none (which runs in the Python kit)."""
-    binding = binding_of(ledger, clause)
+    binding = ledger.binding_of(clause)
     return binding.call if binding else ""
 
 
@@ -115,6 +112,7 @@ class Unopened:
     run_root = ""
     source_modules: tuple[str, ...] = ()
     code_hash = ""
+    build_hash = ""
 
     def __init__(self, reason: str):
         self._reason = reason

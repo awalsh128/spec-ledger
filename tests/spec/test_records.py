@@ -5,6 +5,7 @@ import pytest
 from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.records import record_errors
+from support import first_binding
 
 
 def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):
@@ -15,16 +16,40 @@ def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", inp
         f"      call: maths:double\n      inputs: {{ n: {input_type} }}\n"
         f"      outputs: {{ out: {output} }}\n      errors: [TypeError]\n"
         "CONFIRMED"
-        f"examples:\n  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
+        "examples:\n"
+        f"  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
         f"{more}"
     )
     path.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(load_ledger(path).clauses[0].binding)
+    digest = binding_hash(first_binding(path))
     path.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return load_ledger(path)
 
 
 SECOND = "  - { id: e2, clause: c1, given: { n: 1 }, expect: { out: 2 }, source: human }\n"
+
+
+@pytest.mark.parametrize(
+    "binding",
+    [
+        pytest.param("", id="missing"),
+        pytest.param("    binding: c9\n", id="missing-reference"),
+    ],
+)
+def test_required_binding_of_rejects_an_unbound_clause(tmp_path, binding):
+    path = tmp_path / "maths.ledger.yaml"
+    path.write_text(
+        "version: 1\nclauses:\n"
+        "  - id: c1\n"
+        "    text: Doubling doubles.\n"
+        "    anchor: { file: maths.md, headings: [], hash: abc }\n"
+        f"{binding}",
+        encoding="utf-8",
+    )
+    ledger = load_ledger(path)
+
+    with pytest.raises(ValueError, match="c1: no binding"):
+        ledger.required_binding_of(ledger.clauses[0])
 
 
 @pytest.mark.parametrize(
@@ -65,11 +90,13 @@ def test_record_errors_floats_equal_at_their_precision_do_not_contradict(tmp_pat
 def test_record_errors_unsupported_field_beside_a_bounded_one_does_not_crash(tmp_path):
     path = tmp_path / "shop.ledger.yaml"
     path.write_text(
-        "version: 1\nclauses:\n  - id: c1\n    text: t\n    anchor: { file: shop.md, headings: [], hash: abc }\n"
+        "version: 1\nclauses:\n  - id: c1\n    text: t\n"
+        "    anchor: { file: shop.md, headings: [], hash: abc }\n"
         "    binding:\n      call: shop:price\n      inputs:\n        n: { type: record, fields: "
         "{ a: { type: decimal, places: 2, max: 10 }, b: { type: set } } }\n"
         "      outputs: { out: { type: int } }\n"
-        "examples:\n  - { id: e1, clause: c1, given: { n: { a: 1.234, b: x } }, expect: { out: 1 }, source: human }\n",
+        "examples:\n"
+        "  - { id: e1, clause: c1, given: { n: { a: 1.234, b: x } }, expect: { out: 1 }, source: human }\n",
         encoding="utf-8",
     )
 

@@ -11,7 +11,7 @@ import threading
 import time
 import tomllib
 import uuid
-from dataclasses import asdict, dataclass, replace
+from dataclasses import dataclass, replace
 from fnmatch import fnmatch
 from pathlib import Path
 
@@ -87,10 +87,13 @@ class DockerRunner:
 
     def unavailable(self) -> str | None:
         """Why Docker cannot be reached, or None. Only asks the daemon: it never builds the image, so a
-        status report costs one quick call."""
+        status report costs one quick call.
+        """
         try:
             found = subprocess.run(
-                ["docker", "version", "--format", "{{.Server.Version}}"], capture_output=True, timeout=10
+                ["docker", "version", "--format", "{{.Server.Version}}"],
+                capture_output=True,
+                timeout=10,
             )
         except (OSError, subprocess.TimeoutExpired) as error:
             return f"Docker cannot be run: {error}"
@@ -152,7 +155,8 @@ class DockerRunner:
                     skipped.add(name)
             return skipped
 
-        # The compile tree takes every root at its project path, so one root may sit inside another (`.`, `src`).
+        # The compile tree takes every root at its project path, so one root may sit inside another
+        # (`.`, `src`).
         shutil.copytree(source, target, ignore=ignore, dirs_exist_ok=True)
 
     def environment_hash(self) -> str:
@@ -163,19 +167,25 @@ class DockerRunner:
         image = self._built_image()
         try:
             found = subprocess.run(
-                ["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True
+                ["docker", "image", "inspect", "--format", "{{.Id}}", image],
+                capture_output=True,
             )
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if found.returncode != 0:
-            raise CannotStart(f"the image cannot be inspected: {_last_line(found.stderr)}")
-        content = json.dumps([found.stdout.decode().strip(), asdict(self.config.limits)])
+            raise CannotStart(
+                f"the image cannot be inspected: {_last_line(found.stderr)}",
+            )
+        content = json.dumps(
+            [found.stdout.decode().strip(), self.config.limits.to_dict()],
+        )
         return hashlib.sha256(content.encode()).hexdigest()
 
     def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
         """Run the requests in a new container. Raises CannotStart when Docker cannot be run,
         the image cannot be built, the container does not start, or a lone reply says the function
-        was not found; in that last case the module has already been imported."""
+        was not found; in that last case the module has already been imported.
+        """
         image = self._built_image()
         output, self.build_hash = self._compiled_output(image) if self.kit.compile else (None, "")
         name = f"spec-ledger-{uuid.uuid4().hex}"
@@ -206,7 +216,12 @@ class DockerRunner:
         ]
         stdin = "".join(f"{request}\n" for request in requests).encode()
         try:
-            finished = _run_capped(command, stdin, limits.process_seconds, self.output_limit)
+            finished = _run_capped(
+                command,
+                stdin,
+                limits.process_seconds,
+                self.output_limit,
+            )
         except OSError as error:
             raise CannotStart(f"Docker cannot be run: {error}") from error
         if finished.stopped:
@@ -218,11 +233,16 @@ class DockerRunner:
         if finished.stopped:
             return RunnerOutput((), finished.stopped)
         if not started and finished.status != 0:
-            raise CannotStart(f"the container did not start: {_last_line(finished.stderr)}")
+            raise CannotStart(
+                f"the container did not start: {_last_line(finished.stderr)}",
+            )
         if not started:
             return RunnerOutput(replies, "the runner did not report that it started")
         if finished.status != 0:
-            return RunnerOutput(replies, f"the process exited with status {finished.status}")
+            return RunnerOutput(
+                replies,
+                f"the process exited with status {finished.status}",
+            )
         if len(replies) == 1:
             _raise_if_cannot_start(replies[0])
         return RunnerOutput(replies, None)
@@ -230,7 +250,7 @@ class DockerRunner:
     def _compiled_output(self, image: str) -> tuple[Path, str]:
         """The directory the kit's compile step wrote for this project, with its hash, compiling first if no
         runner has. A compile that failed is not tried again: every clause of the check shares its reason."""
-        glue = generate(self.kit, self.project, self.config.source_roots, self.bindings)
+        glue = generate(self.kit, self.project, list(self.config.source_roots), self.bindings)
         key = (image, self.code_hash, self.kit.compile, glue)
         if key not in self._compiled:
             try:
@@ -241,6 +261,7 @@ class DockerRunner:
         compiled = self._compiled[key]
         if compiled.failure is not None:
             raise compiled.failure
+        assert compiled.output is not None  # a compile without a failure wrote its output
         return compiled.output, compiled.hash
 
     def _compile(self, image: str, glue: Glue | None) -> Path:
@@ -317,7 +338,10 @@ class DockerRunner:
 
         context = Path(self._workspace.name) / "image"
         context.mkdir()
-        (context / "requirements.txt").write_text("\n".join(requirements) + "\n", encoding="utf-8")
+        (context / "requirements.txt").write_text(
+            "\n".join(requirements) + "\n",
+            encoding="utf-8",
+        )
         (context / "Dockerfile").write_text(
             # The label makes any change to a dependency file install again instead of reusing a layer.
             f"FROM {self.base_image}\nLABEL spec-ledger.dependencies={self._dependency_hash}\n"
@@ -392,8 +416,8 @@ class DockerRunner:
         return bool(dependency_lines(self.project))
 
     def _image_tag(self) -> str:
-        """Names the image by the base image and the dependency files it was built from, and by the kit's files
-        when they are part of it."""
+        """Names the image by the base image and the dependency files it was built from, and by the kit's
+        files when they are part of it."""
         parts = [self.base_image, self._dependency_hash]
         if self.kit.tools:
             parts.append(_hash_tree(self._kit.directory))
@@ -402,8 +426,8 @@ class DockerRunner:
 
 
 def _compile_failure(finished: "_Finished") -> str:
-    """The line that says why a compile failed: the kit script's own `spec-ledger:` line, or else the first error
-    the build tool or compiler printed, or the last line when it printed none."""
+    """The line that says why a compile failed: the kit script's own `spec-ledger:` line, or else the first
+    error the build tool or compiler printed, or the last line when it printed none."""
     lines = (finished.stdout + finished.stderr).decode(errors="replace").splitlines()
     message = _kit_message(lines)
     if message:
@@ -425,8 +449,8 @@ def _kit_message(lines: list[str]) -> str | None:
 
 def _build_failure(output: bytes) -> str:
     """Why a failed image build failed: the kit script's own `spec-ledger:` line, or else the first error the
-    build printed, such as Gradle's 'What went wrong' or a 'Could not' message, which BuildKit may prefix with its
-    step. Falls back to the last line, which is Docker's generic 'failed to solve' summary."""
+    build printed, such as Gradle's 'What went wrong' or a 'Could not' message, which BuildKit may prefix with
+    its step. Falls back to the last line, which is Docker's generic 'failed to solve' summary."""
     lines = TERMINAL_COLOR.sub("", output.decode(errors="replace")).splitlines()
     message = _kit_message(lines)
     if message:
@@ -442,8 +466,8 @@ def _hash_dependencies(project: Path, patterns: tuple[str, ...] = DEPENDENCY_FIL
 
 
 def _dependency_paths(project: Path, patterns: tuple[str, ...]) -> list[Path]:
-    """The dependency files in the project's top folder, and in every folder for a pattern that starts with `**/`,
-    sorted by name."""
+    """The dependency files in the project's top folder, and in every folder for a pattern that starts with
+    `**/`, sorted by name."""
     found = set()
     anywhere = [pattern.removeprefix(ANY_FOLDER) for pattern in patterns if pattern.startswith(ANY_FOLDER)]
     if anywhere:
@@ -455,9 +479,9 @@ def _dependency_paths(project: Path, patterns: tuple[str, ...]) -> list[Path]:
 
 
 def _files_anywhere(project: Path, names: list[str]) -> set[Path]:
-    """The project's own files whose name matches a pattern. Below the top folder, links are left out, as they are
-    from the run copy, and so are build folders. The top folder always counts: its build file decides how the project
-    is built, so missing it would check another build without saying so."""
+    """The project's own files whose name matches a pattern. Below the top folder, links are left out, as they
+    are from the run copy, and so are build folders. The top folder always counts: its build file decides how
+    the project is built, so missing it would check another build without saying so."""
     found = set()
     for folder, subfolders, files in os.walk(project):
         in_top_folder = Path(folder) == project
@@ -475,12 +499,18 @@ def _files_anywhere(project: Path, names: list[str]) -> set[Path]:
 
 def _hash_tree(directory: Path) -> str:
     """Of every file's path and contents."""
-    return _hash_files(directory, {path for path in directory.rglob("*") if path.is_file()})
+    return _hash_files(
+        directory,
+        {path for path in directory.rglob("*") if path.is_file()},
+    )
 
 
 def _hash_files(base: Path, files: set[Path]) -> str:
     entries = [
-        [path.relative_to(base).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()]
+        [
+            path.relative_to(base).as_posix(),
+            hashlib.sha256(path.read_bytes()).hexdigest(),
+        ]
         for path in sorted(files)
     ]
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
@@ -517,9 +547,20 @@ def _locked_lines(project: Path) -> list[str]:
     """The runtime versions the lock pins, exported by uv without touching the network."""
     _refuse_other_sources(project)
     # --locked refuses a lock that no longer matches pyproject.toml.
-    command = ["uv", "export", "--locked", "--offline", "--no-dev", "--no-emit-project", "--no-hashes"]
+    command = [
+        "uv",
+        "export",
+        "--locked",
+        "--offline",
+        "--no-dev",
+        "--no-emit-project",
+        "--no-hashes",
+    ]
     try:
-        export = subprocess.run([*command, "--project", str(project)], capture_output=True)
+        export = subprocess.run(
+            [*command, "--project", str(project)],
+            capture_output=True,
+        )
     except OSError as error:
         raise CannotStart(f"uv.lock needs uv, which cannot be run: {error}") from error
     if export.returncode != 0:
@@ -536,7 +577,9 @@ def _refuse_other_sources(project: Path) -> None:
     for package in lock.get("package", []):
         source = package.get("source", {})
         if source.get("registry", PYPI) != PYPI or "git" in source or "url" in source:
-            raise CannotStart(f"uv.lock: only packages from PyPI are supported, not {package.get('name')}")
+            raise CannotStart(
+                f"uv.lock: only packages from PyPI are supported, not {package.get('name')}",
+            )
 
 
 def _installable(lines: list[str]) -> list[str]:
@@ -573,9 +616,19 @@ class _Finished:
     stopped: str | None  # why the process was killed
 
 
-def _run_capped(command: list[str], stdin: bytes, seconds: int, limit: int) -> _Finished:
+def _run_capped(
+    command: list[str],
+    stdin: bytes,
+    seconds: int,
+    limit: int,
+) -> _Finished:
     """Run with a time limit, keeping no more than `limit` bytes of either stream."""
-    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    process = subprocess.Popen(
+        command,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+    )
     kept = {"stdout": bytearray(), "stderr": bytearray()}
     stopped: list[str] = []
 
@@ -594,8 +647,14 @@ def _run_capped(command: list[str], stdin: bytes, seconds: int, limit: int) -> _
     readers = [threading.Thread(target=drain, args=(name,)) for name in kept]
     for reader in readers:
         reader.start()
-    timer = threading.Timer(seconds, stop, args=("the process exceeded the time limit",))
+    timer = threading.Timer(
+        seconds,
+        stop,
+        args=("the process exceeded the time limit",),
+    )
     timer.start()
+    # Popen was asked for all three pipes, so none is None.
+    assert process.stdin is not None and process.stdout is not None and process.stderr is not None
     try:
         process.stdin.write(stdin)
         process.stdin.close()

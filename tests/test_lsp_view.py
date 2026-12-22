@@ -20,7 +20,9 @@ VERIFIED_LINE = f"example-verified: 2 of 2 examples at {CODE_HASH[:12]}; search:
 UNCHECKED_LINE = "unchecked: not checked: no binding; search: not searched"
 
 
-def status(headline="unchecked", line=UNCHECKED_LINE, clause="c1", spec_line=3, questions=(), flags=()):
+def status(
+    headline="unchecked", line=UNCHECKED_LINE, clause="c1", spec_line: int | None = 3, questions=(), flags=()
+):
     return ClauseStatus(SPEC, clause, headline, line, flags, questions, spec_line)
 
 
@@ -100,7 +102,10 @@ def test_edit_diagnostics_clause_edit_warns_and_names_what_it_holds_now():
 
     assert diagnostic.severity == types.DiagnosticSeverity.Warning
     assert diagnostic.range.start.line == 2
-    assert diagnostic.message == "c1: this edit will need re-accepting; it is example-verified now and loses that evidence"
+    assert (
+        diagnostic.message
+        == "c1: this edit will need re-accepting; it is example-verified now and loses that evidence"
+    )
 
 
 @pytest.mark.parametrize(
@@ -144,8 +149,12 @@ def test_code_lenses_verified_clause_names_its_tier_and_hash_once_and_opens_the_
     (lens,) = view.code_lenses(found, SPEC)
 
     assert lens.range.start.line == 2
+    assert lens.command is not None
     assert lens.command.title == f"c1 · example-verified: 2 of 2 examples at {CODE_HASH[:12]}"
-    assert (lens.command.command, lens.command.arguments) == (view.OPEN_REVIEW, [{"spec": SPEC, "clause": "c1"}])
+    assert (lens.command.command, lens.command.arguments) == (
+        view.OPEN_REVIEW,
+        [{"spec": SPEC, "clause": "c1"}],
+    )
 
 
 def test_code_lenses_status_without_a_hash_adds_the_report_code_hash():
@@ -153,6 +162,7 @@ def test_code_lenses_status_without_a_hash_adds_the_report_code_hash():
 
     (lens,) = view.code_lenses(found, SPEC)
 
+    assert lens.command is not None
     assert lens.command.title == f"c1 · unchecked: not checked: no binding (code {CODE_HASH[:12]})"
 
 

@@ -4,10 +4,10 @@ import datetime
 import random
 
 import pytest
-from support import BINDING, INVARIANT, FunctionRunner, double, make_ledger  # noqa: F401
 
 from spec_ledger.judging.properties import SHRINK_RUNS, check_properties
 from spec_ledger.runners.runner import CannotStart, RunnerOutput
+from support import BINDING, INVARIANT, FunctionRunner, double
 
 
 def invariant(text):
@@ -28,14 +28,20 @@ EARLIER = datetime.datetime(2026, 1, 1, 10, tzinfo=datetime.timezone(datetime.ti
     [
         pytest.param("{ type: float, places: 2 }", -0.004, "out >= 0", "fail", id="unrounded-float"),
         pytest.param(
-            "{ type: optional, of: { type: float, places: 2 } }", -0.004, "out >= 0", "fail", id="nested-float"
+            "{ type: optional, of: { type: float, places: 2 } }",
+            -0.004,
+            "out >= 0",
+            "fail",
+            id="nested-float",
         ),
         pytest.param("{ type: datetime }", EARLIER, "out == out", "pass", id="datetime-is-not-text"),
         pytest.param("{ type: bool }", True, "out != 'true'", "error", id="bool-against-text"),
         pytest.param("{ type: int }", 0, "out != '0'", "error", id="number-against-text"),
     ],
 )
-def test_check_properties_invariant_sees_what_the_function_returned(make_ledger, output, returned, text, result):
+def test_check_properties_invariant_sees_what_the_function_returned(
+    make_ledger, output, returned, text, result
+):
     found = check(make_ledger, lambda n: returned, text, output)
 
     assert found.result == result
@@ -57,6 +63,7 @@ def test_check_properties_process_failure_stores_the_whole_sequence(make_ledger)
     found = check(make_ledger, double, "out == n * 2", runner=runner)
 
     (result,) = found.invariants
+    assert result.sequence is not None
     assert (result.result, len(result.sequence["cases"])) == ("error", len(runner.batches[0]))
 
 
@@ -81,13 +88,18 @@ def test_check_properties_failure_found_before_the_runner_stops_is_kept_with_its
 
     (result,) = found.invariants
     assert result.result == "fail"
+    assert result.sequence is not None
     assert result.sequence["cases"]
 
 
 @pytest.mark.parametrize(
     ("binding", "function"),
     [
-        pytest.param(BINDING.replace("type: int, min: 0, max: 1000000", "type: decimal, min: 1e999999999"), double, id="huge-bound"),
+        pytest.param(
+            BINDING.replace("type: int, min: 0, max: 1000000", "type: decimal, min: 1e999999999"),
+            double,
+            id="huge-bound",
+        ),
         pytest.param(BINDING.replace("min: 0, max: 1000000", f"min: {10**400}"), lambda n: 0, id="huge-int"),
     ],
 )
@@ -110,7 +122,9 @@ def test_check_properties_extreme_domain_does_not_crash(make_ledger, binding, fu
         pytest.param(0.1, "abs(out) == abs(-0.1)", "pass", id="literals-through-functions"),
     ],
 )
-def test_check_properties_number_written_beside_a_float_is_read_as_a_float(make_ledger, returned, text, result):
+def test_check_properties_number_written_beside_a_float_is_read_as_a_float(
+    make_ledger, returned, text, result
+):
     found = check(make_ledger, lambda n: returned, text, "{ type: float, places: 2 }")
 
     assert found.result == result

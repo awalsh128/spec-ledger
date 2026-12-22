@@ -12,23 +12,31 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.judging.checks import check_project
-from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
 from spec_ledger.ambiguity.claude_sampler import ClaudeSampler, sign_in_command
+from spec_ledger.ambiguity.sampler import Sampler
+from spec_ledger.ambiguity.search import CANDIDATES, COMPLETED, SearchResult, search_project, searchable
 from spec_ledger.config import CONFIG_NAME, ConfigError, load_config
 from spec_ledger.detect import detect
-from spec_ledger.doctor import Check, MachineProbe, checks_as_json, format_checks, has_blocking_failure, run_doctor
+from spec_ledger.doctor import (
+    Check,
+    MachineProbe,
+    checks_as_json,
+    format_checks,
+    has_blocking_failure,
+    run_doctor,
+)
 from spec_ledger.events import command_origin, log_event
-from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
-from spec_ledger.spec.reader import ProposedClause, Reading, read_spec
+from spec_ledger.judging.checks import check_project
+from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
 from spec_ledger.judging.report import report_as_json, report_project
-from spec_ledger.runners.runner import CannotStart, Runner
-from spec_ledger.ambiguity.sampler import Sampler
-from spec_ledger.ambiguity.search import CANDIDATES, SearchResult, search_project, searchable
 from spec_ledger.review.links import REVIEW_URL_PREFIX
 from spec_ledger.review.server import make_server
+from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.setup import AGENT_LINE, check_choices, config_text, draft_binding, init_project
-from spec_ledger.start import CI_SNIPPET, files_to_commit, mark as mark_step
+from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
+from spec_ledger.spec.reader import ProposedClause, Reading, read_spec
+from spec_ledger.start import CI_SNIPPET, files_to_commit
+from spec_ledger.start import mark as mark_step
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 
@@ -36,7 +44,9 @@ UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
 def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: Sampler | None = None) -> int:
     """Run one command and return its exit code. A runner or sampler passed in replaces the real one."""
     parser = argparse.ArgumentParser(prog="spec-ledger")
-    parser.add_argument("--version", action="version", version=version("spec-ledger"), help="print the version and exit")
+    parser.add_argument(
+        "--version", action="version", version=version("spec-ledger"), help="print the version and exit"
+    )
     commands = parser.add_subparsers(dest="command", required=True)
 
     read = commands.add_parser("read", help="propose clauses from Markdown specs")
@@ -44,12 +54,20 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
 
     check = commands.add_parser("check", help="run the accepted examples against the code")
     check.add_argument("project", nargs="?", type=Path, default=Path("."))
-    check.add_argument("--strict", action="store_true", help="also fail unless every accepted clause and output field was checked")
+    check.add_argument(
+        "--strict",
+        action="store_true",
+        help="also fail unless every accepted clause and output field was checked",
+    )
 
     report = commands.add_parser("report", help="print the trust status of every clause")
     report.add_argument("project", nargs="?", type=Path, default=Path("."))
-    report.add_argument("--fresh", action="store_true", help="run the checks again instead of trusting stored evidence")
-    report.add_argument("--json", action="store_true", help="print the report as JSON, with the same exit code")
+    report.add_argument(
+        "--fresh", action="store_true", help="run the checks again instead of trusting stored evidence"
+    )
+    report.add_argument(
+        "--json", action="store_true", help="print the report as JSON, with the same exit code"
+    )
 
     search = commands.add_parser("search", help="sample candidates and show where they disagree")
     search.add_argument("project", nargs="?", type=Path, default=Path("."))
@@ -62,9 +80,15 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
 
     init = commands.add_parser("init", help="write the configuration file")
     init.add_argument("project", nargs="?", type=Path, default=Path("."))
-    init.add_argument("--spec", action="append", help="a spec file or pattern; with --detect, replaces the detected specs")
-    init.add_argument("--source", action="append", help="a source folder; with --detect, replaces the detected folders")
-    init.add_argument("--detect", action="store_true", help="propose the configuration from the folder's layout")
+    init.add_argument(
+        "--spec", action="append", help="a spec file or pattern; with --detect, replaces the detected specs"
+    )
+    init.add_argument(
+        "--source", action="append", help="a source folder; with --detect, replaces the detected folders"
+    )
+    init.add_argument(
+        "--detect", action="store_true", help="propose the configuration from the folder's layout"
+    )
     init.add_argument("--yes", action="store_true", help="with --detect, write without asking")
 
     bind = commands.add_parser("bind", help="draft a binding from a function's signature")
@@ -78,10 +102,20 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     doctor.add_argument("project", nargs="?", type=Path, default=Path("."))
     doctor.add_argument("--json", action="store_true", help="print the results as JSON")
 
-    start = commands.add_parser("start", help="guided setup: check the machine, write the configuration, open the Set up page")
+    start = commands.add_parser(
+        "start", help="guided setup: check the machine, write the configuration, open the Set up page"
+    )
     start.add_argument("project", nargs="?", type=Path, default=Path("."))
-    start.add_argument("--yes", action="store_true", help="no questions and no page: write the configuration and run the first check")
-    start.add_argument("--json", action="store_true", help="print the steps as JSON (no page; needs --yes to write the configuration)")
+    start.add_argument(
+        "--yes",
+        action="store_true",
+        help="no questions and no page: write the configuration and run the first check",
+    )
+    start.add_argument(
+        "--json",
+        action="store_true",
+        help="print the steps as JSON (no page; needs --yes to write the configuration)",
+    )
     start.add_argument("--port", type=int, default=0)
 
     commands.add_parser("lsp", help="serve the language server for editors, over stdin and stdout")
@@ -111,8 +145,8 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
 
 
 def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sampler | None) -> int:
-    """Doctor, the configuration, then either the Set up page (a person) or the first check (`--yes`, `--json`).
-    Accepting clauses, bindings, examples and answers happen only on the page."""
+    """Doctor, the configuration, then either the Set up page (a person) or the first check
+    (`--yes`, `--json`). Accepting clauses, bindings, examples and answers happen only on the page."""
     project, quiet = arguments.project, arguments.yes or arguments.json
     steps: dict[str, str] = {}
 
@@ -147,7 +181,9 @@ def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sample
             print("\n".join(detect(project).notes))
             print(f"No {CONFIG_NAME} yet: review the proposal and write it on the Set up page.")
             return _guided(project, arguments.port, runner, sampler, checks)
-        detected = argparse.Namespace(command="init", project=project, spec=None, source=None, yes=quiet, detect=True)
+        detected = argparse.Namespace(
+            command="init", project=project, spec=None, source=None, yes=quiet, detect=True
+        )
         if _init_for_start(detected, silent=arguments.json):
             record("config", "failed")
             return finish(1)
@@ -159,7 +195,8 @@ def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sample
 
 
 def _init_for_start(detected: argparse.Namespace, silent: bool) -> int:
-    """`init --detect` as `start` runs it: errors go to stderr, and `silent` keeps its text off a JSON stdout."""
+    """`init --detect` as `start` runs it: errors go to stderr, and `silent` keeps its text off a
+    JSON stdout."""
     try:
         with contextlib.redirect_stdout(io.StringIO()) if silent else contextlib.nullcontext():
             return _init_detected(detected)
@@ -184,24 +221,31 @@ def _first_check_quietly(project: Path, runner: Runner | None, record, as_json: 
     results = [each.result for each in checks]
     extra["results"] = {name or "not_checked": results.count(name) for name in set(results)}
     if not as_json:
-        print(f"Checked {len(checks)} clause(s). Run `spec-ledger review` to accept clauses, bind and add examples.")
+        print(
+            f"Checked {len(checks)} clause(s). "
+            "Run `spec-ledger review` to accept clauses, bind and add examples."
+        )
     return int(any(result not in (PASS, None) for result in results))
 
 
-def _guided(project: Path, port: int, runner: Runner | None, sampler: Sampler | None, checks: list[Check]) -> int:
-    """Serve the Set up page until Ctrl-C, then offer the optional search and print what to commit. `checks` is
-    the doctor result just printed, shown on the page until the person checks again."""
+def _guided(
+    project: Path, port: int, runner: Runner | None, sampler: Sampler | None, checks: list[Check]
+) -> int:
+    """Serve the Set up page until Ctrl-C, then offer the optional search and print what to commit.
+    `checks` is the doctor result just printed, shown on the page until the person checks again."""
     try:
         server = make_server(project, runner=runner, port=port, checks=checks)
     except (ConfigError, OSError, OverflowError) as error:
         print(error, file=sys.stderr)
         return 1
     with server:
-        print(f"Set up page: {server.url.replace('/?', '/setup?')}\nOpen it in your browser. Ctrl-C when you are done.", flush=True)
-        try:
+        print(
+            f"Set up page: {server.url.replace('/?', '/setup?')}\n"
+            "Open it in your browser. Ctrl-C when you are done.",
+            flush=True,
+        )
+        with contextlib.suppress(KeyboardInterrupt):
             server.serve_forever()
-        except KeyboardInterrupt:
-            pass
     _offer_search(project, sampler)
     print(f"\nIn CI: {CI_SNIPPET}\nReview and commit: {', '.join(files_to_commit(project)) or 'nothing yet'}")
     return 0
@@ -294,7 +338,10 @@ def _report(project: Path, fresh: bool, as_json: bool, runner: Runner | None) ->
         print(f"{status.spec} {status.clause}: {status.line}{flags}")
     for failure in report.removed:
         names = ", ".join(failure.failed)
-        print(f"removed clause {failure.clause}: recorded {failure.result} ({names}), awaiting your confirmation")
+        print(
+            f"removed clause {failure.clause}: recorded {failure.result} ({names}),"
+            " awaiting your confirmation"
+        )
     for error in report.errors:
         print(f"error: {error}")
     return report.exit_code
@@ -304,7 +351,10 @@ def _lsp() -> int:
     try:
         from spec_ledger.lsp.server import serve
     except ImportError as error:
-        print(f"the language server needs the lsp extra ({error}): uv tool install --from . 'spec-ledger[lsp]'", file=sys.stderr)
+        print(
+            f"the language server needs the lsp extra ({error}): uv tool install --from . 'spec-ledger[lsp]'",
+            file=sys.stderr,
+        )
         return 1
     return serve()
 
@@ -318,10 +368,8 @@ def _review(project: Path, port: int) -> int:
         return 1
     with server:
         print(f"{REVIEW_URL_PREFIX}{server.url}\nOpen it in your browser. Ctrl-C stops it.", flush=True)
-        try:
+        with contextlib.suppress(KeyboardInterrupt):
             server.serve_forever()
-        except KeyboardInterrupt:
-            pass
     return 0
 
 
@@ -359,7 +407,10 @@ def _init_detected(arguments: argparse.Namespace) -> int:
         return 1
     config = check_choices(project, specs, roots)  # raises before anything is shown
     shown = ", ".join(config.specs[:SPECS_LISTED]) + (", ..." if len(config.specs) > SPECS_LISTED else "")
-    print(f"\nProposed {CONFIG_NAME}:\n{config_text(specs, roots)}\nThese match {len(config.specs)} spec file(s): {shown}\n")
+    print(
+        f"\nProposed {CONFIG_NAME}:\n{config_text(specs, roots)}\n"
+        f"These match {len(config.specs)} spec file(s): {shown}\n"
+    )
     if not arguments.yes and not _confirmed(f"Write {CONFIG_NAME}? [y/N] "):
         print("Nothing written. Pass --yes to write without asking.")
         return 1
@@ -399,7 +450,7 @@ def _search(project: Path, count: int, confirmed: bool, sampler: Sampler | None)
     for result in results:
         print_search(result)
         _log_search(project, result)
-    return int(any(result.state != "completed" for result in results))
+    return int(any(result.state != COMPLETED for result in results))
 
 
 def _log_search(project: Path, result: SearchResult) -> None:
@@ -425,7 +476,7 @@ def print_search(result: SearchResult) -> None:
     print("    added context: the CLI's own instructions are not visible; temperature: not set by the tool")
     for reason, number in result.discarded:
         print(f"    discarded candidate {number + 1}: {reason}")
-    if result.state != "completed":
+    if result.state != COMPLETED:
         print("    not completed: fewer than two usable candidates, or no probe two of them answered")
         return
     if result.failures:
@@ -493,7 +544,7 @@ def _anchor_yaml(spec: Path, clause: ProposedClause) -> str:
     yaml.default_flow_style = True
     yaml.width = sys.maxsize
     yaml.allow_unicode = True
-    yaml.sort_base_mapping_type_on_output = False
+    yaml.sort_base_mapping_type_on_output = False  # pyright: ignore[reportAttributeAccessIssue]
     anchor = {"file": spec.name, "headings": list(clause.headings), "hash": clause.hash}
     output = io.StringIO()
     yaml.dump({"anchor": anchor}, output)

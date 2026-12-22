@@ -138,9 +138,16 @@ def _merged(known: dict, captures: dict) -> dict:
 def captured_in(source: bytes, kit: Kit, capture: str) -> set[str]:
     """The text of every node the kit's query captures as `@<capture>`, such as Go's package-level variables
     (`variable`), which a binding can list as errors."""
+    if kit.signatures is None or kit.grammar is None:
+        return set()  # a kit with no query captures nothing
     parser, query = _compiled(kit.grammar, (kit.directory / kit.signatures).read_text(encoding="utf-8"))
     matches = QueryCursor(query).matches(parser.parse(source).root_node)
-    return {node.text.decode() for _, captures in matches for node in captures.get(capture, [])}
+    return {
+        node.text.decode()
+        for _, captures in matches
+        for node in captures.get(capture, [])
+        if node.text is not None
+    }
 
 
 @lru_cache(maxsize=8)
@@ -245,8 +252,8 @@ def _span(node) -> tuple[int, int]:
 
 
 def _docstring(nodes: list) -> str:
-    """The docstring's text. A run of `//` comments on neighbouring lines is one docstring, as Go writes it, and
-    comments further above the function are not part of it."""
+    """The docstring's text. A run of `//` comments on neighbouring lines is one docstring, as Go writes it,
+    and comments further above the function are not part of it."""
     run = [nodes[-1]]
     for node in reversed(nodes[:-1]):
         if node.end_point.row + 1 != run[0].start_point.row:

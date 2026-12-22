@@ -18,7 +18,9 @@ SPEC = "Orders of 100 or more ship free.\n"
 def review_page(tmp_path):
     (tmp_path / "src").mkdir()
     (tmp_path / "shipping.md").write_text(SPEC, encoding="utf-8")
-    (tmp_path / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text(
+        "specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8"
+    )
     page = ReviewPage(tmp_path)
     yield page
     page.stop()

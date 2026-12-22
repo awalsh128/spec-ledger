@@ -3,17 +3,17 @@
 from decimal import Decimal
 
 import pytest
-from support import needs_docker
 
-from spec_ledger.judging.checks import binding_hash
-from spec_ledger.cli import main
-from spec_ledger.spec.ledger import load_ledger
-from spec_ledger.spec.reader import read_spec
-from spec_ledger.judging.report import report_project
-from spec_ledger.runners.runner import CannotStart
+from spec_ledger.ambiguity.probes import make_probes
 from spec_ledger.ambiguity.sampler import Sample
 from spec_ledger.ambiguity.search import search_project, shown_value, source_problem
-
+from spec_ledger.cli import main
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.judging.report import report_project
+from spec_ledger.runners.runner import CannotStart
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.reader import read_spec
+from support import first_binding, needs_docker
 
 LEDGER = """\
 version: 1
@@ -52,7 +52,7 @@ def project(tmp_path):
     anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
     written = LEDGER.replace("HASH", anchor)
     ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(load_ledger(ledger).clauses[0].binding)
+    digest = binding_hash(first_binding(ledger))
     ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
 
@@ -74,7 +74,7 @@ class FakeSampler:
 
 
 def binding_of(project):
-    return load_ledger(project / "shipping.ledger.yaml").clauses[0].binding
+    return first_binding(project / "shipping.ledger.yaml")
 
 
 @pytest.mark.parametrize(
@@ -104,7 +104,10 @@ def test_search_project_candidates_that_differ_give_a_disagreement(project):
     assert [reason for reason, _ in found.discarded] == ["failed e1", "does not parse"]
     first = found.disagreements[0]
     assert first.inputs == {"total": "100"}
-    assert sorted((reading.shown, reading.count) for reading in first.readings) == [("fee=0", 2), ("fee=5", 1)]
+    assert sorted((reading.shown, reading.candidates) for reading in first.readings) == [
+        ("fee=0", 2),
+        ("fee=5", 1),
+    ]
 
 
 @needs_docker
@@ -152,7 +155,9 @@ def test_search_project_sampler_that_cannot_start_says_why(project):
         search_project(project, Unavailable(), count=2)
 
 
-RAISES_AT_100 = "def fee(total):\n    if total == 100:\n        raise ValueError\n    return 0 if total > 100 else 5\n"
+RAISES_AT_100 = (
+    "def fee(total):\n    if total == 100:\n        raise ValueError\n    return 0 if total > 100 else 5\n"
+)
 
 
 ONLY_THE_EXAMPLE = "def fee(total):\n    if total != 50:\n        raise ValueError\n    return 5\n"
@@ -219,7 +224,10 @@ def test_search_project_reply_of_a_session_that_used_a_tool_is_not_kept(project)
 
 def test_search_project_spec_with_record_errors_is_reported_not_skipped(project):
     ledger = project / "shipping.ledger.yaml"
-    ledger.write_text(ledger.read_text() + "  - { id: e1, clause: c1, given: { total: 1 }, expect: { fee: 1 }, source: human }\n")
+    ledger.write_text(
+        ledger.read_text()
+        + "  - { id: e1, clause: c1, given: { total: 1 }, expect: { fee: 1 }, source: human }\n"
+    )
 
     (found,) = search_project(project, FakeSampler(INCLUSIVE), count=2)
 
@@ -277,7 +285,9 @@ def test_search_project_another_functions_examples_do_not_break_the_search(proje
         "    binding: { call: m:name, inputs: { total: { type: str } }, outputs: { name: { type: str } } }\n"
     )
     text = path.read_text().replace("examples:\n", f"{other}examples:\n")
-    path.write_text(text + "  - { id: e9, clause: c9, given: { total: abc }, expect: { name: a }, source: human }\n")
+    path.write_text(
+        text + "  - { id: e9, clause: c9, given: { total: abc }, expect: { name: a }, source: human }\n"
+    )
 
     results = search_project(project, FakeSampler("nonsense("), count=2)
 
@@ -297,3 +307,32 @@ def test_search_project_method_binding_compares_candidates_written_as_plain_func
     assert "def fee(total: int)" in sampler.prompts[0]
     assert (found.state, found.usable) == ("completed", 2)
     assert found.disagreements[0].inputs == {"total": "100"}
+
+
+def unsteady_off_the_probes(project):
+    """A candidate that alone answers 7 at 100, the same on every probe in both runs, and elsewhere 7 or 5 by
+    the run's random seed, so it agrees with the others on no input but the probes.
+    """
+    probed = sorted(
+        p.inputs["total"] for p in make_probes(load_ledger(project / "shipping.ledger.yaml"), "c1", 0)
+    )
+    return (
+        "import random\n\n"
+        f"PROBED = {set(probed)!r}\n"
+        "EACH_RUN = random.random() < 0.5\n\n"
+        "def fee(total):\n"
+        "    if total == 100:\n        return 7\n"
+        "    if total in PROBED:\n        return 0 if total >= 100 else 5\n"
+        "    return 7 if EACH_RUN else 5\n"
+    )
+
+
+@needs_docker
+def test_search_project_candidate_unsteady_off_the_probes_cannot_shrink_the_question(project):
+    # Regression: shrinking ran each candidate once, so an unsteady answer could become the question's input.
+    sampler = FakeSampler(INCLUSIVE, INCLUSIVE, unsteady_off_the_probes(project))
+
+    (found,) = search_project(project, sampler, count=3)
+
+    assert found.usable == 3
+    assert [d.inputs for d in found.disagreements] == [{"total": "100"}]

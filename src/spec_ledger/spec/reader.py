@@ -1,10 +1,10 @@
 """Read a Markdown spec into proposed clauses. Deterministic, and it never writes the file."""
 
-from collections.abc import Sequence
-from pathlib import Path
 import hashlib
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
 from markdown_it import MarkdownIt
 from markdown_it.tree import SyntaxTreeNode
@@ -145,7 +145,10 @@ def ensure_readable(root: Path, spec: str, allow_missing: bool = False) -> None:
 
 def match_reading(clauses: Sequence[Clause], reading: Reading) -> list:
     """`anchor_matches` for these clauses' anchors."""
-    return anchor_matches([(c.anchor.headings, c.anchor.hash) for c in clauses], reading)
+    return anchor_matches(
+        [(c.anchor.headings, c.anchor.hash) for c in clauses],
+        reading,
+    )
 
 
 def match_clauses(root: Path, spec: str, clauses: Sequence[Clause]) -> list:
@@ -159,7 +162,7 @@ def edit_changes(clauses: Sequence[Clause], saved: str, edited: str) -> tuple[Cl
     before = match_reading(clauses, read_spec(saved))
     after = match_reading(clauses, read_spec(edited))
     changes = []
-    for clause, (saved_state, _), (edited_state, block) in zip(clauses, before, after):
+    for clause, (saved_state, _), (edited_state, block) in zip(clauses, before, after, strict=True):
         if saved_state == edited_state:
             continue
         changes.append(ClauseEdit(clause.id, saved_state, edited_state, block.line if block else None))
@@ -172,7 +175,8 @@ def anchor_states(anchors: list[tuple[tuple[str, ...], str]], reading: Reading) 
 
 
 def anchor_matches(
-    anchors: list[tuple[tuple[str, ...], str]], reading: Reading
+    anchors: list[tuple[tuple[str, ...], str]],
+    reading: Reading,
 ) -> list[tuple[str, ProposedClause | None]]:
     """For each anchor, its state and the block of the spec it now stands for."""
     unmatched = list(reading.clauses)
@@ -187,18 +191,27 @@ def anchor_matches(
             unmatched.remove(found)
 
     for index, (headings, digest) in enumerate(anchors):
-        take(index, MATCHED, lambda c: c.hash == digest and c.headings == headings)
+        take(index, MATCHED, lambda c, d=digest, h=headings: c.hash == d and c.headings == h)
     # The same text under other headings: a heading can change what a sentence means.
     for index, (_, digest) in enumerate(anchors):
         if states[index] == ORPHANED:
-            take(index, SOURCE_CHANGED, lambda c: c.hash == digest)
+            take(index, SOURCE_CHANGED, lambda c, d=digest: c.hash == d)
     # One anchor and one block left under the same headings: the text changed.
-    left = [headings for (headings, _), state in zip(anchors, states) if state == ORPHANED]
+    left = [headings for (headings, _), state in zip(anchors, states, strict=True) if state == ORPHANED]
     for index, (headings, _) in enumerate(anchors):
         blocks = [clause for clause in unmatched if clause.headings == headings]
         if states[index] == ORPHANED and left.count(headings) == 1 and len(blocks) == 1:
-            take(index, SOURCE_CHANGED, lambda c: c.headings == headings)
-    return list(zip(states, blocks_taken))
+            take(index, SOURCE_CHANGED, lambda c, h=headings: c.headings == h)
+    return list(zip(states, blocks_taken, strict=True))
+
+
+def _span(node: SyntaxTreeNode) -> tuple[int, int]:
+    """The block's first line and the line after its last, counted from 0. Raises ValueError for a node
+    with no source lines, which a block never is.
+    """
+    if node.map is None:
+        raise ValueError(f"a {node.type} node has no source lines")
+    return node.map
 
 
 def read_spec(markdown: str) -> Reading:
@@ -215,7 +228,10 @@ def read_spec(markdown: str) -> Reading:
     tokens = MarkdownIt("commonmark").enable("table").parse(body)
     walker.walk(SyntaxTreeNode(tokens))
     # Anything the parser consumed without a node, such as a link definition, is still listed.
-    for number, line in enumerate(lines[front_matter_lines:], start=front_matter_lines + 1):
+    for number, line in enumerate(
+        lines[front_matter_lines:],
+        start=front_matter_lines + 1,
+    ):
         if line.strip() and number not in walker.read_lines:
             walker.skipped.append(SkippedBlock("unread line", number))
     skipped = sorted(walker.skipped, key=lambda block: block.line)
@@ -262,8 +278,10 @@ class _Walker:
 
     def _visit(self, node: SyntaxTreeNode, context: tuple[str, ...]) -> None:
         if node.type in ("heading", "paragraph", "hr", *SKIPPED_KINDS):
-            first, end = node.map
-            self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
+            first, end = _span(node)
+            self.read_lines.update(
+                range(self.line_offset + first + 1, self.line_offset + end + 1),
+            )
         elif node.type == "list_item":
             self.read_lines.add(self._line_of(node))
 
@@ -275,7 +293,9 @@ class _Walker:
         elif node.type == "list_item":
             self._visit_list_item(node, context)
         elif node.type in SKIPPED_KINDS:
-            self.skipped.append(SkippedBlock(SKIPPED_KINDS[node.type], self._line_of(node)))
+            self.skipped.append(
+                SkippedBlock(SKIPPED_KINDS[node.type], self._line_of(node)),
+            )
         else:
             self.walk(node, context)
 
@@ -286,8 +306,10 @@ class _Walker:
         if paragraphs and self._add_block(paragraphs, context):
             under_item = (*context, self.clauses[-1].text)
         for paragraph in paragraphs:
-            first, end = paragraph.map
-            self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
+            first, end = _span(paragraph)
+            self.read_lines.update(
+                range(self.line_offset + first + 1, self.line_offset + end + 1),
+            )
         for child in item.children:
             if child.type != "paragraph":
                 self._visit(child, under_item)
@@ -299,7 +321,8 @@ class _Walker:
         self.headings.append((level, _inline_text(node)))
 
     def _add_block(self, paragraphs: list[SyntaxTreeNode], context: tuple[str, ...]) -> bool:
-        """Propose the paragraphs as a clause unless a framework rule says they are not one; True if proposed."""
+        """Propose the paragraphs as a clause unless a framework rule says they are not one; True if
+        proposed."""
         text = "\n\n".join(_inline_text(paragraph) for paragraph in paragraphs)
         kind = _not_a_clause(text)
         if kind:
@@ -313,18 +336,25 @@ class _Walker:
         return True
 
     def _add_scenario(self, node: SyntaxTreeNode) -> bool:
-        """An OpenSpec scenario's GIVEN/WHEN/THEN list is one clause under its requirement; False if not one."""
+        """An OpenSpec scenario's GIVEN/WHEN/THEN list is one clause under its requirement; False if not
+        one."""
         if not self.headings or not self.headings[-1][1].startswith(OPENSPEC_SCENARIO):
             return False
-        steps = [_only_paragraph(item) for item in node.children]
-        if not steps or any(step is None or not OPENSPEC_STEP.match(_inline_text(step)) for step in steps):
+        found = [_only_paragraph(item) for item in node.children]
+        steps = [step for step in found if step is not None]
+        if (
+            not steps
+            or len(steps) != len(found)
+            or any(not OPENSPEC_STEP.match(_inline_text(s)) for s in steps)
+        ):
             return False
         for step in steps:
-            first, end = step.map
+            first, end = _span(step)
             self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
         path = tuple(heading for _, heading in self.headings)
-        under = self.requirement is not None and path[: len(self.requirement[0])] == self.requirement[0]
-        context = (self.requirement[1],) if under else ()
+        context: tuple[str, ...] = ()
+        if self.requirement is not None and path[: len(self.requirement[0])] == self.requirement[0]:
+            context = (self.requirement[1],)
         self._add_clause("\n".join(_inline_text(step) for step in steps), steps, context)
         return True
 
@@ -339,13 +369,15 @@ class _Walker:
                 hash=hashlib.sha256(normalized.encode()).hexdigest(),
                 context=context,
                 needs_clarification=tuple(
-                    " ".join(marker.split()) for paragraph in paragraphs for marker in _prose_markers(paragraph)
+                    " ".join(marker.split())
+                    for paragraph in paragraphs
+                    for marker in _prose_markers(paragraph)
                 ),
             )
         )
 
     def _line_of(self, node: SyntaxTreeNode) -> int:
-        first_line, _ = node.map
+        first_line, _ = _span(node)
         return self.line_offset + first_line + 1
 
 
@@ -397,7 +429,12 @@ def _prose_markers(paragraph: SyntaxTreeNode) -> list[str]:
     pieces: list[str] = []
     code_spans: list[range] = []
     length = 0
-    tokens = [token for node in paragraph.children if node.type == "inline" for token in node.token.children or []]
+    tokens = [
+        token
+        for node in paragraph.children
+        if node.type == "inline" and node.token is not None  # an inline node always holds its token
+        for token in node.token.children or []
+    ]
     for token in tokens:
         if token.type in ("softbreak", "hardbreak"):
             piece = "\n"

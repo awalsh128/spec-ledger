@@ -3,19 +3,21 @@
 import contextlib
 import http.client
 import threading
+import urllib.error
+import urllib.parse
 import urllib.request
 
 import pytest
 
-from spec_ledger.review.answers import Answer, answer_question, question_digest
-from spec_ledger.judging.checks import binding_hash
-from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.ambiguity.questions import Question, store_search
-from spec_ledger.spec.reader import read_spec
+from spec_ledger.judging.checks import binding_hash
+from spec_ledger.review.answers import Answer, answer_question
 from spec_ledger.review.links import clause_anchor
 from spec_ledger.review.proposals import proposed
 from spec_ledger.review.server import FORM_LIMIT, make_server
-
+from spec_ledger.spec.ledger import load_ledger
+from spec_ledger.spec.reader import read_spec
+from support import first_binding
 
 SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"
 
@@ -46,13 +48,18 @@ QUESTION = Question({"total": "100"}, ({"fee": "0"}, {"fee": "5"}), counts=(2, 1
 @pytest.fixture
 def project(tmp_path):
     (tmp_path / "shipping.md").write_text(SPEC, encoding="utf-8")
-    (tmp_path / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text(
+        "specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8"
+    )
     written = LEDGER.replace("HASH", read_spec(SPEC).clauses[0].hash)
     path = tmp_path / "shipping.ledger.yaml"
     path.write_text(written, encoding="utf-8")
-    digest = binding_hash(load_ledger(path).clauses[0].binding)
+    digest = binding_hash(first_binding(path))
     path.write_text(
-        written.replace("      outputs: { fee: { type: int } }\n", f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n"),
+        written.replace(
+            "      outputs: { fee: { type: int } }\n",
+            f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n",
+        ),
         encoding="utf-8",
     )
     store_search(tmp_path, "shipping.md", "c1", load_ledger(path), [QUESTION])
@@ -84,7 +91,11 @@ def calls_to(server):
     base = f"http://127.0.0.1:{server.server_address[1]}"
 
     def call(path, fields=None):
-        data = None if fields is None else urllib.parse.urlencode({**fields, "token": server.token}, doseq=True).encode()
+        data = (
+            None
+            if fields is None
+            else urllib.parse.urlencode({**fields, "token": server.token}, doseq=True).encode()
+        )
         url = base + path + ("" if data else f"?token={server.token}")
         try:
             with urllib.request.urlopen(url, data=data, timeout=60) as response:
@@ -150,7 +161,7 @@ def test_page_answer_is_written(page, project):
     assert "reading2" in body and "(2 candidates)" in body
 
     fields = {"spec": "shipping.md", "clause": "c1", "number": 0, "outcome": "picked", "reading": 1}
-    status, _ = page("/answer", {**fields, "seen": question_digest(QUESTION)})
+    status, _ = page("/answer", {**fields, "seen": QUESTION.digest()})
 
     assert (status, [e.expect for e in ledger_of(project).examples]) == (200, [{"fee": "5"}])
 
@@ -177,7 +188,8 @@ def failure_text(clause):
     lines = "".join(f"    {name}: x\n" for name in fields)
     return (
         f"version: 1\nfailures:\n  - clause: {clause}\n    kind: examples\n    result: fail\n"
-        f"    failed: [e1]\n    deleted: []\n    flaky: []\n    recorded_at: '2026-01-01T00:00:00+00:00'\n{lines}"
+        "    failed: [e1]\n    deleted: []\n    flaky: []\n"
+        f"    recorded_at: '2026-01-01T00:00:00+00:00'\n{lines}"
     )
 
 
@@ -238,7 +250,9 @@ def test_page_discard_all_removes_every_listed_proposal_at_once(page, project):
 
 
 def test_page_proposed_block_shows_the_clarification_its_spec_asks_for(page, project):
-    (project / "shipping.md").write_text(SPEC + "\nReturns ship [NEEDS CLARIFICATION: free or paid?].\n", encoding="utf-8")
+    (project / "shipping.md").write_text(
+        SPEC + "\nReturns ship [NEEDS CLARIFICATION: free or paid?].\n", encoding="utf-8"
+    )
 
     _, body = page("/clauses")
 

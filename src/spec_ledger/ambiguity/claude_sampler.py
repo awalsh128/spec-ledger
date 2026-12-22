@@ -14,8 +14,8 @@ import tempfile
 import uuid
 from pathlib import Path
 
-from spec_ledger.runners.runner import CannotStart
 from spec_ledger.ambiguity.sampler import Sample
+from spec_ledger.runners.runner import CannotStart
 
 CLI_VERSION = "2.1.337"
 BASE_IMAGE = "node:22-slim"
@@ -67,15 +67,16 @@ class ClaudeSampler:
             self._image = build_image()
         name = f"spec-ledger-sampling-{uuid.uuid4().hex}"
         command = [
-            "docker", "run", "--rm", "-i", "--name", name, "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-            "--volume", f"{LOGIN_VOLUME}:{LOGIN_DIR}",
-            self._image, "claude", *SESSION_FLAGS,
-        ]  # fmt: skip
+        "docker", "run", "--rm", "-i", "--name", name,
+        "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--volume", f"{LOGIN_VOLUME}:{LOGIN_DIR}",
+        self._image, "claude", *SESSION_FLAGS,
+    ]  # fmt: skip
         try:
             output = _docker(command, input=prompt.encode(), timeout=SESSION_SECONDS)
         except BaseException:
             # Stopping the client leaves the container running, with its network and login.
-            subprocess.run(["docker", "rm", "--force", name], capture_output=True)
+            subprocess.run(["docker", "rm", "--force", name], check=False, capture_output=True)
             raise
         if len(output) > self._output_limit:
             raise CannotStart("the session wrote too much to be checked")
@@ -84,13 +85,15 @@ class ClaudeSampler:
 
 def _docker(command: list[str], **options) -> str:
     try:
-        finished = subprocess.run(command, capture_output=True, **options)
+        finished = subprocess.run(command, check=False, capture_output=True, **options)
     except (OSError, subprocess.TimeoutExpired) as error:
         raise CannotStart(f"the sampling container failed: {error}") from error
     if finished.returncode != 0:
         detail = (finished.stderr or finished.stdout).decode(errors="replace").strip().splitlines()
         reason = detail[-1] if detail else f"exit status {finished.returncode}"
-        raise CannotStart(f"the sampling container failed: {reason}\nSign in once with: {sign_in_command()}")
+        raise CannotStart(
+            f"the sampling container failed: {reason}\nSign in once with: {sign_in_command()}",
+        )
     return finished.stdout.decode(errors="replace")
 
 
@@ -117,6 +120,14 @@ def read_stream(output: str) -> Sample:
         calls = [f"available: {name}" for name in init["tools"]]
         replies = (event for event in events if event.get("type") == "assistant")
         calls += [call for reply in replies for call in _tools_used(reply["message"]["content"])]
-    except (json.JSONDecodeError, StopIteration, KeyError, TypeError, AttributeError) as error:
-        raise CannotStart(f"the session log cannot be read: {type(error).__name__}") from error
+    except (
+        json.JSONDecodeError,
+        StopIteration,
+        KeyError,
+        TypeError,
+        AttributeError,
+    ) as error:
+        raise CannotStart(
+            f"the session log cannot be read: {type(error).__name__}",
+        ) from error
     return Sample(result["result"], tuple(calls), str(init.get("model", "")))

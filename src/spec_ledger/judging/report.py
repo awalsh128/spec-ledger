@@ -3,16 +3,16 @@
 import subprocess
 from collections import Counter
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import cast
 
+from spec_ledger.ambiguity.questions import SEARCHED, Question, records_hash, search_for
+from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
 from spec_ledger.judging import evidence, status
 from spec_ledger.judging.checks import check_project
-from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
-from spec_ledger.runners.kit_runners import Fixed, KitRunners, RunnerChoice, call_of
-from spec_ledger.judging.judge import PASS, binding_hash, checkable_binding
 from spec_ledger.judging.evidence import Evidence, Keys, check_hash, load_evidence
 from spec_ledger.judging.failures import (
     EXAMPLES,
@@ -22,21 +22,23 @@ from spec_ledger.judging.failures import (
     failures_path,
     load_failures,
 )
+from spec_ledger.judging.judge import PASS, binding_hash, checkable_binding
+from spec_ledger.judging.status import UNCHECKED, Facts, headline
+from spec_ledger.runners.kit_runners import Fixed, KitRunners, RunnerChoice, call_of
+from spec_ledger.runners.runner import CannotStart, Runner, RunnerOutput, Seeds
 from spec_ledger.spec.ledger import (
     CONFIRMING_OUTCOMES,
     DECISION_SOURCE_PREFIX,
+    Binding,
     Clause,
     Ledger,
     LedgerError,
     ledger_path,
     load_ledger,
 )
-from spec_ledger.ambiguity.questions import SEARCHED, Question, records_hash, search_for
 from spec_ledger.spec.moves import stray_record_errors
 from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, match_clauses, spec_unreadable
-from spec_ledger.spec.records import accepted_examples, binding_of, record_errors, stale_examples
-from spec_ledger.runners.runner import CannotStart, Runner
-from spec_ledger.judging.status import UNCHECKED, Facts, headline
+from spec_ledger.spec.records import record_errors
 
 NOT_COMMITTED = "records not committed"
 NOT_COMPARABLE = "record changes cannot be checked"
@@ -83,10 +85,9 @@ def report_project(
     if fresh:
         clock = clock or (lambda: datetime.now(UTC))
         since = clock()
-        try:
+        # On CannotStart nothing newer than `since` exists, so nothing stored is counted.
+        with suppress(CannotStart):
             check_project(root, runner, clock)
-        except CannotStart:
-            pass  # nothing newer than `since` exists, so nothing stored is counted
 
     stored = load_evidence(root)
     if since:
@@ -105,7 +106,7 @@ def report_project(
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
             if context.read_error:
                 errors.append(context.read_error)
-            anchors = zip(context.ledger.clauses, context.anchor_states, context.anchor_lines)
+            anchors = zip(context.ledger.clauses, context.anchor_states, context.anchor_lines, strict=True)
             statuses = [context.status(clause, state, line) for clause, state, line in anchors]
             clauses.extend(statuses)
             ids = {clause.id for clause in context.ledger.clauses}
@@ -154,7 +155,9 @@ def _would_run(ledger: Ledger, clause: Clause) -> bool:
     binding, _ = checkable_binding(ledger, clause.id)
     if binding is None:
         return False
-    return bool(accepted_examples(ledger, {clause.id})) or any(i.clause == clause.id for i in ledger.invariants)
+    return bool(ledger.accepted_examples({clause.id})) or any(
+        i.clause == clause.id for i in ledger.invariants
+    )
 
 
 def _cannot_start(runner: Runner | None, cheap: bool) -> str | None:
@@ -165,7 +168,7 @@ def _cannot_start(runner: Runner | None, cheap: bool) -> str | None:
         return "no run copy of the source can be made"
     ask = getattr(runner, "unavailable", None)
     if cheap and callable(ask):
-        return ask()
+        return cast("str | None", ask())
     try:
         runner.environment_hash()
     except CannotStart as error:
@@ -205,9 +208,62 @@ def _opened(root: Path, config: Config, runner: Runner | None, build: bool) -> I
     ones only look up the images `check` built, and never build one."""
     try:
         with Fixed(runner) if runner else KitRunners(root, config, build=build) as opened:
-            yield opened
+            yield _RememberedRunners(opened)
     except CannotStart:
         yield None
+
+
+class _AskedOnce:
+    """A runner whose environment is asked for at most once per report, since the Docker runner answers with
+    a subprocess. Everything else is the wrapped runner's, `unavailable()` included where it has one."""
+
+    def __init__(self, runner: Runner):
+        self._runner = runner
+        self._environment: str | CannotStart | None = None
+
+    def __getattr__(self, name: str) -> object:
+        return getattr(self._runner, name)
+
+    @property
+    def run_root(self) -> str:
+        return self._runner.run_root
+
+    @property
+    def source_modules(self) -> tuple[str, ...]:
+        return self._runner.source_modules
+
+    @property
+    def code_hash(self) -> str:
+        return self._runner.code_hash
+
+    @property
+    def build_hash(self) -> str:
+        return self._runner.build_hash
+
+    def environment_hash(self) -> str:
+        if self._environment is None:
+            try:
+                self._environment = self._runner.environment_hash()
+            except CannotStart as error:
+                self._environment = error
+        if isinstance(self._environment, CannotStart):
+            raise self._environment
+        return self._environment
+
+    def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
+        return self._runner.run(requests, seeds)
+
+
+class _RememberedRunners:
+    """The runners of `choice`, each wrapped so its environment is asked for once."""
+
+    def __init__(self, choice: RunnerChoice):
+        self._choice = choice
+        self._wrapped: dict[int, _AskedOnce] = {}
+
+    def runner_for(self, call: str) -> Runner:
+        runner = self._choice.runner_for(call)
+        return self._wrapped.setdefault(id(runner), _AskedOnce(runner))
 
 
 def _spec_contexts(
@@ -290,24 +346,29 @@ class _SpecContext:
         records = [root / spec, ledger_path(root, spec), failures_path(root, spec), root / CONFIG_NAME]
         flags = _git_flags(root, records)
         errors_found = tuple(errors)
-        return cls(root, spec, ledger, runners, stored, states, lines, failures, errors_found, flags, read_error)
+        return cls(
+            root, spec, ledger, runners, stored, states, lines, failures, errors_found, flags, read_error
+        )
 
     def status(self, clause: Clause, anchor_state: str, spec_line: int | None) -> ClauseStatus:
-        examples = accepted_examples(self.ledger, {clause.id})
+        binding = self.ledger.binding_of(clause)
+        examples = self.ledger.accepted_examples({clause.id})
         invariants = [i for i in self.ledger.invariants if i.clause == clause.id]
         found = self.stored.get((self.spec, clause.id, EXAMPLES))
         properties = self.stored.get((self.spec, clause.id, PROPERTY))
         examples_pass = self._is_current_pass(clause, found)
         properties_pass = bool(invariants) and self._is_current_pass(clause, properties)
-        failures = [self.failures[clause.id, k] for k in (EXAMPLES, PROPERTY) if (clause.id, k) in self.failures]
+        failures = [
+            self.failures[clause.id, k] for k in (EXAMPLES, PROPERTY) if (clause.id, k) in self.failures
+        ]
         decisions = {
             f"{DECISION_SOURCE_PREFIX}{d.id}"
             for d in self.ledger.decisions
-            if d.clause == clause.id and d.outcome in CONFIRMING_OUTCOMES
+            if d.clause == clause.id
+            and d.outcome in CONFIRMING_OUTCOMES
             # A pick made against text since changed, and not ticked again (Q-166).
             and not d.stale
         }
-        binding = binding_of(self.ledger, clause)
         search = search_for(self.root, self.spec, self.ledger, binding) if binding else None
         questions = search.questions if search else ()
         open_questions = sum(not question.settled for question in questions)
@@ -327,9 +388,11 @@ class _SpecContext:
 
         parts = []
         if name == "property_checked":
-            parts = self._verified_parts(clause, examples, properties)
+            assert binding is not None and properties is not None  # the headline needs both
+            parts = self._verified_parts(binding, examples, properties)
         elif name == "example_verified":
-            parts = self._verified_parts(clause, examples, found)
+            assert binding is not None and found is not None  # the headline needs both
+            parts = self._verified_parts(binding, examples, found)
             if invariants:
                 parts.extend(self._invariant_parts(clause, invariants, properties))
         elif name == "failing" and self.record_errors:
@@ -341,7 +404,7 @@ class _SpecContext:
         elif not failures:
             parts = ["not checked"]
         for failure in failures:
-            parts.extend(self._failure_parts(clause, failure))
+            parts.extend(self._failure_parts(clause, binding, failure))
         if self.read_error:
             parts.insert(0, "the spec cannot be read")
         line = f"{_label(name)}: {'; '.join(parts)}"
@@ -390,7 +453,7 @@ class _SpecContext:
         changed = now.changed_since(found.keys)
         return f"out of date, changed: {', '.join(changed)}" if changed else ""
 
-    def _verified_parts(self, clause: Clause, examples: list, found: Evidence) -> list[str]:
+    def _verified_parts(self, binding: Binding, examples: list, found: Evidence) -> list[str]:
         answered = sum(e.source.startswith(DECISION_SOURCE_PREFIX) for e in examples)
         code = found.keys.code_hash[:12]
         if found.kind == PROPERTY:
@@ -402,7 +465,6 @@ class _SpecContext:
             "invariants are as written in the ledger and authorship is not established",
             "not detected: behavior outside these checks, or that depends on the clock",
         ]
-        binding = binding_of(self.ledger, clause)
         listed = {name for example in examples for name in example.expect}
         unchecked = [name for name in binding.outputs if name not in listed]
         if unchecked:
@@ -414,26 +476,25 @@ class _SpecContext:
             was = f"{found.result} at {found.keys.code_hash[:12]}"
             stale = self._why_not_current(clause, found)
             return [f"{stale}; was {was}"] if stale else [was, found.detail]
-        if binding_of(self.ledger, clause) is None:
+        binding = self.ledger.binding_of(clause)
+        if binding is None:
             return ["not checked: no binding"]
         if not examples and not any(i.clause == clause.id for i in self.ledger.invariants):
             return ["not checked: no accepted example or invariant"]
-        binding = binding_of(self.ledger, clause)
         if binding.confirmed and binding.confirmed != binding_hash(binding):
             # Typically a merge or a hand edit; plain `report` keeps its exit code (D-207).
             return ["not checked: binding changed since it was confirmed; confirm it on the review page"]
         return ["not checked"]
 
-    def _failure_parts(self, clause: Clause, failure: Failure) -> list[str]:
+    def _failure_parts(self, clause: Clause, binding: Binding | None, failure: Failure) -> list[str]:
         parts = [
             f"recorded {failure.result} ({', '.join(failure.failed)}) at {failure.code_hash[:12]}",
         ]
-        stale = [e.id for e in stale_examples(self.ledger, {clause.id}) if e.id in failure.failed]
+        stale = [e.id for e in self.ledger.stale_examples({clause.id}) if e.id in failure.failed]
         if stale:
             parts.append(f"stale pick: {', '.join(stale)}")
         if failure.deleted:
             parts.append(f"deleted, awaiting your confirmation: {', '.join(failure.deleted)}")
-        binding = binding_of(self.ledger, clause)
         if binding is None or binding_hash(binding) != failure.binding_hash:
             parts.append("the binding changed, awaiting your confirmation")
         return parts

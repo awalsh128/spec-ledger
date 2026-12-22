@@ -2,15 +2,22 @@
 
 import json
 import subprocess
+from pathlib import Path
 
 import pytest
 
 from spec_ledger.judging.checks import binding_hash, check_project
-from spec_ledger.runners.container_runner import decode, encode
-from spec_ledger.spec.ledger import load_ledger
-from spec_ledger.spec.reader import read_spec
 from spec_ledger.judging.report import report_project
+from spec_ledger.runners.container_runner import decode, encode
 from spec_ledger.runners.runner import CannotStart, RunnerOutput
+from spec_ledger.spec.ledger import Binding, load_ledger
+from spec_ledger.spec.reader import read_spec
+
+
+def first_binding(path: Path) -> Binding:
+    """The binding written under the first clause of the ledger at `path`."""
+    ledger = load_ledger(path)
+    return ledger.required_binding_of(ledger.clauses[0])
 
 
 def _docker_answers() -> bool:
@@ -50,7 +57,10 @@ SPEC_TEXT = "# Pricing\n\nGold members get 10% off.\n"
 
 
 def priced(total, discount):
-    money = {name: {"type": "decimal", "value": value} for name, value in (("total", total), ("discount", discount))}
+    money = {
+        name: {"type": "decimal", "value": value}
+        for name, value in (("total", total), ("discount", discount))
+    }
     return {"outcome": "value", "value": {"type": "dict", "value": money}}
 
 
@@ -115,7 +125,7 @@ class Project:
         )
         tail = (f"examples:\n{examples}" if examples else "") + more
         self.ledger.write_text(head + binding + tail, encoding="utf-8")
-        digest = binding_hash(load_ledger(self.ledger).clauses[0].binding)
+        digest = binding_hash(first_binding(self.ledger))
         self.ledger.write_text(head + binding + f"      confirmed: {digest}\n" + tail, encoding="utf-8")
 
     def check(self, runner, **options):
@@ -157,6 +167,7 @@ class FunctionRunner:
     def run(self, requests, seeds):
         self.seeds.append(seeds)
         function = self.make()
+        assert function is not None, "FunctionRunner needs a function or make"
         lines, batch = [], []
         for line in requests:
             request = json.loads(line)
@@ -202,7 +213,7 @@ def make_ledger(tmp_path):
         tail = f"examples:\n{examples}" if examples else ""
         path = tmp_path / "pricing.ledger.yaml"
         path.write_text(head + binding + tail, encoding="utf-8")
-        digest = binding_hash(load_ledger(path).clauses[0].binding)
+        digest = binding_hash(first_binding(path))
         path.write_text(head + binding + f"      confirmed: {digest}\n" + tail, encoding="utf-8")
         return load_ledger(path)
 

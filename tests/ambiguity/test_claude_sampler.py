@@ -87,10 +87,14 @@ def test_sign_in_command_is_for_the_person_to_run():
     assert "spec-ledger-claude-login" in command
 
 
-@pytest.mark.parametrize(("spare", "refused"), [(-1, True), (0, False), (1, False)], ids=["over", "at", "under"])
+@pytest.mark.parametrize(
+    ("spare", "refused"), [(-1, True), (0, False), (1, False)], ids=["over", "at", "under"]
+)
 def test_sample_output_longer_than_the_cap_cannot_be_checked(monkeypatch, spare, refused):
     output = stream(INIT, DONE)
-    monkeypatch.setattr(subprocess, "run", lambda c, **o: subprocess.CompletedProcess(c, 0, output.encode(), b""))
+    monkeypatch.setattr(
+        subprocess, "run", lambda c, **o: subprocess.CompletedProcess(c, 0, output.encode(), b"")
+    )
     sampler = ClaudeSampler(image="image", output_limit=len(output) + spare)
 
     if refused:

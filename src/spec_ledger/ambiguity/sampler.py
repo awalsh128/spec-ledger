@@ -7,7 +7,6 @@ from typing import Protocol
 
 from spec_ledger.kits import parse_call
 from spec_ledger.spec.ledger import Binding, Ledger
-from spec_ledger.spec.records import accepted_examples, binding_of, sharing
 from spec_ledger.spec.values import ValueType
 
 TEMPLATE_VERSION = "1"
@@ -48,8 +47,8 @@ class Sampler(Protocol):
 def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
     """Signature, types, every clause on the function and the records. Never repository code."""
     clause = next(c for c in ledger.clauses if c.id == clause_id)
-    binding = binding_of(ledger, clause)
-    clauses = sharing(ledger, binding)
+    binding = ledger.required_binding_of(clause)
+    clauses = ledger.sharing(binding)
     ids = {c.id for c in clauses}
     instruction, reversed_order = VARIANTS[variant % len(VARIANTS)]
     if reversed_order:
@@ -69,19 +68,19 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
         *(f"- {name}: {_domain(t)}" for name, t in binding.outputs.items()),
     ]
     if binding.errors:
-        lines.append(f"\nDeclared errors (define each as an exception class): {', '.join(binding.errors)}")
+        lines.append(
+            f"\nDeclared errors (define each as an exception class): {', '.join(binding.errors)}",
+        )
     lines.append("\nRules:")
     for each in clauses:
         under = " > ".join(each.anchor.headings)
         lines.append(f"- {f'[{under}] ' if under else ''}{each.text}")
     records = [
-        *(
-            f"- given {_written(e.given)} expect {_written(e.expect)}"
-            for e in accepted_examples(ledger, ids)
-        ),
+        *(f"- given {_written(e.given)} expect {_written(e.expect)}" for e in ledger.accepted_examples(ids)),
         *(f"- always: {i.text}" for i in ledger.invariants if i.clause in ids),
         # A decision made against text since changed would steer candidates to agree with it (Q-172).
-        *(f"- decided {d.outcome}: {_written(d.fields)}"
+        *(
+            f"- decided {d.outcome}: {_written(d.fields)}"
             for d in ledger.decisions
             if d.clause in ids and not d.stale
         ),
@@ -104,9 +103,9 @@ def extract_code(text: str) -> str | None:
 
 
 def _python_type(value_type: ValueType) -> str:
-    if value_type.name == "optional":
+    if value_type.name == "optional" and value_type.of is not None:
         return f"{_python_type(value_type.of)} | None"
-    if value_type.name == "list":
+    if value_type.name == "list" and value_type.items is not None:
         return f"list[{_python_type(value_type.items)}]"
     return PYTHON_TYPES.get(value_type.name, value_type.name)
 
@@ -122,7 +121,9 @@ def _domain(value_type: ValueType) -> str:
     if value_type.values:
         parts.append(f"one of {', '.join(value_type.values)}")
     if value_type.fields:
-        parts.append(", ".join(f"{name}: {_domain(t)}" for name, t in value_type.fields.items()))
+        parts.append(
+            ", ".join(f"{name}: {_domain(t)}" for name, t in value_type.fields.items()),
+        )
     return ", ".join(parts)
 
 

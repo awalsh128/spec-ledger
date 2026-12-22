@@ -8,13 +8,23 @@ import sys
 import textwrap
 
 import pytest
-from support import BINDING, INVARIANT, FunctionRunner, Project, double, needs_docker, right, wrong
 
 from spec_ledger.judging.checks import binding_hash, check_clause, check_project
 from spec_ledger.judging.failures import load_failures
-from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.runners import container_runner
 from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
+from spec_ledger.spec.ledger import load_ledger
+from support import (
+    BINDING,
+    INVARIANT,
+    FunctionRunner,
+    Project,
+    double,
+    first_binding,
+    needs_docker,
+    right,
+    wrong,
+)
 
 
 def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):
@@ -25,11 +35,12 @@ def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", inp
         f"      call: maths:double\n      inputs: {{ n: {input_type} }}\n"
         f"      outputs: {{ out: {output} }}\n      errors: [TypeError]\n"
         "CONFIRMED"
-        f"examples:\n  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
+        "examples:\n"
+        f"  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
         f"{more}"
     )
     path.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(load_ledger(path).clauses[0].binding)
+    digest = binding_hash(first_binding(path))
     path.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return load_ledger(path)
 
@@ -39,9 +50,14 @@ class ScriptedRunner:
 
     run_root = "/run/source"
     source_modules = ("maths",)
+    code_hash = "code-1"
+    build_hash = ""
 
     def __init__(self, *steps):
         self.steps = list(steps)
+
+    def environment_hash(self):
+        return "image-1"
 
     def run(self, requests, seeds):
         step = self.steps.pop(0)
@@ -112,10 +128,15 @@ def project(tmp_path):
     "body",
     [
         pytest.param(
-            "    try:\n        time.sleep(3)\n    except:\n        pass\n    return n * 2\n", id="catches-timeout"
+            "    try:\n        time.sleep(3)\n    except:\n        pass\n    return n * 2\n",
+            id="catches-timeout",
         ),
         pytest.param("    os._exit(125)\n", id="exits-with-docker-status"),
-        pytest.param("    fd = os.open('/proc/1/fd/1', os.O_WRONLY)\n    while True:\n        os.write(fd, b'x' * 65536)\n", id="floods-output"),
+        pytest.param(
+            "    fd = os.open('/proc/1/fd/1', os.O_WRONLY)\n"
+            "    while True:\n        os.write(fd, b'x' * 65536)\n",
+            id="floods-output",
+        ),
     ],
 )
 def test_check_project_run_that_misbehaves_is_an_error(project, body):
@@ -234,7 +255,9 @@ def test_check_one_spec_that_cannot_be_recorded_does_not_stop_the_next(pricing_p
 
 
 def test_check_unwritable_state_is_reported_and_keeps_the_failure(pricing_project):
-    (pricing_project.root / ".spec-ledger").write_text("a file where the directory should be", encoding="utf-8")
+    (pricing_project.root / ".spec-ledger").write_text(
+        "a file where the directory should be", encoding="utf-8"
+    )
 
     checks = pricing_project.check(wrong())
 
@@ -285,7 +308,7 @@ def test_check_project_given_a_seeded_random_source_repeats_its_property_cases(t
 class LocalHarnessRunner:
     """Runs the real container script with this machine's Python, over a source root on disk."""
 
-    source_modules = ("maths",)
+    source_modules: tuple[str, ...] = ("maths",)
     code_hash = "1" * 64
     build_hash = ""  # no build step: the fake compiles nothing
 
@@ -371,7 +394,9 @@ class Maths:
     ],
 )
 def test_run_attribute_that_is_not_callable_by_name_cannot_start(tmp_path, name, reason):
-    request = json.dumps({"id": "1", "call": f"maths:Maths.{name}", "inputs": {"n": {"type": "int", "value": "1"}}})
+    request = json.dumps(
+        {"id": "1", "call": f"maths:Maths.{name}", "inputs": {"n": {"type": "int", "value": "1"}}}
+    )
     runner = LocalHarnessRunner(source_root(tmp_path, METHOD_SOURCE))
 
     (reply,) = runner.run([request], Seeds(random=1, hash=1)).lines

@@ -4,11 +4,11 @@ from decimal import Decimal
 
 import pytest
 
+from spec_ledger.ambiguity.probes import make_probes
 from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.ledger import load_ledger
-from spec_ledger.ambiguity.probes import make_probes
 from spec_ledger.spec.reader import read_spec
-
+from support import first_binding
 
 LEDGER = """\
 version: 1
@@ -38,7 +38,7 @@ def project(tmp_path):
     anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
     written = LEDGER.replace("HASH", anchor)
     ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(load_ledger(ledger).clauses[0].binding)
+    digest = binding_hash(first_binding(ledger))
     ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
 
@@ -72,7 +72,10 @@ def test_make_probes_many_examples_do_not_crowd_out_the_clause_thresholds(projec
 
 def test_make_probes_decision_with_a_malformed_witness_is_ignored(project):
     path = project / "shipping.ledger.yaml"
-    path.write_text(path.read_text() + "decisions:\n  - { id: d1, clause: c1, outcome: either, witness: { given: [total] } }\n")
+    path.write_text(
+        path.read_text()
+        + "decisions:\n  - { id: d1, clause: c1, outcome: either, witness: { given: [total] } }\n"
+    )
 
     assert make_probes(load_ledger(path), "c1", seed=1, budget=20)
 
@@ -156,9 +159,14 @@ def test_make_probes_tries_both_sides_of_a_threshold_finer_than_the_declared_pla
 
 def test_make_probes_bound_finer_than_the_places_does_not_empty_the_other_fields(project):
     path = project / "shipping.ledger.yaml"
-    text = path.read_text().split("examples:")[0].replace(
-        "total: { type: int, min: 0, max: 1000 }\n",
-        "total: { type: decimal, places: 2, min: 1.001, max: 100 }\n        weight: { type: int, min: 0, max: 1000 }\n",
+    text = (
+        path.read_text()
+        .split("examples:")[0]
+        .replace(
+            "total: { type: int, min: 0, max: 1000 }\n",
+            "total: { type: decimal, places: 2, min: 1.001, max: 100 }\n"
+            "        weight: { type: int, min: 0, max: 1000 }\n",
+        )
     )
     path.write_text(text)
 

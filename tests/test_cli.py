@@ -3,15 +3,26 @@
 from importlib.metadata import version
 
 import pytest
-from support import BINDING, DEMO_EXAMPLE, INVARIANT, NeverStartsFirst, Project, double, needs_docker, right
 
 from spec_ledger import cli
-from spec_ledger.judging.checks import binding_hash
+from spec_ledger.ambiguity.grouping import ReadingGroup
+from spec_ledger.ambiguity.sampler import Sample
+from spec_ledger.ambiguity.search import COMPLETED, Disagreement, SearchResult
 from spec_ledger.cli import QUESTIONS_SHOWN, main, print_search
+from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.reader import read_spec
-from spec_ledger.ambiguity.sampler import Sample
-from spec_ledger.ambiguity.search import COMPLETED, CandidateReading, Disagreement, SearchResult
+from support import (
+    BINDING,
+    DEMO_EXAMPLE,
+    INVARIANT,
+    NeverStartsFirst,
+    Project,
+    double,
+    first_binding,
+    needs_docker,
+    right,
+)
 
 
 def test_main_read_prints_clauses_and_skipped_blocks(tmp_path, capsys):
@@ -102,7 +113,10 @@ def test_main_check_names_an_unread_lock_even_beside_uv_lock(tmp_path, capsys):
 # The questions shown, at three points around QUESTIONS_SHOWN.
 @pytest.mark.parametrize(("open_questions", "shown"), [(2, 2), (3, 3), (4, 3)], ids=["below", "at", "above"])
 def test_print_search_shows_at_most_the_first_questions(capsys, open_questions, shown):
-    found = tuple(Disagreement({"n": str(n)}, (CandidateReading("a", 1, {}), CandidateReading("b", 1, {})), 1) for n in range(open_questions))
+    found = tuple(
+        Disagreement({"n": str(n)}, (ReadingGroup("a", {}, 1), ReadingGroup("b", {}, 1)), 1)
+        for n in range(open_questions)
+    )
     assert QUESTIONS_SHOWN == 3
 
     print_search(SearchResult("a.md", "c1", COMPLETED, usable=2, probes=4, disagreements=found))
@@ -120,11 +134,12 @@ def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", inp
         f"      call: maths:double\n      inputs: {{ n: {input_type} }}\n"
         f"      outputs: {{ out: {output} }}\n      errors: [TypeError]\n"
         "CONFIRMED"
-        f"examples:\n  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
+        "examples:\n"
+        f"  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
         f"{more}"
     )
     path.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(load_ledger(path).clauses[0].binding)
+    digest = binding_hash(first_binding(path))
     path.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return load_ledger(path)
 
@@ -165,11 +180,12 @@ def write_project(root, source, invariant="out == n * 2", input_type="{ type: in
     text = (
         "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
         f"    anchor: {{ file: maths.md, headings: [], hash: {anchor} }}\n    binding:\n"
-        f"      call: maths:double\n      inputs: {{ n: {input_type} }}\n      outputs: {{ out: {{ type: int }} }}\n"
+        "      call: maths:double\n"
+        f"      inputs: {{ n: {input_type} }}\n      outputs: {{ out: {{ type: int }} }}\n"
         f"CONFIRMEDinvariants:\n  - {{ id: i1, clause: c1, text: '{invariant}' }}\n"
     )
     ledger.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(load_ledger(ledger).clauses[0].binding)
+    digest = binding_hash(first_binding(ledger))
     ledger.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
 
@@ -218,12 +234,13 @@ def demo(tmp_path):
     text = (
         "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
         f"    anchor: {{ file: maths.md, headings: [], hash: {anchor} }}\n    binding:\n"
-        "      call: maths:double\n      inputs: { n: { type: int } }\n      outputs: { out: { type: int } }\n"
+        "      call: maths:double\n"
+        "      inputs: { n: { type: int } }\n      outputs: { out: { type: int } }\n"
         "CONFIRMED"
         "examples:\n  - { id: e1, clause: c1, given: { n: 21 }, expect: { out: 42 }, source: human }\n"
     )
     ledger.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(load_ledger(ledger).clauses[0].binding)
+    digest = binding_hash(first_binding(ledger))
     ledger.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
 
@@ -292,7 +309,7 @@ def shop(tmp_path):
     anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
     written = LEDGER.replace("HASH", anchor)
     ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(load_ledger(ledger).clauses[0].binding)
+    digest = binding_hash(first_binding(ledger))
     ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
 

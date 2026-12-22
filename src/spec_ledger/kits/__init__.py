@@ -75,7 +75,8 @@ class Kit:
     # Drafting reads async functions too, because the adapter awaits them. Off by default, which leaves them
     # out.
     async_functions: bool = False
-    # A generator the core runs to write a file the compile step needs from the ledger's bindings, named by the
+    # A generator the core runs to write a file the compile step needs from the ledger's bindings, named by
+    # the
     # kit (`cpp`). Empty for a kit that needs none.
     glue: str = ""
     # What separates the parts of a module name in a binding: `.` for `com.example.Pricing`, `/` for a header
@@ -148,8 +149,8 @@ def kit_for_module(project: Path, source_roots: Sequence[str], module: str) -> K
 
 
 def files_of_module(kit: Kit, source_root: Path, module: str) -> list[Path]:
-    """The files under `source_root` that hold `module` in this kit, in the order to look. A kit whose module is
-    a folder gives every source file in it; any other kit's first file is the one the module means."""
+    """The files under `source_root` that hold `module` in this kit, in the order to look. A kit whose module
+    is a folder gives every source file in it; any other kit's first file is the one the module means."""
     if not kit.module_is_folder:
         return [source_root / tail for tail in module_files(kit, module) if (source_root / tail).is_file()]
     relative = Path(*module.split(kit.module_separator))
@@ -163,8 +164,8 @@ def files_of_module(kit: Kit, source_root: Path, module: str) -> list[Path]:
 
 
 def module_of(kit: Kit, relative: Path) -> str | None:
-    """The module name a binding uses for the source file at `relative` under a source root, or None for a file
-    that belongs to no module."""
+    """The module name a binding uses for the source file at `relative` under a source root, or None for a
+    file that belongs to no module."""
     if any(fnmatch(relative.as_posix(), pattern) for pattern in kit.not_modules):
         return None
     if kit.module_is_folder:

@@ -1,12 +1,23 @@
 """The failures file, beyond the owner-approved oracle tests."""
 
 import pytest
-from support import BINDING, DEMO_EXAMPLE, INVARIANT, RIGHT_REPLY, FunctionRunner, HashedRunner, Project, double, right, wrong
-
 from projects import SECOND_EXAMPLE
-from spec_ledger.review.confirm import confirm_removed_check
+
 from spec_ledger.judging.failures import FailuresError, load_failures
+from spec_ledger.review.confirm import confirm_removed_check
 from spec_ledger.runners.runner import RunnerOutput
+from support import (
+    BINDING,
+    DEMO_EXAMPLE,
+    INVARIANT,
+    RIGHT_REPLY,
+    FunctionRunner,
+    HashedRunner,
+    Project,
+    double,
+    right,
+    wrong,
+)
 
 
 def test_check_failed_replay_restarts_the_count_of_passing_runs(tmp_path):
@@ -29,7 +40,9 @@ def test_check_failed_replay_restarts_the_count_of_passing_runs(tmp_path):
     assert entry.passes == {"i1": 0}
 
 
-@pytest.mark.parametrize("sequence", ["{ seeds: { random: 1, hash: 1 }, cases: [] }", "{ seeds: 1, cases: [1] }"])
+@pytest.mark.parametrize(
+    "sequence", ["{ seeds: { random: 1, hash: 1 }, cases: [] }", "{ seeds: 1, cases: [1] }"]
+)
 def test_load_failures_unusable_replay_is_a_damaged_file(tmp_path, sequence):
     project = Project(tmp_path / "project")
     project.write(examples="", binding=BINDING, more=INVARIANT)

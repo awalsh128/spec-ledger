@@ -4,23 +4,24 @@ from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
+from spec_ledger.ambiguity.questions import decisions_at_stake
 from spec_ledger.config import ConfigError, load_config
-from spec_ledger.judging.judge import binding_hash
 from spec_ledger.judging.failures import Failure, failures_path, update_failures
+from spec_ledger.judging.judge import binding_hash
 from spec_ledger.spec.ledger import Binding, Ledger, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import edit_ledger
 from spec_ledger.spec.moves import stray_failures_target
-from spec_ledger.ambiguity.questions import decisions_at_stake
 from spec_ledger.spec.reader import SOURCE_CHANGED, ensure_readable, match_clauses
-from spec_ledger.spec.records import binding_of, clause_by_id, record_errors, stale_examples
-from spec_ledger.spec.values import ValueType, bounds, parse_value
+from spec_ledger.spec.records import record_errors
+from spec_ledger.spec.values import ValueType
+
 
 def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None:
     """The person meant this deleted check to go (Q-31, Q-32). Raises ValueError for any other name, and for
     an example a stale pick still has in the ledger (Q-184)."""
     ensure_readable(root, spec)
     path = ledger_path(root, spec)
-    if path.exists() and name in {e.id for e in stale_examples(load_ledger(path), {clause})}:
+    if path.exists() and name in {e.id for e in load_ledger(path).stale_examples({clause})}:
         raise ValueError(f"{name} is a stale pick's example, still in the ledger")
 
     def change(entries: tuple[Failure, ...]) -> tuple[Failure, ...]:
@@ -67,9 +68,9 @@ def confirm_binding(root: Path, spec: str, clause: str, seen: str | None = None)
     ensure_readable(root, spec)
     path = ledger_path(root, spec)
     ledger = load_ledger(path)
-    found = clause_by_id(ledger, clause)
-    binding = binding_of(ledger, found) if found else None
-    if binding is None:
+    found = ledger.clause_by_id(clause)
+    binding = ledger.binding_of(found) if found else None
+    if found is None or binding is None:
         raise ValueError(f"{clause} has no binding")
     digest = binding_hash(binding)
     if seen is not None and seen != digest:
@@ -97,8 +98,8 @@ def confirm_binding(root: Path, spec: str, clause: str, seen: str | None = None)
 def confirm_text(
     root: Path, spec: str, clauses: Sequence[str], keep: Sequence[str] = (), seen: dict | None = None
 ) -> None:
-    """Accept the spec's new text for these clauses. Earlier passes become out of date, and a decision at stake
-    but not named in `keep` stops counting or silencing (Q-77, Q-166, Q-172, Q-174). Raises ValueError
+    """Accept the spec's new text for these clauses. Earlier passes become out of date, and a decision at
+    stake but not named in `keep` stops counting or silencing (Q-77, Q-166, Q-172, Q-174). Raises ValueError
     for a clause whose text did not change, or a spec that cannot be read."""
     ensure_readable(root, spec)
     path = ledger_path(root, spec)
@@ -192,10 +193,10 @@ def _fits(case: dict, binding: Binding) -> bool:
 
 def _within_domain(value_type: ValueType, written: object) -> bool:
     try:
-        value = parse_value(value_type, written)
+        value = value_type.parse(written)
         if value is None:
             return True
-        low, high = bounds(value_type)
+        low, high = value_type.bounds()
         return not (low is not None and value < low) and not (high is not None and value > high)
     except (ValueError, ArithmeticError, TypeError):
         return False

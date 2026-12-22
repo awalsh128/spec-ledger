@@ -6,13 +6,20 @@ from pathlib import Path
 from typing import NamedTuple
 from urllib.parse import urlencode
 
-from spec_ledger.review.answers import question_digest
-from spec_ledger.judging.judge import binding_hash
+from spec_ledger.ambiguity.questions import decisions_at_stake
 from spec_ledger.config import CONFIG_NAME, ConfigError, load_config, spec_files
 from spec_ledger.detect import detect
 from spec_ledger.doctor import Check, Probe, has_blocking_failure
 from spec_ledger.events import PAGE, log_event
 from spec_ledger.judging.failures import FailuresError, failures_path, load_failures
+from spec_ledger.judging.judge import binding_hash
+from spec_ledger.judging.report import ClauseStatus, Report, report_project
+from spec_ledger.review.bindings import draft_fields, suggest_functions
+from spec_ledger.review.examples import SubmitOnce, example_form
+from spec_ledger.review.links import clause_anchor
+from spec_ledger.review.proposals import proposed
+from spec_ledger.runners.runner import Runner
+from spec_ledger.setup import AGENT_LINE, check_choices
 from spec_ledger.spec.ledger import (
     DISMISSING_OUTCOMES,
     EITHER,
@@ -26,22 +33,14 @@ from spec_ledger.spec.ledger import (
     ledger_path,
     load_ledger,
 )
-from spec_ledger.review.bindings import draft_fields, suggest_functions
-from spec_ledger.review.links import clause_anchor
-from spec_ledger.review.examples import SubmitOnce, example_form
-from spec_ledger.review.proposals import proposed
-from spec_ledger.setup import AGENT_LINE, check_choices
-from spec_ledger.start import CI_SNIPPET, PENDING, SKIPPABLE, files_to_commit, step_states
-from spec_ledger.ambiguity.questions import decisions_at_stake
 from spec_ledger.spec.reader import ORPHANED, SOURCE_CHANGED, ProposedClause, match_clauses, spec_unreadable
-from spec_ledger.spec.records import binding_of, clause_by_id, sharing
-from spec_ledger.judging.report import ClauseStatus, Report, report_project
-from spec_ledger.runners.runner import Runner
 from spec_ledger.spec.values import written_text
+from spec_ledger.start import CI_SNIPPET, PENDING, SKIPPABLE, files_to_commit, step_states
 
 VIEWS = {"/setup": "Set up", "/": "Ledger", "/clauses": "Clauses", "/questions": "Questions"}
 STYLE = (
-    "body{font:15px system-ui;max-width:60em;margin:1em auto}section{border-top:1px solid #999;padding:.5em 0}"
+    "body{font:15px system-ui;max-width:60em;margin:1em auto}"
+    "section{border-top:1px solid #999;padding:.5em 0}"
     "section:target{outline:2px solid #2f6fdd;outline-offset:4px}"
 )
 
@@ -83,9 +82,14 @@ class Page:
         self.probe, self.checks = probe, checks
 
     def render(self, path: str, message: str = "", fields: dict | None = None) -> str:
-        """The HTML of the view at `path`, the ledger view for any other path, with `message` above it. `fields`
-        are the request's query or form fields: the Set up view previews the configuration typed in them."""
-        views = {"/clauses": self._clauses, "/questions": self._questions, "/setup": lambda: self._setup(fields or {})}
+        """The HTML of the view at `path`, the ledger view for any other path, with `message` above it.
+        `fields` are the request's query or form fields: the Set up view previews the configuration
+        typed in them."""
+        views = {
+            "/clauses": self._clauses,
+            "/questions": self._questions,
+            "/setup": lambda: self._setup(fields or {}),
+        }
         body = views.get(path, self._ledger)
         if path != "/setup" and not self._configured():
             body = self._no_config
@@ -184,7 +188,7 @@ class Page:
             live = set()
             if ledger:
                 states = [state for state, _ in match_clauses(self.root, spec, ledger.clauses)]
-                live = {c.id for c, state in zip(ledger.clauses, states) if state != ORPHANED}
+                live = {c.id for c, state in zip(ledger.clauses, states, strict=True) if state != ORPHANED}
             found += [Gone(spec, e.clause, ", ".join(e.failed)) for e in entries if e.clause not in live]
         return found
 
@@ -195,8 +199,8 @@ class Page:
             entries = [e for e in load_failures(failures_path(self.root, spec)) if e.clause == clause]
         except FailuresError:
             return ""
-        found = clause_by_id(ledger, clause) if ledger else None
-        binding = binding_of(ledger, found) if found else None
+        found = ledger.clause_by_id(clause) if ledger else None
+        binding = ledger.binding_of(found) if ledger and found else None
         fields = {"spec": spec, "clause": clause}
         parts = []
         for entry in entries:
@@ -205,19 +209,25 @@ class Page:
                     self._form("/confirm/removed-check", f"{name} was meant to go", {**fields, "name": name})
                 )
             if binding and binding_hash(binding) != entry.binding_hash:
-                parts.append(f"<p>the failure was recorded with another binding; now: {_described(binding)}</p>")
+                parts.append(
+                    f"<p>the failure was recorded with another binding; now: {_described(binding)}</p>"
+                )
                 seen = {**fields, "seen": binding_hash(binding)}
                 parts.append(self._form("/confirm/binding", "Confirm the changed binding", seen))
         return "".join(parts)
 
     def _setup(self, fields: dict) -> str:
-        """The steps from a bare project to a first check, each with where to do it, then the doctor's result and
-        the configuration. Status is read from the files."""
+        """The steps from a bare project to a first check, each with where to do it, then the doctor's
+        result and the configuration. Status is read from the files."""
         parts = ["<h1>Set up</h1>", *self._blocking(), "<ol>"]
         for step in step_states(self.root, self._checked()):
             view, press = SETUP_WHERE.get(step.name, ("", ""))
             where = f'in <a href="{view}?token={self.token}">{escape(press)}</a>' if view else ""
-            where = "in the terminal, after you close this page: spec-ledger start" if step.name == "search" else where
+            where = (
+                "in the terminal, after you close this page: spec-ledger start"
+                if step.name == "search"
+                else where
+            )
             detail = f" ({escape(step.detail)})" if step.detail else ""
             parts.append(f"<li><strong>{escape(step.name)}</strong>: {escape(step.status)}{detail} {where}")
             if step.status == PENDING and step.name in SKIPPABLE:
@@ -243,7 +253,8 @@ class Page:
         if not self.checks or not has_blocking_failure(self.checks):
             return []
         return [
-            f"<p><strong>Blocking: {escape(c.name)}: {escape(c.detail)}. Fix: <code>{escape(c.fix)}</code></strong></p>"
+            f"<p><strong>Blocking: {escape(c.name)}: {escape(c.detail)}. "
+            f"Fix: <code>{escape(c.fix)}</code></strong></p>"
             for c in self.checks
             if c.blocking and c.status == "failed"
         ]
@@ -257,7 +268,10 @@ class Page:
             parts.append("<ul>")
             for check in self.checks:
                 fix = f"<br>fix: <code>{escape(check.fix)}</code>" if check.fix else ""
-                parts.append(f"<li><strong>{escape(check.name)}</strong>: {check.status}, {escape(check.detail)}{fix}</li>")
+                parts.append(
+                    f"<li><strong>{escape(check.name)}</strong>: {check.status}, "
+                    f"{escape(check.detail)}{fix}</li>"
+                )
             parts.append("</ul>")
         parts.append(self._form("/setup/doctor", "Check again", {}))
         return "".join(parts)
@@ -282,7 +296,9 @@ class Page:
         else:
             proposal = detect(self.root)
             specs, roots, notes = list(proposal.specs), list(proposal.source_roots), proposal.notes
-        parts.append(f"<p>Not written yet. {'Your choices' if typed else 'Detected, as init --detect proposes'}:</p>")
+        parts.append(
+            f"<p>Not written yet. {'Your choices' if typed else 'Detected, as init --detect proposes'}:</p>"
+        )
         parts.extend(f"<p>{escape(note)}</p>" for note in notes)
         parts.append("<ul>")
         parts.extend(_pattern_matches(self.root, pattern) for pattern in specs)
@@ -297,7 +313,9 @@ class Page:
     def _config_form(self, specs: list[str], roots: list[str]) -> str:
         """One form, two buttons: Preview shows the matches again (GET, writes nothing); Write posts it."""
         specs_box = f'<textarea name="specs" rows="4" cols="60">{escape(chr(10).join(specs))}</textarea>'
-        roots_box = f'<textarea name="source_roots" rows="2" cols="60">{escape(chr(10).join(roots))}</textarea>'
+        roots_box = (
+            f'<textarea name="source_roots" rows="2" cols="60">{escape(chr(10).join(roots))}</textarea>'
+        )
         return (
             '<form method="post" action="/setup/config">'
             f'<input type="hidden" name="token" value="{escape(self.token)}">'
@@ -327,7 +345,9 @@ class Page:
             blocks = proposed(self.root, spec)
             if len(blocks) > 1:
                 every = "".join(f'<input type="hidden" name="hash" value="{block.hash}">' for block in blocks)
-                parts.append(self._form("/discard-all", f"Discard all {len(blocks)} proposed", {"spec": spec}, every))
+                parts.append(
+                    self._form("/discard-all", f"Discard all {len(blocks)} proposed", {"spec": spec}, every)
+                )
             for block in blocks:
                 fields = {"spec": spec, "hash": block.hash}
                 under = escape(" > ".join((*block.headings, *block.context)))
@@ -354,7 +374,14 @@ class Page:
             except (ValueError, SyntaxError, OSError, KeyError):
                 continue
             parts.append(f"<details><summary>{escape(candidate.call)} {escape(candidate.summary)}</summary>")
-            parts.append(self._form("/binding/save", "Save binding (unconfirmed)", {"spec": spec, "clause": clause, "call": candidate.call}, _binding_inputs(draft)))
+            parts.append(
+                self._form(
+                    "/binding/save",
+                    "Save binding (unconfirmed)",
+                    {"spec": spec, "clause": clause, "call": candidate.call},
+                    _binding_inputs(draft),
+                )
+            )
             parts.append("</details>")
         return "".join(parts)
 
@@ -366,28 +393,44 @@ class Page:
         except ValueError:
             return ""
         rows = ["<p>add an example: what goes in, then what you expect to come out</p>"]
-        rows += [f"<p>{_field(f'given.{each.name}', f'{each.name} ({each.described})', each.value)}</p>" for each in form.inputs]
-        rows += [f"<p>{_field(f'expect.{each.name}', f'expect {each.name} ({each.described})', each.value)}</p>" for each in form.outputs]
+        rows += [
+            f"<p>{_field(f'given.{each.name}', f'{each.name} ({each.described})', each.value)}</p>"
+            for each in form.inputs
+        ]
+        rows += [
+            f"<p>{_field(f'expect.{each.name}', f'expect {each.name} ({each.described})', each.value)}</p>"
+            for each in form.outputs
+        ]
         if form.errors:
-            rows.append(f"<p>or an error: {_field('expect.raises', 'raises (' + ', '.join(form.errors) + ')', '')}</p>")
+            rows.append(
+                "<p>or an error: "
+                f"{_field('expect.raises', 'raises (' + ', '.join(form.errors) + ')', '')}</p>"
+            )
         fields = {"spec": spec, "clause": clause, "nonce": self.once.issue()}
-        return "<details><summary>Add an example</summary>" + self._form("/example/add", "Write the example, then run it", fields, "".join(rows)) + "</details>"
+        return (
+            "<details><summary>Add an example</summary>"
+            + self._form("/example/add", "Write the example, then run it", fields, "".join(rows))
+            + "</details>"
+        )
 
     def _existing(self, spec: str, ledger: Ledger) -> list[str]:
         matches = match_clauses(self.root, spec, ledger.clauses)
         parts, changed = [], {}
-        for clause, (state, block) in zip(ledger.clauses, matches):
+        for clause, (state, block) in zip(ledger.clauses, matches, strict=True):
             parts.append(f"<section><p>{escape(clause.id)}: {escape(clause.text)}</p>")
             if state == ORPHANED:
                 parts.append("<p>orphaned: its text is no longer in the spec</p>")
             if block is not None:
                 parts.extend(_clarifications(block))
             if state == SOURCE_CHANGED:
+                assert block is not None  # a source-changed clause was matched to a block
                 changed[clause.id] = block.hash
                 was, now = " > ".join(clause.anchor.headings), " > ".join((*block.headings, *block.context))
                 parts.append(f"<p>was under {escape(was)}; now under {escape(now)}</p>")
                 parts.append(f"<p>the spec now says: {escape(block.text)}</p>")
-            if isinstance(clause.binding, Binding) and clause.binding.confirmed != binding_hash(clause.binding):
+            if isinstance(clause.binding, Binding) and clause.binding.confirmed != binding_hash(
+                clause.binding
+            ):
                 parts.append(f"<p>binding to confirm: {_described(clause.binding)}</p>")
                 fields = {"spec": spec, "clause": clause.id, "seen": binding_hash(clause.binding)}
                 parts.append(self._form("/confirm/binding", "Confirm binding", fields))
@@ -403,7 +446,8 @@ class Page:
                 for d in decisions_at_stake(ledger, changed)
             )
             ids = "".join(
-                f'<label><input type="checkbox" name="clause" value="{escape(c)}" checked> {escape(c)}</label> '
+                f'<label><input type="checkbox" name="clause" value="{escape(c)}" checked>'
+                f" {escape(c)}</label> "
                 for c in changed
             )
             fields = {"spec": spec, **{f"seen.{c}": digest for c, digest in changed.items()}}
@@ -427,7 +471,7 @@ class Page:
         parts = []
         for number, question in enumerate(status.questions):
             sharing = _sharing(ledger, status.clause) if ledger else []
-            key = (status.spec, tuple(sharing), question_digest(question))
+            key = (status.spec, tuple(sharing), question.digest())
             if key in seen:
                 continue  # clauses sharing a function show one question once
             seen.add(key)
@@ -448,13 +492,13 @@ class Page:
             parts.append(f"<p>reading{index + 1}: {escape(written_text(reading))} ({support} candidates)</p>")
         if question.settled:
             return "".join(parts) + "<p>settled by the records</p></section>"
-        digest = question_digest(question)
+        digest = question.digest()
         log_event(self.root, "question_shown", PAGE, spec=spec, clause=clause, question=digest)
         fields = {"spec": spec, "clause": clause, "number": number, "seen": digest}
         options = "".join(
-            f'<option{" selected" if c == clause else ""}>{escape(c)}</option>' for c in sharing
+            f"<option{' selected' if c == clause else ''}>{escape(c)}</option>" for c in sharing
         )
-        choose = f'<label>for clause <select name="for">{options}</select></label> ' 
+        choose = f'<label>for clause <select name="for">{options}</select></label> '
         for index in range(len(question.readings)):
             pick = {**fields, "reading": index}
             parts.append(
@@ -462,14 +506,19 @@ class Page:
             )
             parts.append(
                 self._form(
-                    "/answer", f"The spec already says reading{index + 1}", {**pick, "outcome": IN_SPEC}, choose
+                    "/answer",
+                    f"The spec already says reading{index + 1}",
+                    {**pick, "outcome": IN_SPEC},
+                    choose,
                 )
             )
         outputs = {name for reading in question.readings for name in reading}
         inputs = "".join(
             f'<label>{escape(name)} <input name="third.{escape(name)}"></label> ' for name in sorted(outputs)
         )
-        parts.append(self._form("/answer", "A third behavior", {**fields, "outcome": PICKED}, choose + inputs))
+        parts.append(
+            self._form("/answer", "A third behavior", {**fields, "outcome": PICKED}, choose + inputs)
+        )
         parts.append(self._form("/answer", "Either is fine", {**fields, "outcome": EITHER}, choose))
         parts.append(self._form("/answer", "Not a real question", {**fields, "outcome": NOT_REAL}, choose))
         skip = urlencode({"token": self.token, "skip": digest, "spec": spec, "clause": clause})
@@ -493,7 +542,9 @@ def _binding_inputs(draft: dict) -> str:
         for attribute in ("type", "places"):
             rows.append(_field(f"out.{number}.{attribute}", attribute, each.get(attribute, "")))
         rows.append("</p>")
-    rows.append(f"<p>{_field('errors', 'errors raised, comma separated', ', '.join(draft.get('errors', [])))}</p>")
+    rows.append(
+        f"<p>{_field('errors', 'errors raised, comma separated', ', '.join(draft.get('errors', [])))}</p>"
+    )
     return "".join(rows)
 
 
@@ -514,7 +565,10 @@ def _pattern_matches(root: Path, pattern: str) -> str:
 
 
 def _field(name: str, label: str, value: object) -> str:
-    return f'<label>{escape(label)} <input name="{escape(name)}" value="{escape(str(value))}" size="10"></label> '
+    return (
+        f'<label>{escape(label)} <input name="{escape(name)}" '
+        f'value="{escape(str(value))}" size="10"></label> '
+    )
 
 
 def _described(binding: Binding) -> str:
@@ -527,11 +581,12 @@ def _described(binding: Binding) -> str:
 
 
 def _sharing(ledger: Ledger, clause_id: str) -> list[str]:
-    clause = clause_by_id(ledger, clause_id)
-    binding = binding_of(ledger, clause) if clause else None
-    return [c.id for c in sharing(ledger, binding)] if binding else []
+    clause = ledger.clause_by_id(clause_id)
+    binding = ledger.binding_of(clause) if clause else None
+    return [c.id for c in ledger.sharing(binding)] if binding else []
 
 
 def _clarifications(block: ProposedClause) -> list[str]:
-    """A line for each [NEEDS CLARIFICATION] marker the spec leaves in the block (Q-341); it changes no status."""
+    """A line for each [NEEDS CLARIFICATION] marker the spec leaves in the block (Q-341);
+    it changes no status."""
     return [f"<p>needs clarification: {escape(marker)}</p>" for marker in block.needs_clarification]

@@ -2,7 +2,8 @@
 
 Each test starts the real editor headless with the file a user would load, opens a spec in a copy of a small
 project, edits a clause and expects the server's re-accepting warning. The editor binaries come from the
-SPEC_LEDGER_NVIM and SPEC_LEDGER_EMACS environment variables, else the PATH; a missing editor skips its test, and CI fails a skip.
+SPEC_LEDGER_NVIM and SPEC_LEDGER_EMACS environment variables, else the PATH; a missing editor skips its test,
+and CI fails a skip.
 """
 
 import os
@@ -21,7 +22,9 @@ EMACS_CONFIG = REPO / "editors" / "emacs" / "spec-ledger.el"
 SMOKE = REPO / "tests" / "editors"
 TIMEOUT_SECONDS = 120
 # Line 2 from 0 is the clause; Emacs puts the source and code before the message.
-WARNING = re.compile(r"^2: (spec-ledger \[c1\]: )?c1: this edit will need re-accepting; it is unchecked now$", re.MULTILINE)
+WARNING = re.compile(
+    r"^2: (spec-ledger \[c1\]: )?c1: this edit will need re-accepting; it is unchecked now$", re.MULTILINE
+)
 
 
 def editor(variable, name):
@@ -56,9 +59,19 @@ def environment(tmp_path):
 
 def test_neovim_config_attaches_the_server_and_shows_the_re_accepting_warning(project, environment):
     nvim = editor("SPEC_LEDGER_NVIM", "nvim")
-    command = [nvim, "--headless", "-u", str(NEOVIM_CONFIG), "pricing.md", "-c", f"luafile {SMOKE / 'nvim_smoke.lua'}"]
+    command = [
+        nvim,
+        "--headless",
+        "-u",
+        str(NEOVIM_CONFIG),
+        "pricing.md",
+        "-c",
+        f"luafile {SMOKE / 'nvim_smoke.lua'}",
+    ]
 
-    finished = subprocess.run(command, cwd=project, env=environment, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+    finished = subprocess.run(
+        command, cwd=project, env=environment, capture_output=True, text=True, timeout=TIMEOUT_SECONDS
+    )
 
     assert finished.returncode == 0, finished.stderr
     assert WARNING.search(finished.stdout), finished.stdout
@@ -73,7 +86,9 @@ def test_emacs_config_starts_eglot_and_shows_the_re_accepting_warning(project, e
         "--eval", f'(spec-ledger-smoke "{project / "pricing.md"}")',
     ]  # fmt: skip
 
-    finished = subprocess.run(command, cwd=project, env=environment, capture_output=True, text=True, timeout=TIMEOUT_SECONDS)
+    finished = subprocess.run(
+        command, cwd=project, env=environment, capture_output=True, text=True, timeout=TIMEOUT_SECONDS
+    )
 
     assert finished.returncode == 0, finished.stderr
     assert WARNING.search(finished.stdout), finished.stdout

@@ -5,7 +5,14 @@ import json
 import pytest
 
 from spec_ledger.cli import main
-from spec_ledger.doctor import REGISTRY_HOST, CommandResult, checks_as_json, format_checks, has_blocking_failure, run_doctor
+from spec_ledger.doctor import (
+    REGISTRY_HOST,
+    CommandResult,
+    checks_as_json,
+    format_checks,
+    has_blocking_failure,
+    run_doctor,
+)
 from spec_ledger.runners.docker_runner import BASE_IMAGE
 
 OK = CommandResult(0, "")
@@ -16,7 +23,13 @@ SUPPORTED = (3, 12)
 class FakeMachine:
     """Answers by the command's first words; anything not listed cannot be started."""
 
-    def __init__(self, git=OK, docker=OK, image=OK, network=True):
+    def __init__(
+        self,
+        git: CommandResult | None = OK,
+        docker: CommandResult | None = OK,
+        image: CommandResult | None = OK,
+        network: bool = True,
+    ):
         self.answers = {"git": git, "docker version": docker, "docker image": image}
         self.network = network
         self.reached: list[str] = []
@@ -117,7 +130,9 @@ def test_checks_as_json_reports_ok_and_each_check(tmp_path):
 
 def test_main_doctor_json_prints_json_and_exits_by_blocking_failures(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("spec_ledger.cli.MachineProbe", lambda: FakeMachine(docker=FAILED))
-    monkeypatch.setattr("spec_ledger.cli.run_doctor", lambda project, probe: run_doctor(project, probe, SUPPORTED))
+    monkeypatch.setattr(
+        "spec_ledger.cli.run_doctor", lambda project, probe: run_doctor(project, probe, SUPPORTED)
+    )
 
     exit_code = main(["doctor", "--json", str(tmp_path)])
 
@@ -127,7 +142,9 @@ def test_main_doctor_json_prints_json_and_exits_by_blocking_failures(tmp_path, c
 
 def test_main_doctor_healthy_machine_exits_zero(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("spec_ledger.cli.MachineProbe", lambda: FakeMachine())
-    monkeypatch.setattr("spec_ledger.cli.run_doctor", lambda project, probe: run_doctor(project, probe, SUPPORTED))
+    monkeypatch.setattr(
+        "spec_ledger.cli.run_doctor", lambda project, probe: run_doctor(project, probe, SUPPORTED)
+    )
 
     assert main(["doctor", str(tmp_path)]) == 0
 

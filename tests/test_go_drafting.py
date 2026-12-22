@@ -1,4 +1,6 @@
-"""Go drafting beyond the approved cases: which comments are a function's, and results the kit leaves alone."""
+"""Go drafting beyond the approved cases: which comments are a function's, and results the kit leaves
+alone.
+"""
 
 import pytest
 

@@ -1,10 +1,15 @@
-import tsParser from "@typescript-eslint/parser";
+import eslint from "@eslint/js";
+import { defineConfig } from "eslint/config";
+import tseslint from "typescript-eslint";
 
-export default [
+export default defineConfig(
   { ignores: ["dist/**", "node_modules/**", "coverage/**"] },
   {
-    files: ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.ts", "scripts/**/*.mts"],
-    languageOptions: { parser: tsParser, ecmaVersion: "latest", sourceType: "module" },
-    rules: {},
+    files: ["src/**/*.ts", "test/**/*.ts"],
+    extends: [eslint.configs.recommended, tseslint.configs.strictTypeChecked],
+    linterOptions: { reportUnusedDisableDirectives: "error" },
+    languageOptions: {
+      parserOptions: { projectService: true, tsconfigRootDir: import.meta.dirname },
+    },
   },
-];
+);

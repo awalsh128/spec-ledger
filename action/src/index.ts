@@ -1,3 +1,4 @@
+import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
 import * as core from "@actions/core";
 import { getExecOutput } from "@actions/exec";
@@ -17,7 +18,14 @@ function getInputs(): ActionInputs {
   };
 }
 
-/** Reads where the run happens from the runner's environment. */
+/** Check-run requests share this budget, so a stalled API turns into a warning instead of a hung job. */
+const CHECK_RUN_TIMEOUT_MS = 60_000;
+
+/**
+ * Reads where the run happens from the runner's environment.
+ *
+ * @throws Error when `GITHUB_WORKSPACE` is not set.
+ */
 function getContext(): RunContext {
   const workspace = process.env.GITHUB_WORKSPACE;
   if (!workspace) {
@@ -36,12 +44,11 @@ const commands: CommandRunner = {
 const tools: ToolCache = {
   which: (tool) => which(tool, false),
   find: (tool, version) => toolCache.find(tool, version),
-  downloadTool: (url) => toolCache.downloadTool(url),
   extractTar: (file) => toolCache.extractTar(file),
   cacheDir: (directory, tool, version) => toolCache.cacheDir(directory, tool, version),
 };
 
-/** Entrypoint: read inputs, run, write the job summary, fail when `check` failed or the run broke. */
+/** Entrypoint: read inputs, run, set the outputs, write the job summary, fail when `check` failed or the run broke. */
 async function main(): Promise<void> {
   const logger = new ActionsLogger();
   try {
@@ -52,13 +59,23 @@ async function main(): Promise<void> {
     const openCheckRun =
       token === ""
         ? undefined
-        : () => new CheckRunTransport({ octokit: getOctokit(token), name: "spec-ledger" });
+        : () =>
+            new CheckRunTransport({
+              octokit: getOctokit(token, { request: { signal: AbortSignal.timeout(CHECK_RUN_TIMEOUT_MS) } }),
+              name: "spec-ledger",
+            });
     const result = await runAction(getInputs(), getContext(), {
       logger,
       commands,
-      setupUv: () => ensureUv(tools, process.platform, process.arch),
+      setupUv: () =>
+        ensureUv(tools, {
+          platform: process.platform,
+          arch: process.arch,
+          tempDirectory: process.env.RUNNER_TEMP || tmpdir(),
+        }),
       openCheckRun,
     });
+    core.setOutput("failing-clauses", result.outputs.failingClauses);
     await core.summary.addRaw(result.summary).write();
     if (result.failure !== undefined) {
       core.setFailed(result.failure);

@@ -11,6 +11,7 @@ import {
   type ActionInputs,
   type CommandResult,
   type CommandRunner,
+  errorMessage,
   type RunContext,
   runAction,
 } from "../src/action.js";
@@ -94,7 +95,7 @@ function fakeOctokit(failure?: Error): ChecksOctokit & { annotations: number } {
 function reportWith(count: number, status: string): string {
   const clauses = Array.from({ length: count }, (_, index) => ({
     spec: "pricing.md",
-    clause: `c${index}`,
+    clause: `c${String(index)}`,
     line: index + 1,
     status,
     reason: "recorded fail",
@@ -104,7 +105,7 @@ function reportWith(count: number, status: string): string {
 
 async function run(
   commands: FakeCommands,
-  options: { inputs?: Partial<ActionInputs>; octokit?: ChecksOctokit } = {},
+  options: { inputs?: Partial<ActionInputs>; context?: Partial<RunContext>; octokit?: ChecksOctokit } = {},
 ) {
   const core = fakeCore();
   const logger = new ActionsLogger({ core, env: {} });
@@ -112,12 +113,16 @@ async function run(
   const openCheckRun = octokit
     ? () => new CheckRunTransport({ octokit, target: { owner: "o", repo: "r", sha: "abc" } })
     : undefined;
-  const result = await runAction({ ...INPUTS, ...options.inputs }, CONTEXT, {
-    logger,
-    commands,
-    setupUv: () => Promise.resolve(UV),
-    openCheckRun,
-  });
+  const result = await runAction(
+    { ...INPUTS, ...options.inputs },
+    { ...CONTEXT, ...options.context },
+    {
+      logger,
+      commands,
+      setupUv: () => Promise.resolve(UV),
+      openCheckRun,
+    },
+  );
   return { result, calls: core.calls };
 }
 
@@ -155,6 +160,32 @@ describe("runAction", () => {
   });
 
   it.each([
+    { name: "relative", workingDirectory: "project" },
+    { name: "absolute", workingDirectory: "/work/repo/project" },
+  ])(
+    "annotates the spec relative to the workspace for a $name working directory",
+    async ({ workingDirectory }) => {
+      const { calls } = await run(commandsWith(), { inputs: { workingDirectory } });
+
+      const files = calls.filter((call) => call.kind === "error").map((call) => call.properties?.file);
+      expect(files).toEqual(["project/pricing.md"]);
+    },
+  );
+
+  it.each([
+    { name: "one failing clause", report: undefined, failingClauses: 1 },
+    { name: "no failing clause", report: reportWith(2, "unchecked"), failingClauses: 0 },
+    { name: "eleven failing clauses", report: reportWith(11, "failing"), failingClauses: 11 },
+  ])("outputs the failing clause count for $name", async ({ report, failingClauses }) => {
+    const answers: Record<string, CommandResult> =
+      report === undefined ? {} : { "spec-ledger report --fresh --json": { ...OK, stdout: report } };
+
+    const { result } = await run(commandsWith(answers));
+
+    expect(result.outputs.failingClauses).toBe(failingClauses);
+  });
+
+  it.each([
     { name: "passes", exitCode: 0, failure: undefined },
     { name: "fails", exitCode: 1, failure: "spec-ledger check exited with 1." },
   ])("fails the step only when check $name", async ({ exitCode, failure }) => {
@@ -185,6 +216,15 @@ describe("runAction", () => {
     await run(commands, { inputs: { ref } });
 
     expect(commands.calls[0]?.args).toEqual(["tool", "install", "--force", source]);
+  });
+
+  it("throws when a ref is given but the action's repository is unknown", async () => {
+    const commands = commandsWith();
+
+    const result = run(commands, { inputs: { ref: "v1" }, context: { actionRepository: "" } });
+
+    await expect(result).rejects.toThrow('Cannot install spec-ledger from ref "v1"');
+    expect(commands.calls).toEqual([]);
   });
 
   it("throws when spec-ledger cannot be installed", async () => {
@@ -239,6 +279,7 @@ describe("runAction", () => {
   });
 
   it.each([
+    { count: 9, reported: 0 },
     { count: 10, reported: 0 },
     { count: 11, reported: 11 },
   ])("reports $count annotations as a check run with $reported", async ({ count, reported }) => {
@@ -265,5 +306,25 @@ describe("runAction", () => {
         message: "Could not report the annotations as a check run: Resource not accessible",
       }),
     );
+  });
+
+  it("logs every annotation as a workflow command when there is no token for a check run", async () => {
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout: reportWith(11, "failing"), stderr: "" },
+    });
+
+    const { calls } = await run(commands);
+
+    expect(calls.filter((call) => call.kind === "error" && call.properties !== undefined)).toHaveLength(11);
+  });
+});
+
+describe("errorMessage", () => {
+  it.each([
+    { name: "an Error", thrown: new Error("broke"), message: "broke" },
+    { name: "a string", thrown: "broke", message: "broke" },
+    { name: "a number", thrown: 3, message: "3" },
+  ])("returns the message of $name", ({ thrown, message }) => {
+    expect(errorMessage(thrown)).toBe(message);
   });
 });

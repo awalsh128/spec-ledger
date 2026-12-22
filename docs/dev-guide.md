@@ -377,7 +377,9 @@ WebAssembly) and Sublime. Their configs are smoke-tested in CI (section 6).
 
 **The GitHub Action** (`action/src/action.ts`, TypeScript) installs `spec-ledger` with uv, runs `check .`
 (with `--strict` if asked), then `report --fresh --json`, and annotates the spec line of each failing clause.
-The committed bundle in `action/dist/` must match its source, which CI checks.
+The committed bundle in `action/dist/` must match its source, which CI checks. Input and output names are
+kebab-case, like GitHub's own actions (`persist-credentials` in
+[actions/checkout](https://github.com/actions/checkout/blob/main/action.yml)); keep new ones kebab-case.
 
 ## 6. Tests
 

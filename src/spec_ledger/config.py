@@ -25,6 +25,14 @@ class Limits(DataClassJsonMixin):
 
 
 @dataclass(frozen=True)
+class SamplerChoice:
+    """Which agent CLI a search samples with. An empty model leaves the choice to the CLI."""
+
+    agent: str
+    model: str = ""
+
+
+@dataclass(frozen=True)
 class Config:
     """The configuration file, with spec patterns expanded."""
 
@@ -32,6 +40,7 @@ class Config:
     source_roots: tuple[str, ...]
     limits: Limits
     cmake_target: str | None = None  # the library a CMake project's calls link against, when it has several
+    sampler: SamplerChoice | None = None  # None without the section; the agent's name is not checked here
 
 
 def load_config(root: Path) -> Config:
@@ -50,7 +59,7 @@ def parse_config(root: Path, document: object, path: Path) -> Config:
     """
     if not isinstance(document, dict):
         raise ConfigError(f"{path}: expected a mapping")
-    unknown = document.keys() - {"specs", "source_roots", "limits", "cmake"}
+    unknown = document.keys() - {"specs", "source_roots", "limits", "cmake", "sampler"}
     if unknown:
         raise ConfigError(f"{path}: unknown key {', '.join(sorted(map(str, unknown)))}")
 
@@ -68,6 +77,7 @@ def parse_config(root: Path, document: object, path: Path) -> Config:
         source_roots=_paths(document, "source_roots", path),
         limits=Limits(**limits),
         cmake_target=_cmake_target(document, path),
+        sampler=_sampler(document, path),
     )
 
 
@@ -83,6 +93,22 @@ def _cmake_target(document: dict, path: Path) -> str | None:
     if not isinstance(target, str) or not target:
         raise ConfigError(problem)
     return target
+
+
+def _sampler(document: dict, path: Path) -> SamplerChoice | None:
+    """The agent the `sampler` section names, or None without the section. Any other key is refused, so that a
+    project cannot name an image or a command."""
+    if "sampler" not in document:
+        return None
+    sampler = document["sampler"]
+    if (
+        not isinstance(sampler, dict)
+        or "agent" not in sampler
+        or sampler.keys() - {"agent", "model"}
+        or not all(isinstance(value, str) and value for value in sampler.values())
+    ):
+        raise ConfigError(f"{path}: sampler: expected agent, and optionally model, each a name")
+    return SamplerChoice(sampler["agent"], sampler.get("model", ""))
 
 
 def _expand(root: Path, entries: tuple[str, ...], config_path: Path) -> tuple[str, ...]:

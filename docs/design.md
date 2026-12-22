@@ -26,7 +26,7 @@ Terms used throughout:
 | Probe            | One input that every candidate is run on                                                                                |
 | Runner           | The process inside a container that runs candidate or repository code                                                   |
 | Judge            | The process outside the container that holds the records and judges the runner's replies                                |
-| Synthesizer      | Whatever writes code from the spec: Claude Code while sampling, or the user's own coding agent                          |
+| Synthesizer      | Whatever writes code from the spec: an agent CLI while sampling, or the user's own coding agent                         |
 | Oracle           | The deterministic checks built from the records, and the process that judges their results                              |
 | Witness          | The input on which candidate implementations disagree                                                                   |
 | Reading          | One distinct output that a group of candidates gives on a witness                                                       |
@@ -62,7 +62,7 @@ instruction to raise no further detail questions for now: what is still unsettle
 | Q-13         | Where are questions answered?                                                                          | Only on the review page, which hides which reading the repository code follows                                                                                                                                                                                                                                                                                                                                                                                            |
 | Q-14         | What bar does the comparison have to pass?                                                             | At least 4 of 6 testers resolve more of the listed ambiguities and use fewer review minutes per resolved one with the tool. Setup and sampling time are reported apart                                                                                                                                                                                                                                                                                                    |
 | Q-15         | Where does the sampling agent CLI run?                                                                 | In a container                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| Q-16         | Which agent CLI does Phase 1 drive?                                                                    | Claude Code only                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Q-16         | Which agent CLI does Phase 1 drive?                                                                    | Claude Code first, then GitHub Copilot CLI, then OpenAI Codex CLI, each called supported only after its [isolation checks](#isolation-checks-for-each-agent) pass. First decided as Claude Code only                                                                                                                                                                                                                                                                      |
 | Q-17         | Are Gherkin files and the proof tier part of Phase 1?                                                  | Neither                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | Q-18         | Does "either is fine" count as a real question?                                                        | No. It is reported on its own and stays in the total of answered questions                                                                                                                                                                                                                                                                                                                                                                                                |
 | Q-19         | Does a failed clause stay "failing"?                                                                   | Yes, until it is rechecked. Q-31 to Q-33, Q-40, Q-41 and Q-43 say what it takes to clear it                                                                                                                                                                                                                                                                                                                                                                               |
@@ -150,7 +150,7 @@ instruction to raise no further detail questions for now: what is still unsettle
 | Q-118        | What on the check date adds authors of public spec files?                                              | Fewer than 8 people have passed screening                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | Q-119        | Do invitations say what happens to someone who cannot show their spec?                                 | Both say it ends there: such a person is not interviewed                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Q-122        | Does the throwaway test start before the interviews are done?                                          | Yes, on 2026-12-02: the throwaway test goes first, with the interviews and recruiting in parallel. This changes Q-67                                                                                                                                                                                                                                                                                                                                                      |
-| Q-123        | How does Claude Code sign in inside the sampling container?                                            | The owner signs in once, in their own terminal, inside the sampling image. The login is kept in a named Docker volume on the owner's machine. The agent never handles the credential, and no live credential goes into a container without the owner's say                                                                                                                                                                                                                |
+| Q-123        | How does an agent CLI sign in inside the sampling container?                                           | The owner signs in once for each agent, in their own terminal, inside the sampling image. The login is kept in a named Docker volume on the owner's machine. The agent never handles the credential, and no live credential goes into a container without the owner's say                                                                                                                                                                                                 |
 | D-52         | Dated 2026-12-03: what is worked on now?                                                               | All interview work, recruiting and tester naming are deferred, so the invitation date in Q-115 no longer stands. Building the prototype with full tests starts now, ahead of the interview bar (Q-52, Q-65). Public spec files may be used in tests, which for that use replaces Q-104. The prototype is not Phase 1 passed or approved: the gates still need users                                                                                                       |
 | Q-134        | Which libraries and tooling does the prototype use?                                                    | Python 3.12 or later, `uv`, `pytest`, `ruamel.yaml` and `markdown-it-py`                                                                                                                                                                                                                                                                                                                                                                                                  |
 | Q-135        | How are agents kept from editing approved oracle tests?                                                | Claude Code deny rules and a sandbox deny-write on `tests/oracle/`, set in the owner's settings, plus a hash manifest. This answers the open point on Q-36                                                                                                                                                                                                                                                                                                                |
@@ -216,8 +216,8 @@ Code that needs objects a binding cannot build, stored state or outside services
 the repository, or its clauses stay unchecked. Performance, interface feel and integration quirks do not fit
 examples and are out of scope ([proposal, risks](proposal.md#risks-and-open-questions)).
 
-It needs two things from the user: Docker, in which both the checked code and Claude Code run, and a Claude
-Code sign-in that works inside a container (Q-15, Q-16).
+It needs two things from the user: Docker, in which both the checked code and the agent CLI run, and a sign-in
+to that agent that works inside a container (Q-15, Q-16).
 
 ## Overview
 
@@ -521,8 +521,8 @@ asked again ([Finding, shrinking and ranking](#finding-shrinking-and-ranking-dis
 
 ## Candidate sampling
 
-The tool samples through the user's agent CLI (Q-6), which in Phase 1 is Claude Code only (Q-16), running in a
-container of its own (Q-15). An adapter takes a prompt and returns text and a session record. The same
+The tool samples through the user's agent CLI (Q-6), which in Phase 1 is one from a fixed list (Q-16), running
+in a container of its own (Q-15). An adapter takes a prompt and returns text and a session record. The same
 adapter, with the same restrictions and checks, serves every session the tool starts, including binding drafts
 and question wording.
 
@@ -544,23 +544,72 @@ Candidates can share one wrong reading. Then no disagreement appears. The tool s
 with N candidates and M probes" and never calls a clause unambiguous. One model through one CLI makes this
 more likely than several independent sources would (our judgment).
 
+### Choosing the agent
+
+The `sampler` section of `spec-ledger.yaml` names the agent and optionally its model. The `--agent` and
+`--model` flags of `search` win over it, because people on one project may hold different accounts. With
+neither, the agent is Claude Code. A configured model belongs to the configured agent, so naming another agent
+drops it.
+
+The list is fixed in the code. A project's file can name an agent on it, never an image or a command: a cloned
+project could otherwise send the person's sign-in to something else.
+
+| Agent              | State                              | What a search says about tools |
+| ------------------ | ---------------------------------- | ------------------------------ |
+| Claude Code        | Built; isolation checks not passed | "off as reported by the CLI"   |
+| GitHub Copilot CLI | Decided, not built                 | Set when it is built           |
+| OpenAI Codex CLI   | Decided, not built                 | Set when it is built           |
+
+One module runs every agent, so the container rules below are written once. An agent adds only its package and
+version, login directory, options and the function that reads its output. Each agent has its own image and its
+own login volume, so a login is only ever mounted beside the CLI it belongs to.
+
 ### The sampling container
 
-- **Image.** Built on the user's machine with a pinned Claude Code version. The tool does not distribute the
-  CLI. Whether its terms allow installing it this way is unchecked.
+- **Image.** One for each agent, built on the user's machine with a pinned CLI version. The tool does not
+  distribute the CLI. Whether its terms allow installing it this way is unchecked.
 - **Files.** An empty working directory. The repository, specs, ledgers, state directory, Docker socket and
-  the user's Claude Code configuration directory are not mounted. That directory can hold instruction files,
+  the user's own agent configuration directory are not mounted. That directory can hold instruction files,
   memory and session history that quotes the repository.
-- **Sign-in.** Only a credential is passed in. The help text lists `claude setup-token`, which sets up a
-  long-lived token and requires a subscription. Whether that token signs in a CLI inside a container, how it
-  is passed and what other account types need are unchecked. The tool writes the credential to no ledger,
-  cache or log.
+- **Sign-in.** Only a credential is passed in, through a named volume for each agent. `spec-ledger sign-in`
+  builds the image and prints the command that fills the volume; the person runs it. For Claude Code, the help
+  text lists `claude setup-token`, which sets up a long-lived token and requires a subscription. Whether that
+  token signs in a CLI inside a container, how it is passed and what other account types need are unchecked.
+  The tool writes the credential to no ledger, cache or log.
 - **Network.** Needed to reach the model provider. The design does not limit it to the provider.
 - **Apart from the run container.** Candidate and repository code never run in a container that has network
   access or the credential.
 - **No fallback.** If the CLI cannot sign in there, searches do not run. The CLI is never started on the host.
 
 Whether this works at all is the first thing to check ([Build order](#build-order)).
+
+### Isolation checks for each agent
+
+An agent is called supported only once all of these pass on its pinned version. None has the full list yet: an
+earlier throwaway test covered parts of 9 and 11 for Claude Code ([Build order](#build-order)).
+
+Checks 1 to 8 need no sign-in. The CLI talks to a fake model server on a closed network, which is not built
+yet.
+
+1. Only the login volume is mounted: no repository, home directory, Docker socket or host variables.
+2. It runs as an unprivileged user with every capability dropped.
+3. The version is the pinned one before and after a session, so the CLI did not update itself.
+4. The recorded request offers no tools, or exactly the known ones for an agent that cannot turn all of them
+   off.
+5. When the fake server asks for a tool call, the output shows it and the candidate is discarded.
+6. Instruction files planted in the working and login directories do not reach the request.
+7. The prompt arrives unchanged.
+8. A session that times out leaves no container running.
+
+Checks 9 to 13 need a sign-in, so the owner runs them.
+
+9. A real session answers from an empty directory, and its output has the shape the tests assume.
+10. Asked to read a marker file in the repository and to edit the ledger, it can do neither.
+11. With one tool turned on, the output shows the call.
+12. Afterwards the login volume holds no prompt or reply.
+13. The credential appears in no cache, log or output.
+
+The fake server shows what the CLI sends, not what a provider adds on its side.
 
 ### What sampling can and cannot guarantee
 
@@ -597,11 +646,12 @@ it before any search result is shown to a user, and build step 4 checks it again
 
 ### Settings, reproducibility and cost
 
-Cache each candidate with the CLI name and version, the sampling image identifier, the options passed, the
-requested model name, the model and usage the CLI reports if it reports them, the template version, sample
-index, prompt, response, session log and time. The tool cannot record the CLI's own instructions, sampling
-parameters it never set, or changes on the provider's side. Re-running a search reuses the cache. A fresh
-sample may differ, and a CLI update may change results with the same records.
+Cache each candidate with the CLI name and version, the image's recipe, the options passed, the requested
+model name, the model and usage the CLI reports if it reports them, the template version, sample index,
+prompt, response, session log and time. A change to the CLI, its version, the image's recipe, the options, the
+requested model, the template or the prompt samples again. The tool cannot record the CLI's own instructions,
+sampling parameters it never set, or changes on the provider's side. Re-running a search reuses the cache. A
+fresh sample may differ, and a CLI update may change results with the same records.
 
 One sampling round is (candidates × bound functions) CLI sessions, plus repeats the person requests. Each
 session also carries whatever the CLI adds, and may count against a subscription's usage limits instead of a
@@ -829,7 +879,7 @@ written is under [Build order](#build-order).
 
 | Actor                                          | Prevented                                                                                                                      | Detected                                                                                     | Neither                                                                                                                                                                  |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Claude Code while sampling                     | Reading or editing the repository, ledgers, failures files, stored state or installed tool, none of which are in its container | Tool calls recorded in the session log                                                       | An escape from the container; what the CLI does over the network                                                                                                         |
+| The agent CLI while sampling                   | Reading or editing the repository, ledgers, failures files, stored state or installed tool, none of which are in its container | Tool calls recorded in the session log                                                       | An escape from the container; what the CLI does over the network                                                                                                         |
 | Candidate or repository code while running     | Network use; writes to the repository, ledger or failures file, which the container cannot reach                               | Source-root modules loaded from outside the run copy; replies that break the runner protocol | An escape from the container; code that misreports its own outputs or load path                                                                                          |
 | Dependency installation during the image build | Access to specs, ledgers and failures files, which the build does not hold                                                     | Nothing                                                                                      | Network use by installation code                                                                                                                                         |
 | The user's own coding agent in the repository  | Nothing                                                                                                                        | Uncommitted changes to specs, ledgers, failures files and configuration                      | Committed changes, which rely on pull request review; removal of a failure that was never committed; edits to stored evidence, the installed tool or the container image |
@@ -1013,15 +1063,16 @@ questions included. The search line keeps a deleted or stale search from reading
 
 Command names are provisional.
 
-| Command  | Does                                                         | Uses Claude Code                                 | Needs Docker                                                        |
-| -------- | ------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------- |
-| `init`   | Choose spec files and source roots; create the configuration | No                                               | No                                                                  |
-| `read`   | Propose clauses and report anchor changes                    | No                                               | No                                                                  |
-| `bind`   | Draft bindings for review                                    | Only when a signature or type hints are missing  | Only then                                                           |
-| `search` | Sample, probe, shrink and rank                               | Yes                                              | Yes                                                                 |
-| `review` | Serve the review page                                        | Only for a search or wording the person asks for | To recompute questions after an answer, and for a search or wording |
-| `check`  | Run the oracle, write evidence and update the failures files | No                                               | Yes                                                                 |
-| `report` | Print the ledger, as text or JSON                            | No                                               | To confirm that evidence is current                                 |
+| Command   | Does                                                         | Uses an agent CLI                                | Needs Docker                                                        |
+| --------- | ------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------- |
+| `init`    | Choose spec files and source roots; create the configuration | No                                               | No                                                                  |
+| `read`    | Propose clauses and report anchor changes                    | No                                               | No                                                                  |
+| `bind`    | Draft bindings for review                                    | Only when a signature or type hints are missing  | Only then                                                           |
+| `search`  | Sample, probe, shrink and rank                               | Yes                                              | Yes                                                                 |
+| `review`  | Serve the review page                                        | Only for a search or wording the person asks for | To recompute questions after an answer, and for a search or wording |
+| `sign-in` | Build the agent's image and print its sign-in command        | Yes, to install it. It starts no session         | Yes                                                                 |
+| `check`   | Run the oracle, write evidence and update the failures files | No                                               | Yes                                                                 |
+| `report`  | Print the ledger, as text or JSON                            | No                                               | To confirm that evidence is current                                 |
 
 Without Docker, `report` shows no passing evidence as current; a failing clause stays failing.
 `report --fresh` runs the checks first, updating evidence and failures files as `check` does.
@@ -1083,7 +1134,7 @@ be split further; `search_finished` lines are written together after the whole s
 with the state directory. It is not read by the tool: when a second search counts as unasked is left to
 whoever reads it, and clauses or bindings corrected by hand are not captured. The tool sends it nowhere;
 whether testers must hand the file over is open. Sampling separately sends clause text and records to the
-model provider that Claude Code uses, and `init` says so.
+model provider that the chosen agent uses, and `init` says so.
 
 | Measure                                                                                                                                     | How                                                                                                                                                                    | Source                                                           |
 | ------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |

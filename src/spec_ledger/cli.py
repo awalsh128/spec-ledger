@@ -12,8 +12,9 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.ambiguity.claude_sampler import ClaudeSampler, sign_in_command
+from spec_ledger.ambiguity.agents import AGENTS, DEFAULT_AGENT, AgentSampler, agent_named, choose_agent
 from spec_ledger.ambiguity.sampler import Sampler
+from spec_ledger.ambiguity.sampling_container import AgentCli, build_image
 from spec_ledger.ambiguity.search import CANDIDATES, COMPLETED, SearchResult, search_project, searchable
 from spec_ledger.config import CONFIG_NAME, ConfigError, load_config
 from spec_ledger.detect import detect
@@ -73,6 +74,14 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     search.add_argument("project", nargs="?", type=Path, default=Path("."))
     search.add_argument("--candidates", type=int, default=CANDIDATES)
     search.add_argument("--yes", action="store_true", help="start the sessions without asking")
+    search.add_argument("--agent", choices=AGENTS, default="", help="the agent CLI to sample with")
+    search.add_argument("--model", default="", help="the model the agent uses")
+
+    sign_in = commands.add_parser(
+        "sign-in", help="build the search's agent image and print the sign-in command for you to run"
+    )
+    sign_in.add_argument("project", nargs="?", type=Path, default=Path("."))
+    sign_in.add_argument("--agent", choices=AGENTS, default="", help="the agent CLI to sign in to")
 
     review = commands.add_parser("review", help="serve the review page on this machine")
     review.add_argument("project", nargs="?", type=Path, default=Path("."))
@@ -134,7 +143,11 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     if arguments.command == "report":
         return _report(arguments.project, arguments.fresh, arguments.json, runner)
     if arguments.command == "search":
-        return _search(arguments.project, arguments.candidates, arguments.yes, sampler)
+        return _search(
+            arguments.project, arguments.candidates, arguments.yes, sampler, arguments.agent, arguments.model
+        )
+    if arguments.command == "sign-in":
+        return _sign_in(arguments.project, arguments.agent)
     if arguments.command == "review":
         return _review(arguments.project, arguments.port)
     if arguments.command in ("init", "bind"):
@@ -263,9 +276,39 @@ def _offer_search(project: Path, sampler: Sampler | None) -> None:
         mark_step(project, "search", "skipped")
         print("Skipped the search. Run `spec-ledger search` later; demo/README.md shows a scripted one.")
         return
-    signed_in = subprocess.run(shlex.split(sign_in_command()), check=False).returncode == 0
+    try:
+        cli = _configured_agent(project)
+        _build_agent_image(cli)
+        signed_in = subprocess.run(shlex.split(cli.sign_in_command), check=False).returncode == 0
+    except (ConfigError, CannotStart) as error:
+        print(error, file=sys.stderr)
+        signed_in = False
     searched = signed_in and _search(project, CANDIDATES, False, sampler) == 0
     mark_step(project, "search", "done" if searched else "failed")
+
+
+def _configured_agent(project: Path) -> AgentCli:
+    """The agent a search of this project uses without flags. Raises ConfigError."""
+    configured = load_config(project).sampler
+    return agent_named(configured.agent) if configured else DEFAULT_AGENT
+
+
+def _build_agent_image(cli: AgentCli) -> None:
+    """The sign-in runs inside this image, so it must exist first. Raises CannotStart."""
+    print(f"Building the {cli.label} {cli.version} image. The first time takes a few minutes.", flush=True)
+    build_image(cli)
+
+
+def _sign_in(project: Path, agent: str) -> int:
+    """Print the sign-in command. The person runs it, so the tool never handles the credential."""
+    try:
+        cli = agent_named(agent) if agent else _configured_agent(project)
+        _build_agent_image(cli)
+    except (ConfigError, CannotStart) as error:
+        print(error, file=sys.stderr)
+        return 1
+    print(f"Run this yourself, once, in your own terminal:\n  {cli.sign_in_command}")
+    return 0
 
 
 def _doctor(project: Path, as_json: bool) -> int:
@@ -384,13 +427,21 @@ def _setup(arguments: argparse.Namespace) -> int:
                 raise ValueError("init needs --spec and --source, or --detect")
             path = init_project(arguments.project, arguments.spec, arguments.source)
             log_event(arguments.project, "init", command_origin(), result="ok")
-            print(f"Wrote {path}.\nAdd this line to your agent instructions yourself:\n  {AGENT_LINE}")
+            _print_written(path)
     except (ConfigError, ValueError, OSError, SyntaxError) as error:
         print(error, file=sys.stderr)
         if arguments.command == "init":
             log_event(arguments.project, "init", command_origin(), result="failed")
         return 1
     return 0
+
+
+def _print_written(path: Path) -> None:
+    print(
+        f"Wrote {path}.\nAdd this line to your agent instructions yourself:\n  {AGENT_LINE}\n"
+        "`spec-ledger search`, if you run it, sends clause text and records to the model provider of "
+        f"{DEFAULT_AGENT.label}, or of the agent you choose."
+    )
 
 
 def _init_detected(arguments: argparse.Namespace) -> int:
@@ -416,7 +467,7 @@ def _init_detected(arguments: argparse.Namespace) -> int:
         return 1
     path = init_project(project, specs, roots)
     log_event(project, "init", command_origin(), result="ok", detected=True)
-    print(f"Wrote {path}.\nAdd this line to your agent instructions yourself:\n  {AGENT_LINE}")
+    _print_written(path)
     return 0
 
 
@@ -431,24 +482,28 @@ SPECS_LISTED = 5
 QUESTIONS_SHOWN = 3
 
 
-def _search(project: Path, count: int, confirmed: bool, sampler: Sampler | None) -> int:
+def _search(
+    project: Path, count: int, confirmed: bool, sampler: Sampler | None, agent: str = "", model: str = ""
+) -> int:
     try:
+        choice = choose_agent(load_config(project).sampler, agent, model)
+        cli = agent_named(choice.agent)
         functions = searchable(project)
         if not functions:
             print("Nothing to search: no clause has a confirmed binding.")
             return 1
         sessions = count * sum(not function.problem for function in functions)
-        print(f"A search runs up to {sessions} sessions of Claude Code, which may count against your usage.")
+        print(f"A search runs up to {sessions} sessions of {cli.label}, which may count against your usage.")
         if not confirmed and input("Start them? [y/N] ").strip().lower() != "y":
             return 1
         log_event(project, "search_started", command_origin(), sessions=sessions)
-        results = search_project(project, sampler or ClaudeSampler(), count)
+        results = search_project(project, sampler or AgentSampler(choice), count)
     except (ConfigError, LedgerError, CannotStart, EOFError) as error:
         print(error, file=sys.stderr)
         log_event(project, "search_finished", command_origin(), state="not_started")
         return 1
     for result in results:
-        print_search(result)
+        print_search(result, cli.tools_claim)
         _log_search(project, result)
     return int(any(result.state != COMPLETED for result in results))
 
@@ -467,12 +522,12 @@ def _log_search(project: Path, result: SearchResult) -> None:
     )
 
 
-def print_search(result: SearchResult) -> None:
+def print_search(result: SearchResult, tools_claim: str) -> None:
     print(f"{result.spec} {result.clause}: {result.usable} candidates, {result.probes} probes")
     if result.reason:
         print(f"    not completed: {result.reason}")
         return
-    print("    tools: off as reported by the CLI; repository: not in the container;")
+    print(f"    tools: {tools_claim}; repository: not in the container;")
     print("    added context: the CLI's own instructions are not visible; temperature: not set by the tool")
     for reason, number in result.discarded:
         print(f"    discarded candidate {number + 1}: {reason}")

@@ -110,7 +110,7 @@ Everything is under `src/spec_ledger/`.
 | `protocol.py`   | framing helpers for a kit's JSON lines (see section 4)                                                                                             | `request_line`, `replies_for_batch`                                                                                                                                             |
 | `spec/`         | reading specs, loading and writing ledgers, record rules, the invariant language, value types, renames                                             | `reader.read_spec`, `ledger.load_ledger`, `ledger_writer.edit_ledger`, `records.record_errors`, `invariants.parse_invariant`, `values.parse_value`, `moves.stray_record_errors` |
 | `judging/`      | checking clauses and deciding their status                                                                                                         | `checks.check_project`, `judge.check_clause`, `properties.check_properties`, `report.report_project`, `status.headline`                                                         |
-| `ambiguity/`    | search: sampling candidates and finding inputs where they disagree                                                                                 | `search.search_project`, `claude_sampler.ClaudeSampler`, `questions.store_search`                                                                                               |
+| `ambiguity/`    | search: sampling candidates and finding inputs where they disagree                                                                                 | `search.search_project`, `agents.AgentSampler`, `questions.store_search`                                                                                                        |
 | `runners/`      | running project code in a container                                                                                                                | `docker_runner.DockerRunner`, `kit_runner.kit_run_command`, `runner.Runner`                                                                                                     |
 | `kits/`         | loading a language kit's `kit.toml`                                                                                                                | `load_kit`, `python_kit_directory`                                                                                                                                              |
 | `signatures.py` | reading a source file's functions and Python methods with a kit's tree-sitter query, for drafts and suggestions; imports and runs nothing it reads | `functions_in`                                                                                                                                                                  |
@@ -119,18 +119,19 @@ Everything is under `src/spec_ledger/`.
 
 Which commands call which modules:
 
-| Command        | Modules                                                                                                   |
-| -------------- | --------------------------------------------------------------------------------------------------------- |
-| `read`         | `spec/reader`                                                                                             |
-| `init`, `bind` | `setup`, `signatures`, `detect`, `config`                                                                 |
-| `doctor`       | `doctor`                                                                                                  |
-| `start`        | `doctor`, `detect`, `setup`, `start`, then `review/server` or `judging/checks` for `--yes`                |
-| `check`        | `judging/checks` (judge, properties, evidence, failures), then `judging/report` with `ran_checks`         |
-| `report`       | `judging/report`, which reads evidence, failures and the spec; `--fresh` runs `checks` first              |
-| `search`       | `ambiguity/search` through `ambiguity/claude_sampler` (a container) and `probes`, `grouping`, `questions` |
-| `review`       | `review/server`                                                                                           |
-| `binding-hash` | `spec/ledger`, `judging/judge.binding_hash`                                                               |
-| `lsp`          | `lsp/server`, which calls `judging/report` without `--fresh` and renders with `lsp/view`                  |
+| Command        | Modules                                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------------------------- |
+| `read`         | `spec/reader`                                                                                                 |
+| `init`, `bind` | `setup`, `signatures`, `detect`, `config`                                                                     |
+| `doctor`       | `doctor`                                                                                                      |
+| `start`        | `doctor`, `detect`, `setup`, `start`, then `review/server` or `judging/checks` for `--yes`                    |
+| `check`        | `judging/checks` (judge, properties, evidence, failures), then `judging/report` with `ran_checks`             |
+| `report`       | `judging/report`, which reads evidence, failures and the spec; `--fresh` runs `checks` first                  |
+| `search`       | `ambiguity/search` through `ambiguity/agents` and `sampling_container`, and `probes`, `grouping`, `questions` |
+| `sign-in`      | `ambiguity/agents`, `ambiguity/sampling_container`                                                            |
+| `review`       | `review/server`                                                                                               |
+| `binding-hash` | `spec/ledger`, `judging/judge.binding_hash`                                                                   |
+| `lsp`          | `lsp/server`, which calls `judging/report` without `--fresh` and renders with `lsp/view`                      |
 
 ## 4. Checking code
 

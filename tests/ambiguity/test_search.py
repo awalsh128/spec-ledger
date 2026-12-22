@@ -112,7 +112,7 @@ def test_search_project_candidates_that_differ_give_a_disagreement(project):
 
 @needs_docker
 def test_search_project_candidates_that_agree_report_counts_not_certainty(project, capsys, monkeypatch):
-    monkeypatch.setattr("spec_ledger.cli.ClaudeSampler", lambda: FakeSampler(INCLUSIVE))
+    monkeypatch.setattr("spec_ledger.cli.AgentSampler", lambda choice: FakeSampler(INCLUSIVE))
 
     exit_code = main(["search", str(project), "--candidates", "3", "--yes"])
 

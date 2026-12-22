@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-from spec_ledger.config import ConfigError, load_config
+from spec_ledger.config import ConfigError, SamplerChoice, load_config
 
 
 @pytest.fixture
@@ -149,4 +149,44 @@ def test_load_config_cmake_section_without_one_target_name_is_an_error(project, 
     path.write_text(path.read_text() + f"cmake: {section}\n", encoding="utf-8")
 
     with pytest.raises(ConfigError, match="cmake: expected one key, target"):
+        load_config(root)
+
+
+@pytest.mark.parametrize(
+    ("section", "expected"),
+    [
+        pytest.param("", None, id="absent"),
+        pytest.param("sampler: { agent: claude }", SamplerChoice("claude"), id="agent"),
+        pytest.param(
+            "sampler: { agent: claude, model: m }", SamplerChoice("claude", "m"), id="agent-and-model"
+        ),
+    ],
+)
+def test_load_config_sampler_names_an_agent_and_optionally_a_model(project, section, expected):
+    root = project("[a.md]", "a.md")
+    path = root / "spec-ledger.yaml"
+    path.write_text(path.read_text() + section + "\n", encoding="utf-8")
+
+    assert load_config(root).sampler == expected
+
+
+@pytest.mark.parametrize(
+    "section",
+    [
+        "claude",
+        "{}",
+        "{ model: m }",
+        "{ agent: }",
+        "{ agent: '' }",
+        "{ agent: 3 }",
+        "{ agent: claude, image: i }",
+    ],
+    ids=["not-a-mapping", "empty", "model-only", "null", "blank", "number", "unknown-key"],
+)
+def test_load_config_malformed_sampler_is_an_error(project, section):
+    root = project("[a.md]", "a.md")
+    path = root / "spec-ledger.yaml"
+    path.write_text(path.read_text() + f"sampler: {section}\n", encoding="utf-8")
+
+    with pytest.raises(ConfigError, match="sampler: expected agent"):
         load_config(root)

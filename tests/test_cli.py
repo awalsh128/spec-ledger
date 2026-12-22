@@ -1,5 +1,6 @@
 """The command line, and the milestones' end-to-end scenarios."""
 
+import subprocess
 from importlib.metadata import version
 
 import pytest
@@ -119,7 +120,7 @@ def test_print_search_shows_at_most_the_first_questions(capsys, open_questions, 
     )
     assert QUESTIONS_SHOWN == 3
 
-    print_search(SearchResult("a.md", "c1", COMPLETED, usable=2, probes=4, disagreements=found))
+    print_search(SearchResult("a.md", "c1", COMPLETED, usable=2, probes=4, disagreements=found), "off")
 
     printed = capsys.readouterr().out
     assert f"{open_questions} open question(s), showing {shown}" in printed
@@ -332,7 +333,7 @@ class FakeSampler:
 
 def test_main_search_without_yes_shows_the_session_count_and_stops(shop, capsys, monkeypatch):
     sampler = FakeSampler(INCLUSIVE)
-    monkeypatch.setattr("spec_ledger.cli.ClaudeSampler", lambda: sampler)
+    monkeypatch.setattr("spec_ledger.cli.AgentSampler", lambda choice: sampler)
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
 
     exit_code = main(["search", str(shop)])
@@ -373,3 +374,56 @@ def test_main_version_prints_only_the_package_version(capsys):
 
     assert exited.value.code == 0
     assert capsys.readouterr().out == f"{version('spec-ledger')}\n"
+
+
+@pytest.fixture
+def after_the_setup_page(shop, monkeypatch):
+    """`start` as it goes on once the person closes the Set up page and says yes to signing in, then no to the
+    search. Returns the project and the processes started."""
+    commands = []
+
+    def fake_run(command, **options):
+        commands.append(command)
+        return subprocess.CompletedProcess(command, 0, b"", b"")
+
+    class ClosedPage:
+        url = "http://127.0.0.1/?token=t"
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return None
+
+        def serve_forever(self):
+            raise KeyboardInterrupt
+
+    answers = iter(["y", "n"])
+    monkeypatch.setattr("spec_ledger.cli.run_doctor", lambda *_: [])
+    monkeypatch.setattr("spec_ledger.cli.make_server", lambda *_, **__: ClosedPage())
+    monkeypatch.setattr("sys.stdin.isatty", lambda: True, raising=False)
+    monkeypatch.setattr("builtins.input", lambda _: next(answers))
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    return shop, commands
+
+
+def test_main_start_builds_the_agent_image_before_the_sign_in_that_needs_it(after_the_setup_page):
+    project, commands = after_the_setup_page
+
+    main(["start", str(project)])
+
+    docker = [command[:2] for command in commands if command[0] == "docker"]
+    assert docker == [["docker", "build"], ["docker", "run"]]
+
+
+def test_main_sign_in_without_a_flag_uses_the_configured_agent(tmp_path, monkeypatch, capsys):
+    (tmp_path / "a.md").write_text("x\n", encoding="utf-8")
+    (tmp_path / "spec-ledger.yaml").write_text(
+        "specs: [a.md]\nsource_roots: [src]\nsampler: { agent: nobody }\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(subprocess, "run", lambda *_, **__: pytest.fail("a process was started"))
+
+    exit_code = main(["sign-in", str(tmp_path)])
+
+    assert exit_code == 1
+    assert "unknown agent nobody" in capsys.readouterr().err

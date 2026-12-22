@@ -55,5 +55,5 @@ class FakeSampler:
 if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] not in CANDIDATES):
     sys.exit(__doc__)
 demo = sys.argv[2] if len(sys.argv) == 3 else "shipping"
-cli.ClaudeSampler = lambda: FakeSampler(CANDIDATES[demo])
+cli.AgentSampler = lambda choice: FakeSampler(CANDIDATES[demo])
 sys.exit(cli.main(["search", sys.argv[1], "--candidates", str(SESSIONS), "--yes"]))

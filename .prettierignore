@@ -11,3 +11,5 @@ editors/vscode/
 # Build output that only the JetBrains plugin's own .gitignore covers.
 editors/jetbrains/build/
 editors/jetbrains/.intellijPlatform/
+# Local agent state that only a global git exclude covers.
+.pane/

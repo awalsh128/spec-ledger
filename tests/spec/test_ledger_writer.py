@@ -2,55 +2,9 @@
 
 import pytest
 
-from spec_ledger.ambiguity.questions import Question, store_search
-from spec_ledger.judging.checks import binding_hash
 from spec_ledger.review.answers import Answer, answer_question
-from spec_ledger.spec.ledger import LedgerError, load_ledger
+from spec_ledger.spec.ledger import LedgerError
 from spec_ledger.spec.ledger_writer import edit_ledger
-from spec_ledger.spec.reader import read_spec
-from support import first_binding
-
-SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"
-
-
-LEDGER = """\
-# Shipping, kept by hand.
-version: 1
-clauses:
-  - id: c1
-    text: Orders of 100 or more ship free.   # the threshold
-    anchor: { file: shipping.md, headings: [], hash: HASH }
-    binding:
-      call: shipping:fee
-      inputs: { total: { type: int, min: 0, max: 1000 } }
-      outputs: { fee: { type: int } }
-invariants:
-  - { id: i1, clause: c1, text: fee >= 0 }
-"""
-
-
-QUESTION = Question({"total": "100"}, ({"fee": "0"}, {"fee": "5"}), counts=(2, 1))
-
-
-@pytest.fixture
-def project(tmp_path):
-    (tmp_path / "shipping.md").write_text(SPEC, encoding="utf-8")
-    (tmp_path / "spec-ledger.yaml").write_text(
-        "specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8"
-    )
-    written = LEDGER.replace("HASH", read_spec(SPEC).clauses[0].hash)
-    path = tmp_path / "shipping.ledger.yaml"
-    path.write_text(written, encoding="utf-8")
-    digest = binding_hash(first_binding(path))
-    path.write_text(
-        written.replace(
-            "      outputs: { fee: { type: int } }\n",
-            f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n",
-        ),
-        encoding="utf-8",
-    )
-    store_search(tmp_path, "shipping.md", "c1", load_ledger(path), [QUESTION])
-    return tmp_path
 
 
 def test_edit_ledger_file_changed_during_the_write_is_refused(project):

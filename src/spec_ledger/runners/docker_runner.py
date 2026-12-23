@@ -13,6 +13,7 @@ import tomllib
 import uuid
 from dataclasses import dataclass, replace
 from fnmatch import fnmatch
+from functools import cached_property
 from pathlib import Path
 
 from spec_ledger.config import NOT_SPECS, Config
@@ -137,6 +138,10 @@ class DockerRunner:
         # The container's user is not ours, so the copy must be readable by anyone.
         for path in (self._copy, *self._copy.rglob("*")):
             path.chmod(0o755 if path.is_dir() else 0o644)
+        self._build_files = workspace / "build-files"
+        self._build_files.mkdir()
+        if self.kit.build_file and self._uses_dependency_files():
+            shutil.copy2(self.project / self.kit.build_file, self._build_files)
 
     def __exit__(self, *exc_info) -> None:
         self._workspace.cleanup()
@@ -155,9 +160,7 @@ class DockerRunner:
                     skipped.add(name)
             return skipped
 
-        # The compile tree takes every root at its project path, so one root may sit inside another
-        # (`.`, `src`).
-        shutil.copytree(source, target, ignore=ignore, dirs_exist_ok=True)
+        shutil.copytree(source, target, ignore=ignore)
 
     def environment_hash(self) -> str:
         """The image identifier, which also fixes its Python and installed distributions, and the limits.
@@ -250,11 +253,10 @@ class DockerRunner:
     def _compiled_output(self, image: str) -> tuple[Path, str]:
         """The directory the kit's compile step wrote for this project, with its hash, compiling first if no
         runner has. A compile that failed is not tried again: every clause of the check shares its reason."""
-        glue = generate(self.kit, self.project, list(self.config.source_roots), self.bindings)
-        key = (image, self.code_hash, self.kit.compile, glue)
+        key = (image, self.code_hash, self.kit.compile, self._glue)
         if key not in self._compiled:
             try:
-                output = self._compile(image, glue)
+                output = self._compile(image, self._glue)
                 self._compiled[key] = _Compiled(output, _hash_tree(output))
             except CannotStart as error:
                 self._compiled[key] = _Compiled(failure=error)
@@ -264,15 +266,28 @@ class DockerRunner:
         assert compiled.output is not None  # a compile without a failure wrote its output
         return compiled.output, compiled.hash
 
+    @cached_property
+    def _tree(self) -> Path:
+        """What a compile reads: the source roots at their project paths, and the kit's build file. Made from
+        the copy that was hashed, because the project may have changed since."""
+        tree = Path(self._workspace.name) / "tree"
+        shutil.copytree(self._build_files, tree)
+        for number, source_root in enumerate(self.config.source_roots):
+            # One root may sit inside another (`.`, `src`).
+            shutil.copytree(self._copy / str(number), tree / source_root, dirs_exist_ok=True)
+        for path in (tree, *tree.rglob("*")):
+            path.chmod(0o755 if path.is_dir() else 0o644)
+        return tree
+
+    @cached_property
+    def _glue(self) -> Glue | None:
+        """The glue for this runner's bindings, which parses the code they call."""
+        return generate(self.kit, self._tree, list(self.config.source_roots), self.bindings)
+
     def _compile(self, image: str, glue: Glue | None) -> Path:
         """Compiles the source roots in a container with no network. Its output stays in this runner's
         workspace until the runner closes, so every runner sharing the output closes after it is used."""
         work = Path(self._workspace.name)
-        tree = work / f"tree-{uuid.uuid4().hex}"
-        for source_root in self.config.source_roots:
-            self._copy_source(self.project / source_root, tree / source_root)
-        for path in (tree, *tree.rglob("*")):
-            path.chmod(0o755 if path.is_dir() else 0o644)
         output = work / f"out-{uuid.uuid4().hex}"
         output.mkdir()
         output.chmod(0o777)  # the compile container's user writes here
@@ -288,10 +303,10 @@ class DockerRunner:
         command = kit_compile_command(
             self._kit,
             image=image,
-            tree=tree,
+            tree=self._tree,
             output=output,
             name=name,
-            environment={"SPEC_LEDGER_CMAKE_TARGET": cmake_target(self.kit, self.project, self.config)},
+            environment={"SPEC_LEDGER_CMAKE_TARGET": cmake_target(self.kit, self._tree, self.config)},
             glue=glue_dir,
         )
         try:

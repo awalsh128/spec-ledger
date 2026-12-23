@@ -20,6 +20,8 @@ from spec_ledger.runners.docker_runner import (
 )
 from spec_ledger.runners.kit_runner import COMPILE_MEMORY_MB, kit_compile_command, kit_run_command
 from spec_ledger.runners.runner import CannotStart, Seeds
+from spec_ledger.spec.ledger import Binding
+from spec_ledger.spec.values import ValueType
 
 
 def java_kit():
@@ -341,6 +343,49 @@ def cmake_project(tmp_path):
         (tmp_path / relative).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / relative).write_text(text, encoding="utf-8")
     return tmp_path
+
+
+def compiled_text(monkeypatch, relative):
+    """Fakes Docker, and records what the file at `relative` holds in the tree of each compile."""
+    texts = []
+
+    def answer(command):
+        if not is_compile(command):
+            return (0, f"{STARTED}\n".encode() + b'{"id": "1"}\n', b"")
+        mount = next(word for word in command if word.endswith("/run/spec-ledger/sources:ro"))
+        texts.append((Path(mount.partition(":")[0]) / relative).read_text(encoding="utf-8"))
+        return (0, b"", b"")
+
+    fake_docker(monkeypatch, answer)
+    return texts
+
+
+def test_run_source_saved_after_the_code_was_hashed_is_not_compiled(cmake_project, monkeypatch):
+    source = cmake_project / "src" / "shop.cpp"
+    hashed = source.read_text(encoding="utf-8")
+    texts = compiled_text(monkeypatch, "src/shop.cpp")
+
+    with cpp_runner(cmake_project) as runner:
+        source.write_text("int shop() { return 2; }\n", encoding="utf-8")
+        runner.run(["{}"], Seeds(random=1, hash=1))
+
+    assert texts == [hashed]
+
+
+def test_run_header_saved_between_two_runs_does_not_compile_again(cmake_project, monkeypatch):
+    header = cmake_project / "src" / "shop.h"
+    header.write_text("int shop();\n", encoding="utf-8")
+    texts = compiled_text(monkeypatch, "src/shop.h")
+    binding = Binding("shop:shop", {}, {"out": ValueType("int")}, (), None)
+
+    with DockerRunner(
+        cmake_project, load_config(cmake_project), kit=load_kit(kit_directory("cpp")), bindings=(binding,)
+    ) as runner:
+        runner.run(["{}"], Seeds(random=1, hash=1))
+        header.write_text("int shop(int count);\n", encoding="utf-8")
+        runner.run(["{}"], Seeds(random=1, hash=1))
+
+    assert texts == ["int shop();\n"]
 
 
 def image_contexts(monkeypatch):

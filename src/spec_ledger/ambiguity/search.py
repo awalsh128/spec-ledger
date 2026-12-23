@@ -40,12 +40,12 @@ from spec_ledger.judging.judge import (
     ERROR,
     PASS,
     Run,
+    binding_hash,
     check_clause,
     checkable_binding,
     read_reply,
 )
 from spec_ledger.judging.properties import judge_case
-from spec_ledger.kits import parse_call
 from spec_ledger.runners.docker_runner import DockerRunner
 from spec_ledger.runners.runner import CannotStart, Runner, Seeds
 from spec_ledger.spec.invariants import parse_invariant
@@ -57,6 +57,7 @@ CANDIDATES = 8
 # A search's state as `search` reports and logs it. The stored search says SEARCHED for the same state.
 COMPLETED = "completed"
 RUN_SEEDS = (Seeds(random=1, hash=1), Seeds(random=2, hash=2))
+CANDIDATE_MODULE = "candidate"  # the module every candidate is written as
 UNSTEADY = "gave different results on repeated runs"
 
 
@@ -208,6 +209,7 @@ def _search_function(
     )
     ids = [c.id for c in ledger.sharing(binding)]
     probes = make_probes(ledger, clause_id, seed=0)
+    runnable, candidate = _bound_to_candidate(ledger, binding)
 
     discarded: list[Discard] = []
     outcomes: list[list[Run]] = []
@@ -227,7 +229,7 @@ def _search_function(
             failed_sessions += 1
             discarded.append(Discard(f"no session: {error}", number))
             continue
-        answers, problem = _candidate(sample, binding, ledger, ids, probes, limits)
+        answers, problem = _candidate(sample, candidate, runnable, ids, probes, limits)
         if problem:
             discarded.append(Discard(problem, number))
             continue
@@ -244,7 +246,7 @@ def _search_function(
         splits = [
             _split(probe.inputs, [answers[n] for answers in outcomes]) for n, probe in enumerate(probes)
         ]
-        found = _found(ledger, binding, ids, splits, sources, limits)
+        found = _found(runnable, candidate, ids, splits, sources, limits)
     summary = (
         f"{sampler.identity}, {len(outcomes)} candidates, {len(probes)} probes, "
         f"{len(discarded)} discarded, {found.suppressed} settled or suppressed"
@@ -263,6 +265,18 @@ def _search_function(
         compared=found.compared,
         failures=found.failures,
     )
+
+
+def _bound_to_candidate(ledger: Ledger, binding: Binding) -> tuple[Ledger, Binding]:
+    """The ledger with this function's clauses bound to a candidate's plain Python function, and that binding.
+    The project's own call names a module in the project's language, such as `.` in Go or `lib/price` in C++,
+    which Python may not be able to import."""
+    call = f"{CANDIDATE_MODULE}:{candidate_name(binding)}"
+    unconfirmed = replace(binding, call=call)
+    # The person confirmed the project's binding, and only its call differs.
+    candidate = replace(unconfirmed, confirmed=binding_hash(unconfirmed))
+    clauses = [replace(c, binding=candidate) if c.binding == binding else c for c in ledger.clauses]
+    return replace(ledger, clauses=tuple(clauses)), candidate
 
 
 @dataclass(frozen=True)
@@ -380,7 +394,7 @@ def _candidate(
     if problem:
         return [], problem
     try:
-        with _runner_of(source, binding, limits) as runner:
+        with _runner_of(source, limits) as runner:
             # Checked one clause at a time, stopping at the first that fails.
             problems = (_breaks_examples(ledger, clause_id, runner) for clause_id in ids)
             problem = next(filter(None, problems), "")
@@ -409,7 +423,7 @@ def _run_source(
     """The candidate's outcome on each input tried while shrinking. An outcome that differs between the two
     runs counts as none, so a candidate that answers unsteadily cannot make the witness of a question.
     """
-    with _runner_of(source, binding, limits) as runner:
+    with _runner_of(source, limits) as runner:
         first, second = _run_twice(runner, binding, probes)
     return [
         one if one.outcome == other.outcome else Run(ERROR, None, UNSTEADY)
@@ -430,23 +444,13 @@ def _run_twice(
     return first, second
 
 
-def _callable_source(source: str, binding: Binding) -> str:
-    """The candidate's module, holding what the binding calls. A candidate writes a method as a plain
-    function, so for a method a class of the right name is added that holds it."""
-    call = parse_call(binding.call)
-    if not call.owner:
-        return source
-    return f"{source}\n\nclass {call.owner}:\n    {call.function} = staticmethod({call.function})\n"
-
-
 @contextmanager
-def _runner_of(source: str, binding: Binding, limits: Limits) -> Iterator[Runner]:
+def _runner_of(source: str, limits: Limits) -> Iterator[Runner]:
     """A candidate runs like repository code: in a container with no network, holding only itself."""
     with tempfile.TemporaryDirectory(prefix="spec-ledger-candidate-") as directory:
-        module = parse_call(binding.call).module
-        path = Path(directory, "src", *module.split("."))
-        path.parent.mkdir(parents=True)
-        path.with_suffix(".py").write_text(_callable_source(source, binding), encoding="utf-8")
+        path = Path(directory, "src", f"{CANDIDATE_MODULE}.py")
+        path.parent.mkdir()
+        path.write_text(source, encoding="utf-8")
         config = Config(specs=(), source_roots=("src",), limits=limits)
         with DockerRunner(Path(directory), config) as runner:
             yield runner

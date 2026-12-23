@@ -91,9 +91,9 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
 
 
 def candidate_name(binding: Binding) -> str:
-    """The plain function a candidate defines. For a method that is its last name: a candidate takes the
-    constructor's inputs and the method's together, so it needs no class."""
-    return parse_call(binding.call).function
+    """The plain function a candidate defines: the call's last name, without its class or C++ namespace. For
+    a method, a candidate takes the constructor's inputs and the method's together, so it needs no class."""
+    return parse_call(binding.call).function.rpartition("::")[2]
 
 
 def extract_code(text: str) -> str | None:

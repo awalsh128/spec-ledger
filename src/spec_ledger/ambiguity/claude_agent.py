@@ -1,7 +1,7 @@
 """Claude Code as a sampling agent.
 
-Untried: no real session has been run with this version, so the options and the stream format are from the
-CLI's help text and an earlier throwaway test.
+The options and the stream format are checked against a fake model server
+(tests/ambiguity/test_isolation_checks.py). No session with a real sign-in has been run with this version.
 """
 
 import json
@@ -47,6 +47,12 @@ def _tools_used(content: list) -> list[str]:
     ]
 
 
+# Even with every tool off, Claude Code reads a file the prompt names as @path, sends it to the model and
+# shows no tool call for it. The prompt holds spec text, which could name the login's own credential file.
+NO_FILE_MENTIONS = json.dumps(
+    {"env": {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}, "permissions": {"deny": ["Read"]}},
+)
+
 CLAUDE = AgentCli(
     name="claude",
     label="Claude Code",
@@ -57,7 +63,7 @@ CLAUDE = AgentCli(
     sign_in=("claude",),
     session=(
         "claude", "--print", "--output-format", "stream-json", "--verbose", "--tools", "",
-        "--safe-mode", "--strict-mcp-config", "--no-session-persistence",
+        "--safe-mode", "--strict-mcp-config", "--no-session-persistence", "--settings", NO_FILE_MENTIONS,
     ),
     tools_claim="off as reported by the CLI",
     read=read_stream,

@@ -1018,9 +1018,10 @@ Samples are kept apart by agent, version, model and options, so changing any of 
 With a `sampler` section in `spec-ledger.yaml`, `doctor` also reports whether the image and the login volume
 exist. Neither blocks, and it cannot tell whether the sign-in still works.
 
-> [!WARNING] No real session has been run with this sampler, and its
-> [isolation checks](design.md#isolation-checks-for-each-agent) have not passed. An earlier throwaway test
-> signed in and got answers once. Until someone runs it end to end, treat this part as unconfirmed.
+> [!WARNING] No session with a real sign-in has been run with this sampler. The
+> [isolation checks](design.md#isolation-checks-for-each-agent) that need no sign-in pass; those that need one
+> have not been run. An earlier throwaway test signed in and got answers once. Until someone runs it end to
+> end, treat this part as unconfirmed.
 
 If `search` stops at the sign-in message, run the command it prints. To see the rest of the loop without it,
 use the [demo's](../demo/README.md) scripted sampler.

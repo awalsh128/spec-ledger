@@ -554,11 +554,11 @@ drops it.
 The list is fixed in the code. A project's file can name an agent on it, never an image or a command: a cloned
 project could otherwise send the person's sign-in to something else.
 
-| Agent              | State                              | What a search says about tools |
-| ------------------ | ---------------------------------- | ------------------------------ |
-| Claude Code        | Built; isolation checks not passed | "off as reported by the CLI"   |
-| GitHub Copilot CLI | Decided, not built                 | Set when it is built           |
-| OpenAI Codex CLI   | Decided, not built                 | Set when it is built           |
+| Agent              | State                                 | What a search says about tools |
+| ------------------ | ------------------------------------- | ------------------------------ |
+| Claude Code        | Built; passes isolation checks 1 to 8 | "off as reported by the CLI"   |
+| GitHub Copilot CLI | Decided, not built                    | Set when it is built           |
+| OpenAI Codex CLI   | Decided, not built                    | Set when it is built           |
 
 One module runs every agent, so the container rules below are written once. An agent adds only its package and
 version, login directory, options and the function that reads its output. Each agent has its own image and its
@@ -585,11 +585,13 @@ Whether this works at all is the first thing to check ([Build order](#build-orde
 
 ### Isolation checks for each agent
 
-An agent is called supported only once all of these pass on its pinned version. None has the full list yet: an
-earlier throwaway test covered parts of 9 and 11 for Claude Code ([Build order](#build-order)).
+An agent is called supported only once all of these pass on its pinned version. None has the full list yet.
+Claude Code 2.1.337 passes 1 to 8. An earlier throwaway test covered parts of 9 and 11 for it
+([Build order](#build-order)).
 
-Checks 1 to 8 need no sign-in. The CLI talks to a fake model server on a closed network, which is not built
-yet.
+Checks 1 to 8 need no sign-in. They run in the test suite (`tests/ambiguity/test_isolation_checks.py`): the
+real CLI, in its real container, holds a made-up key and talks to a fake model server on a network with no way
+out.
 
 1. Only the login volume is mounted: no repository, home directory, Docker socket or host variables.
 2. It runs as an unprivileged user with every capability dropped.
@@ -598,7 +600,9 @@ yet.
    off.
 5. When the fake server asks for a tool call, the output shows it and the candidate is discarded.
 6. Instruction files planted in the working and login directories do not reach the request.
-7. The prompt arrives unchanged.
+7. The prompt arrives unchanged, and no file it names is read. Spec text can hold `@path`, which Claude Code
+   expands into the file's contents even with every tool off, and without showing a tool call. Unless that is
+   turned off, a spec could name the login's own credential file.
 8. A session that times out leaves no container running.
 
 Checks 9 to 13 need a sign-in, so the owner runs them.
@@ -629,17 +633,18 @@ A discarded candidate is never silently replaced; the counts appear in the searc
 2026-11-27 and 2026-11-28 with `claude --help` and `claude setup-token --help`. Behavior was not tested, and
 no container run was tried.
 
-| Need                                | What the help text lists                                                                                                                                                                    |
-| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Non-interactive use                 | `--print`, with `--output-format stream-json`                                                                                                                                               |
-| No built-in tools                   | `--tools ""`                                                                                                                                                                                |
-| Customizations off                  | `--safe-mode`: instruction files, skills, plugins, hooks, MCP servers and others are disabled. Admin-managed settings and the hooks of managed plugins still apply. It does not name memory |
-| No MCP servers                      | `--strict-mcp-config`                                                                                                                                                                       |
-| No saved session                    | `--no-session-persistence`                                                                                                                                                                  |
-| Model choice                        | `--model`                                                                                                                                                                                   |
-| Temperature or seed                 | No option listed                                                                                                                                                                            |
-| A stricter mode                     | `--bare` also skips memory, but accepts only an API key or key helper, which loses the point of using the user's CLI sign-in                                                                |
-| A token for non-interactive sign-in | `setup-token`, for subscribers                                                                                                                                                              |
+| Need                                | What the help text lists                                                                                                                                                                                                                                             |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Non-interactive use                 | `--print`, with `--output-format stream-json`                                                                                                                                                                                                                        |
+| No built-in tools                   | `--tools ""`                                                                                                                                                                                                                                                         |
+| No files read from the prompt       | `--settings`, denying `Read` and setting `CLAUDE_CODE_DISABLE_ATTACHMENTS`. Not in the help text: from the [permissions](https://code.claude.com/docs/en/permissions) and [environment variable](https://code.claude.com/docs/en/env-vars) pages, read on 2026-12-23 |
+| Customizations off                  | `--safe-mode`: instruction files, skills, plugins, hooks, MCP servers and others are disabled. Admin-managed settings and the hooks of managed plugins still apply. It does not name memory                                                                          |
+| No MCP servers                      | `--strict-mcp-config`                                                                                                                                                                                                                                                |
+| No saved session                    | `--no-session-persistence`                                                                                                                                                                                                                                           |
+| Model choice                        | `--model`                                                                                                                                                                                                                                                            |
+| Temperature or seed                 | No option listed                                                                                                                                                                                                                                                     |
+| A stricter mode                     | `--bare` also skips memory, but accepts only an API key or key helper, which loses the point of using the user's CLI sign-in                                                                                                                                         |
+| A token for non-interactive sign-in | `setup-token`, for subscribers                                                                                                                                                                                                                                       |
 
 Whether the session log lists the tools available and every call made is unchecked. The throwaway test checks
 it before any search result is shown to a user, and build step 4 checks it again.

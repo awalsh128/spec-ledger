@@ -395,6 +395,9 @@ kebab-case, like GitHub's own actions (`persist-credentials` in
   Neovim and Emacs smoke scripts, which `tests/test_editor_configs.py` runs with `SPEC_LEDGER_NVIM` and
   `SPEC_LEDGER_EMACS` set.
 - **Container tests** need Docker and skip without it. CI fails if they are skipped.
+- **Isolation checks** (`tests/ambiguity/test_isolation_checks.py`) build the sampling image, so the first run
+  needs the network. They run the real agent CLI against `fake_model_server.py` with a made-up key, never a
+  sign-in. Run them after changing an agent's version or options.
 
 Setup: `uv sync --all-extras` installs the `lsp` extra used by the language server tests.
 

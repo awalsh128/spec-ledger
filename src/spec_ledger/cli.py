@@ -44,7 +44,7 @@ from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.setup import AGENT_LINE, check_choices, config_text, draft_binding, init_project
 from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.spec.reader import ProposedClause, Reading, read_spec
-from spec_ledger.start import CI_SNIPPET, files_to_commit
+from spec_ledger.start import CI_SNIPPET, DONE, FAILED, SKIPPED, files_to_commit
 from spec_ledger.start import mark as mark_step
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
@@ -154,9 +154,10 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     if arguments.command == "report":
         return _report(arguments.project, arguments.fresh, arguments.json, runner)
     if arguments.command == "search":
-        return _search(
+        ended = _search(
             arguments.project, arguments.candidates, arguments.yes, sampler, arguments.agent, arguments.model
         )
+        return int(ended != DONE)
     if arguments.command == "sign-in":
         return _sign_in(arguments.project, arguments.agent)
     if arguments.command == "review":
@@ -277,12 +278,8 @@ def _offer_search(project: Path, sampler: Sampler | None) -> None:
     """The optional last step: sign in once, then the usual search question. Either may be declined."""
     if not sys.stdin.isatty():
         return  # nobody to ask: leave the step pending rather than record a choice
-    try:
-        answer = input("Sign in for the live search now (runs a container, interactive)? [y/N] ")
-    except (EOFError, KeyboardInterrupt):
-        answer = ""
-    if answer.strip().lower() != "y":
-        mark_step(project, "search", "skipped")
+    if not _confirmed("Sign in for the live search now (runs a container, interactive)? [y/N] "):
+        mark_step(project, "search", SKIPPED)
         print("Skipped the search. Run `spec-ledger search` later; demo/README.md shows a scripted one.")
         return
     try:
@@ -292,8 +289,7 @@ def _offer_search(project: Path, sampler: Sampler | None) -> None:
     except (ConfigError, CannotStart) as error:
         print(error, file=sys.stderr)
         signed_in = False
-    searched = signed_in and _search(project, CANDIDATES, False, sampler) == 0
-    mark_step(project, "search", "done" if searched else "failed")
+    mark_step(project, "search", _search(project, CANDIDATES, False, sampler) if signed_in else FAILED)
 
 
 def _configured_agent(project: Path) -> AgentCli:
@@ -506,9 +502,10 @@ def _init_detected(arguments: argparse.Namespace) -> int:
 
 
 def _confirmed(question: str) -> bool:
+    """Whether the person answered yes. Closing the prompt without an answer is a no."""
     try:
         return input(question).strip().lower() in ("y", "yes")
-    except EOFError:
+    except (EOFError, KeyboardInterrupt):
         return False
 
 
@@ -518,30 +515,31 @@ QUESTIONS_SHOWN = 3
 
 def _search(
     project: Path, count: int, confirmed: bool, sampler: Sampler | None, agent: str = "", model: str = ""
-) -> int:
+) -> str:
+    """Search, and say how it ended: DONE, SKIPPED when the person declined, or FAILED."""
     try:
         choice = choose_agent(load_config(project).sampler, agent, model)
         cli = agent_named(choice.agent)
         functions = searchable(project)
         if not functions:
             print("Nothing to search: no clause has a confirmed binding.")
-            return 1
+            return FAILED
         sessions = count * sum(not function.problem for function in functions)
         if cli.caveat:
             print(f"{cli.label} is {cli.caveat}.")
         print(f"A search runs up to {sessions} sessions of {cli.label}, which may count against your usage.")
-        if not confirmed and input("Start them? [y/N] ").strip().lower() != "y":
-            return 1
+        if not confirmed and not _confirmed("Start them? [y/N] "):
+            return SKIPPED
         log_event(project, "search_started", command_origin(), sessions=sessions)
         results = search_project(project, sampler or AgentSampler(choice), count)
-    except (ConfigError, LedgerError, CannotStart, EOFError) as error:
+    except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
         log_event(project, "search_finished", command_origin(), state="not_started")
-        return 1
+        return FAILED
     for result in results:
         print_search(result, cli.tools_claim)
         _log_search(project, result)
-    return int(any(result.state != COMPLETED for result in results))
+    return DONE if all(result.state == COMPLETED for result in results) else FAILED
 
 
 def _log_search(project: Path, result: SearchResult) -> None:

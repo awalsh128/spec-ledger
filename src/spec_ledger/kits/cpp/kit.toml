@@ -10,13 +10,10 @@
 #          ledger's bindings and the adapter, and links them into the output.
 # compile_cache: the CMake project, its build folder and its downloads, copied from the image for each compile.
 # glue: names the generator the core runs for the bindings of this kit (see runners/cpp_glue.py).
-# run: the command inside the check container. The core appends one argument: the settings as JSON.
 # image: the gcc image every step starts from, pinned by digest. Its g++ is the compiler.
 # module_separator: a binding names a header by its path, so `lib/price:doubled` is lib/price.h.
-# label: the language as a person names it, in doctor's checks.
 name = "cpp"
 label = "C++"
-# project_files: files that mark the kit as used before the project has sources.
 project_files = ["CMakeLists.txt", "Makefile", "meson.build"]
 extensions = [".h", ".hpp", ".cpp", ".cc"]
 source_roots = []

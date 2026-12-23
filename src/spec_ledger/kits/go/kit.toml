@@ -9,12 +9,9 @@
 #        its log, then its first `go: ` error as the `spec-ledger:` line the core reports.
 # compile: runs once per check with no network. It builds both programs into the output.
 # glue: names the generator the core runs for the bindings of this kit (see runners/go_glue.py).
-# run: the command inside the check container. The core appends one argument: the settings as JSON.
 # image: golang 1.27.5 on Debian bookworm, pinned by digest.
-# label: the language as a person names it, in doctor's checks.
 name = "go"
 label = "Go"
-# project_files: files that mark the kit as used before the project has sources.
 project_files = ["go.mod"]
 extensions = [".go"]
 source_roots = []

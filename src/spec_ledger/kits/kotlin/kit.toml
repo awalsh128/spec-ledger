@@ -1,7 +1,6 @@
 # The Kotlin kit. It shares the Java kit's adapter, compile script, Gradle init script and image (the files here
 # link to the java directory). A Kotlin top-level function is in the class of its file: `DiscountKt` for
 # Discount.kt, so `facade_suffix` maps the class back to the file.
-# label: the language as a person names it, in doctor's checks.
 name = "kotlin"
 label = "Kotlin"
 extensions = [".kt"]

@@ -13,7 +13,6 @@ from spec_ledger.ambiguity.questions import Question, store_search
 from spec_ledger.cli import main
 from spec_ledger.events import log_event
 from spec_ledger.review.server import make_server
-from spec_ledger.runners.runner import CannotStart
 from spec_ledger.spec.ledger import load_ledger
 from support import DEMO_EXAMPLE, Project, right
 
@@ -158,13 +157,6 @@ def test_page_logs_which_decision_an_answer_wrote_and_which_was_removed(project,
 
     events = [(e["event"], e.get("decision")) for e in logged(project.root)]
     assert ("answer", "d1") in events and ("decision_removed", "d1") in events
-
-
-class Unavailable:
-    identity = "fake"
-
-    def sample(self, prompt):
-        raise CannotStart("no sign-in")
 
 
 def test_main_check_that_cannot_start_is_logged(tmp_path):

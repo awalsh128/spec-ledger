@@ -58462,7 +58462,7 @@ const ANNOTATION_LEVELS = new Map([
     [FAILING, "error"],
     [SOURCE_CHANGED, "warn"],
 ]);
-/** Runs spec-ledger on one project. Dependencies come in through the constructor. */
+/** Runs spec-ledger on one project. It never reads `process.env` or `@actions/core`. */
 class ActionRunner {
     context;
     dependencies;
@@ -58614,14 +58614,6 @@ function annotationMessage(clause) {
 function errorMessage(error) {
     return error instanceof Error ? error.message : String(error);
 }
-/**
- * Runs the action. This is the testable core; it never reads `process.env` or `@actions/core`.
- *
- * @throws Error when spec-ledger cannot be installed or its report cannot be read.
- */
-function runAction(inputs, context, dependencies) {
-    return new ActionRunner(context, dependencies).run(inputs);
-}
 
 /** Finds uv on the runner, or installs a pinned release of it with its checksum verified. */
 /** The uv release installed when none is on the PATH. */
@@ -58767,7 +58759,7 @@ async function main() {
                 octokit: getOctokit(token, { request: { signal: AbortSignal.timeout(CHECK_RUN_TIMEOUT_MS) } }),
                 name: "spec-ledger",
             });
-        const result = await runAction(getInputs(), getContext(), {
+        const runner = new ActionRunner(getContext(), {
             logger,
             commands,
             setupUv: () => ensureUv(tools, {
@@ -58777,6 +58769,7 @@ async function main() {
             }),
             openCheckRun,
         });
+        const result = await runner.run(getInputs());
         setOutput("failing-clauses", result.outputs.failingClauses);
         await summary.addRaw(result.summary).write();
         if (result.failure !== undefined) {

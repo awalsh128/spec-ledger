@@ -127,40 +127,6 @@ def test_print_search_shows_at_most_the_first_questions(capsys, open_questions, 
     assert printed.count("probes]") == shown
 
 
-def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):
-    path = root / "maths.ledger.yaml"
-    text = (
-        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
-        "    anchor: { file: maths.md, headings: [], hash: abc }\n    binding:\n"
-        f"      call: maths:double\n      inputs: {{ n: {input_type} }}\n"
-        f"      outputs: {{ out: {output} }}\n      errors: [TypeError]\n"
-        "CONFIRMED"
-        "examples:\n"
-        f"  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
-        f"{more}"
-    )
-    path.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(path))
-    path.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
-    return load_ledger(path)
-
-
-@pytest.fixture
-def project(tmp_path):
-    def make(source, **ledger):
-        root = tmp_path / "project"
-        (root / "src").mkdir(parents=True)
-        (root / "src" / "maths.py").write_text(source, encoding="utf-8")
-        (root / "maths.md").write_text("Doubling doubles.\n", encoding="utf-8")
-        (root / "spec-ledger.yaml").write_text(
-            "specs: [maths.md]\nsource_roots: [src]\nlimits: { case_seconds: 1 }\n", encoding="utf-8"
-        )
-        write_ledger(root, **ledger)
-        return root
-
-    return make
-
-
 @pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
 def test_main_check_pass_with_an_unchecked_field_fails_only_when_strict(tmp_path, arguments, expected):
     project = Project(tmp_path / "project")

@@ -7,9 +7,7 @@
 # Kotlin plugin. Gradle's home is then made writable by the compile user, so `compile` can run offline.
 # compile: runs once per check with no network, against the source roots at their project paths. Its output is
 # the compiled classes and runtime jars, mounted read-only into the check containers.
-# run: the command inside the check container. The core appends one argument: the settings as JSON.
 # image: the JDK image both containers start from, pinned by digest.
-# label: the language as a person names it, in doctor's checks.
 name = "java"
 label = "Java"
 # No project_files: a Gradle build file is shared with Kotlin, so the kit counts by its sources alone.

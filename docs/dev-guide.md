@@ -381,9 +381,10 @@ report into diagnostics, a status line above each clause and hovers. It writes n
 `tests/oracle/test_language_server_writes_nothing.py` checks this. Its one command, `open_review`, starts
 `spec-ledger review` as a subprocess (`lsp/review_page.py`), and the writes are the review page's.
 
-**The editors.** Each client under `editors/` only starts `spec-ledger lsp` for Markdown files: VS Code
-(`editors/vscode/src/server.ts`), JetBrains, Neovim, Emacs, Helix, Zed (`editors/zed/src/lib.rs`, compiled to
-WebAssembly) and Sublime. Their configs are smoke-tested in CI (section 6).
+**The editors.** Each client under `editors/` starts `spec-ledger lsp` for Markdown files. VS Code
+(`editors/vscode/src/`) also draws gutter icons, a status bar item and commands; the others only start it:
+JetBrains, Neovim, Emacs, Helix, Zed (`editors/zed/src/lib.rs`, compiled to WebAssembly) and Sublime. Their
+configs are smoke-tested in CI (section 6).
 
 **The GitHub Action** (`action/src/action.ts`, TypeScript) installs `spec-ledger` with uv, runs `check .`
 (with `--strict` if asked), then `report --fresh --json`, and annotates the spec line of each failing clause.

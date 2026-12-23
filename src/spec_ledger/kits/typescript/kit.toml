@@ -2,14 +2,10 @@
 # container under Node's type stripping, so user code must be erasable TypeScript: no enum, namespace or
 # parameter properties, and relative imports written with their .ts extension.
 #
-# source_roots: empty means "use the source_roots of the project's spec-ledger.yaml".
 # build: the dependency install run in the build container, from package.json and package-lock.json.
-# run: the command inside the check container. The core appends one argument: the settings as JSON.
 # image: the Node image both containers start from, pinned by digest.
-# label: the language as a person names it, in doctor's checks.
 name = "typescript"
 label = "TypeScript"
-# project_files: files that mark the kit as used before the project has sources.
 project_files = ["package.json"]
 extensions = [".ts"]
 source_roots = []

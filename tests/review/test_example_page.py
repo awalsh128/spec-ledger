@@ -3,7 +3,7 @@ say are the oracle's (tests/oracle/test_example_form.py)."""
 
 import re
 
-from review.test_server import ledger_of
+from shipping_project import ledger_of
 from spec_ledger.review.examples import SubmitOnce, add_example, example_form
 
 

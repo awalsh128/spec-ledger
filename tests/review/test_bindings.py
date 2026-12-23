@@ -2,7 +2,7 @@
 
 import pytest
 
-from review.test_server import ledger_of
+from shipping_project import ledger_of
 from spec_ledger.review.bindings import binding_from_form, draft_fields, save_binding, suggest_functions
 from spec_ledger.spec.ledger import Binding
 

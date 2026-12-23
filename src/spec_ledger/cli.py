@@ -7,6 +7,7 @@ import json
 import shlex
 import subprocess
 import sys
+from dataclasses import dataclass
 from importlib.metadata import version
 from pathlib import Path
 
@@ -34,9 +35,9 @@ from spec_ledger.doctor import (
     run_doctor,
 )
 from spec_ledger.events import command_origin, log_event
-from spec_ledger.judging.checks import check_project
+from spec_ledger.judging.checks import check_project, checked_count
 from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
-from spec_ledger.judging.report import report_as_json, report_project
+from spec_ledger.judging.report import Report, report_as_json, report_project
 from spec_ledger.review.links import REVIEW_URL_PREFIX
 from spec_ledger.review.server import make_server
 from spec_ledger.runners.runner import CannotStart, Runner
@@ -47,6 +48,7 @@ from spec_ledger.start import CI_SNIPPET, files_to_commit
 from spec_ledger.start import mark as mark_step
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
+OUTSTANDING = "A failure or error is outstanding: see report."
 
 
 def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: Sampler | None = None) -> int:
@@ -230,24 +232,22 @@ def _init_for_start(detected: argparse.Namespace, silent: bool) -> int:
 def _first_check_quietly(project: Path, runner: Runner | None, record, as_json: bool, extra: dict) -> int:
     """The first check, for `--yes`. Exits 1 as `check` does when any clause failed, and says what it found:
     `ok` means the steps ran and nothing failed, not that every clause is verified."""
-    try:
-        checks = check_project(project, runner)
-    except (ConfigError, LedgerError, CannotStart) as error:
-        print(error, file=sys.stderr)
-        log_event(project, "check", command_origin(), result="not_started")
+    run = _run_checks(project, runner)
+    if run is None:
         record("check", "failed")
         return 1
-    for each in checks:
-        log_event(project, "check", command_origin(), spec=each.spec, clause=each.clause, result=each.result)
     record("check", "done")
-    results = [each.result for each in checks]
-    extra["results"] = {name or "not_checked": results.count(name) for name in set(results)}
+    extra["results"] = {name or "not_checked": run.results.count(name) for name in set(run.results)}
+    for error in run.recorded.errors:
+        print(f"error: {error}", file=sys.stderr)
+    if run.recorded.exit_code:
+        print(OUTSTANDING, file=sys.stderr)
     if not as_json:
         print(
-            f"Checked {len(checks)} clause(s). "
+            f"Checked {checked_count(run.checks)} clause(s). "
             "Run `spec-ledger review` to accept clauses, bind and add examples."
         )
-    return int(any(result not in (PASS, None) for result in results))
+    return int(run.failed)
 
 
 def _guided(
@@ -326,17 +326,42 @@ def _doctor(project: Path, as_json: bool) -> int:
     return 1 if has_blocking_failure(checks) else 0
 
 
-def _check(project: Path, strict: bool, runner: Runner | None) -> int:
+@dataclass(frozen=True)
+class CheckRun:
+    """One run of the checks, and the project's report after it."""
+
+    checks: list[ClauseCheck]
+    recorded: Report
+
+    @property
+    def results(self) -> list[str | None]:
+        """The result of each clause's examples, then of each clause's invariants. None is not checked."""
+        invariants = [check.properties.result for check in self.checks if check.properties]
+        return [check.result for check in self.checks] + invariants
+
+    @property
+    def failed(self) -> bool:
+        """A failure stays until cleared, so it counts even when this run did not see it."""
+        return bool(self.recorded.exit_code) or any(result not in (PASS, None) for result in self.results)
+
+
+def _run_checks(project: Path, runner: Runner | None) -> CheckRun | None:
+    """Run and log the checks. None when they could not start, after printing why."""
     try:
         checks = check_project(project, runner)
         for check in checks:
             origin = command_origin()
             log_event(project, "check", origin, spec=check.spec, clause=check.clause, result=check.result)
-        # A failure stays until cleared, so it counts even when this run did not see it.
-        recorded = report_project(project, runner, ran_checks=True)
+        return CheckRun(checks, report_project(project, runner, ran_checks=True))
     except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
         log_event(project, "check", command_origin(), result="not_started")
+        return None
+
+
+def _check(project: Path, strict: bool, runner: Runner | None) -> int:
+    run = _run_checks(project, runner)
+    if run is None:
         return 1
     # No line here is a trust status; those come from `report`.
     print("Results of this run. For the trust status of each clause, run report.")
@@ -345,24 +370,21 @@ def _check(project: Path, strict: bool, runner: Runner | None) -> int:
         locked = (project / "uv.lock").is_file()
         source = "uv.lock" if locked else "requirements and pyproject.toml"
         print(f"Not used: {', '.join(unread)}. Dependencies come from {source}.")
-    for check in checks:
+    for check in run.checks:
         print(f"{check.spec} {check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
         if check.unchecked_fields:
             print(f"    no example checks: {', '.join(check.unchecked_fields)}")
         if check.properties:
             found = check.properties
             print(f"    invariants: {found.result or 'not checked'}  {found.reason}".rstrip())
-    for error in recorded.errors:
+    for error in run.recorded.errors:
         print(f"error: {error}")
-    if recorded.exit_code:
-        print("A failure or error is outstanding: see report.")
-    results = [check.result for check in checks]
-    results += [check.properties.result for check in checks if check.properties]
-    failed = recorded.exit_code or any(result not in (PASS, None) for result in results)
+    if run.recorded.exit_code:
+        print(OUTSTANDING)
     if strict:
-        unchecked = any(_not_checked(check) for check in checks)
-        return int(bool(failed or not checks or unchecked))
-    return int(bool(failed))
+        unchecked = any(_not_checked(check) for check in run.checks)
+        return int(run.failed or not run.checks or unchecked)
+    return int(run.failed)
 
 
 def _not_checked(check: ClauseCheck) -> bool:

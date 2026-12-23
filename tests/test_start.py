@@ -6,6 +6,7 @@ import pytest
 
 from spec_ledger.cli import main
 from spec_ledger.start import DONE, FAILED, PENDING, SKIPPED, STEPS, files_to_commit, mark, step_states
+from support import BINDING, INVARIANT, FunctionRunner, Project, double
 from test_doctor import FakeMachine
 
 SPEC = "# Pricing\n\n- Gold members get 10% off.\n"
@@ -165,6 +166,41 @@ def test_main_start_json_reports_what_the_check_found(project, capsys):
     main(["start", str(project), "--yes", "--json"], runner=_NoRun())
 
     assert "results" in json.loads(capsys.readouterr().out)
+
+
+@pytest.fixture
+def bound(tmp_path):
+    """A project whose one clause has an example, of n = 1, and an invariant."""
+    project = Project(tmp_path / "bound")
+    example = "  - { id: e1, clause: c1, given: { n: 1 }, expect: { out: 2 }, source: human }\n"
+    project.write(examples=example, binding=BINDING, more=INVARIANT)
+    return project
+
+
+def test_main_start_yes_failing_invariant_exits_1_as_check_does(bound, capsys):
+    passes_only_the_example = FunctionRunner(lambda n: n * 2 if n == 1 else n)
+
+    exit_code = main(["start", str(bound.root), "--yes", "--json"], runner=passes_only_the_example)
+
+    document = json.loads(capsys.readouterr().out)
+    assert exit_code == 1 and document["ok"] is False
+    assert document["results"] == {"pass": 1, "fail": 1}
+
+
+def test_main_start_yes_record_error_exits_1_and_says_why(bound, capsys):
+    (bound.root / "stray.ledger.yaml").write_text(bound.ledger.read_text(encoding="utf-8"), encoding="utf-8")
+
+    exit_code = main(["start", str(bound.root), "--yes", "--json"], runner=FunctionRunner(double))
+
+    output = capsys.readouterr()
+    assert exit_code == 1 and json.loads(output.out)["ok"] is False
+    assert "stray.ledger.yaml" in output.err
+
+
+def test_main_start_yes_counts_no_clause_for_a_spec_without_a_ledger(project, capsys):
+    main(["start", str(project), "--yes"], runner=_NoRun())
+
+    assert "Checked 0 clause(s)." in capsys.readouterr().out
 
 
 class _PageServer:

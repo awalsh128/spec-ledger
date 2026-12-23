@@ -103,12 +103,12 @@ and an event log), which ignores itself.
 
 Read it this way:
 
-| Field           | Means                                                                                                                                                                                                                        |
-| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ok`            | The steps ran and no clause failed. It does **not** mean any clause is verified. The exit code is 0 when `ok` is true, 1 otherwise                                                                                           |
-| `steps`         | Each step that ran, with `done` or `failed`, in order. The first `failed` step is where it stopped                                                                                                                           |
-| `results`       | Only after the check ran: how many lines of the check got each result (`pass`, `fail`, `not_checked`, ...). A spec with no ledger yet counts as one `not_checked`, so a new project with one spec shows `{"not_checked": 1}` |
-| `doctor_checks` | Only when `doctor` blocked: the same checks as step 2, each with its `fix`                                                                                                                                                   |
+| Field           | Means                                                                                                                                                                                                                                                          |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ok`            | The steps ran, and no clause failed and no failure or error is outstanding. It does **not** mean any clause is verified. The exit code is 0 when `ok` is true, 1 otherwise                                                                                     |
+| `steps`         | Each step that ran, with `done` or `failed`, in order. The first `failed` step is where it stopped                                                                                                                                                             |
+| `results`       | Only after the check ran: how many lines of the check, for examples and for invariants, got each result (`pass`, `fail`, `not_checked`, ...). A spec with no ledger yet counts as one `not_checked`, so a new project with one spec shows `{"not_checked": 1}` |
+| `doctor_checks` | Only when `doctor` blocked: the same checks as step 2, each with its `fix`                                                                                                                                                                                     |
 
 If `config` failed, the layout was not found. The reason is on stderr, for example
 `Nothing to propose yet. Pass --spec and --source.` Find the specs and the Python source folder, then write

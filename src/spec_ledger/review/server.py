@@ -10,7 +10,7 @@ from urllib.parse import parse_qs, urlsplit
 from spec_ledger.config import ConfigError, load_config
 from spec_ledger.doctor import Check, MachineProbe, Probe, has_blocking_failure, run_doctor
 from spec_ledger.events import PAGE, log_event
-from spec_ledger.judging.checks import check_project
+from spec_ledger.judging.checks import check_project, checked_count
 from spec_ledger.judging.failures import FailuresError
 from spec_ledger.review.answers import Answer, answer_question, remove_decision
 from spec_ledger.review.bindings import binding_from_form, save_binding
@@ -248,7 +248,7 @@ def _first_check(root: Path, spec: None, form: dict, runner: Runner | None) -> S
     checks = check_project(root, runner=runner)
     for each in checks:
         log_event(root, "check", PAGE, spec=each.spec, clause=each.clause, result=each.result)
-    return Said(f"Checked {len(checks)} clause(s). The Ledger view gives each one's status.")
+    return Said(f"Checked {checked_count(checks)} clause(s). The Ledger view gives each one's status.")
 
 
 def _rerun_doctor(root: Path, spec: None, form: dict, page: Page) -> Said:

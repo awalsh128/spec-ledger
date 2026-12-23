@@ -1,0 +1,17 @@
+version: 1
+clauses:
+  - id: c1
+    text: A room holds up to four guests.
+    anchor: { file: go.md, headings: [], hash: ac199578629529525866362e9fd71bc8c79bac6d1e2884ce96ac61cc493024b3 }
+    binding:
+      call: rooms:Assign
+      inputs:
+        guests: { type: int, min: 1, max: 8 }
+        wanted: { type: optional, of: { type: str } }
+      outputs:
+        name: { type: str }
+        beds: { type: int }
+      errors: [ErrFull]
+examples:
+  - { id: e1, clause: c1, given: { guests: 4, wanted: Garden }, expect: { name: Garden, beds: 4 }, source: human }
+  - { id: e2, clause: c1, given: { guests: 5, wanted: null }, expect: { raises: ErrFull }, source: human }

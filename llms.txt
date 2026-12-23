@@ -28,6 +28,7 @@
 
 - [Demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/README.md): a one-line spec with an open boundary, through the whole loop with a scripted search
 - [Life of a clause](https://github.com/awalsh128/spec-ledger/blob/main/demo/life/README.md): the same project after its clause passes: the other ways to answer, a wrong example, a code change, a spec change and a dropped sentence
+- [Tour of the languages](https://github.com/awalsh128/spec-ledger/blob/main/demo/tour/README.md): one project in Python, TypeScript and Go: a method, an async function, decimals, enums, optionals, lists, records and declared errors
 - [Kiro demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/kiro/README.md): a Kiro requirements document with a grace period that reads two ways
 - [Spec Kit demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/spec-kit/README.md): a Spec Kit spec that rounds a half cent
 - [OpenSpec demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/openspec/README.md): an OpenSpec requirement with a timeout boundary

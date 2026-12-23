@@ -1,0 +1,2 @@
+specs: [specs/*.md]
+source_roots: [py, ts, go]

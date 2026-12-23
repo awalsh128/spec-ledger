@@ -1,0 +1,18 @@
+version: 1
+clauses:
+  - id: c1
+    text: A refund on a saver booking keeps the fee, and after arrival there is no refund.
+    anchor: { file: python.md, headings: [], hash: 153f8c28fc00e81b02050ac5b838b01e501dd234b79f3cf24511e36601d21cf9 }
+  - id: c2
+    text: An email greets a guest with no name as guest.
+    anchor: { file: python.md, headings: [], hash: 4eb44a9b016ac3f9bf5ce1b8dacd173bc2415a18aa5ce6d5fc44ae0cf886c6aa }
+    binding:
+      call: booking.refunds:greeting
+      inputs:
+        name: { type: optional, of: { type: str } }
+      outputs:
+        text: { type: str }
+      errors: []
+examples:
+  - { id: e1, clause: c2, given: { name: null }, expect: { text: Hello guest }, source: human }
+  - { id: e2, clause: c2, given: { name: Ada }, expect: { text: Hello Ada }, source: human }

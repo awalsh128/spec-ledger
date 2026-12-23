@@ -1,0 +1,26 @@
+version: 1
+clauses:
+  - id: c1
+    text: The cart counts every item, not every line.
+    anchor: { file: typescript.md, headings: [], hash: 4b4e518a3bc98f74c15d995c8c30c8e83362f19e08d6b51e9e85652758316af8 }
+    binding:
+      call: cart:countItems
+      inputs:
+        lines:
+          type: list
+          items:
+            type: record
+            fields:
+              sku: { type: str }
+              count: { type: int, min: 0, max: 9 }
+      outputs:
+        items: { type: int }
+      errors: []
+examples:
+  - id: e1
+    clause: c1
+    given: { lines: [{ sku: pen, count: 2 }, { sku: ink, count: 1 }] }
+    expect: { items: 3 }
+    source: human
+invariants:
+  - { id: i1, clause: c1, text: "items >= 0" }

@@ -1,6 +1,6 @@
 """Runs a demo: every command in its README, in order, checking what each one prints.
 
-Usage: uv run python demo/run.py [shipping|kiro|spec-kit|openspec|all] [--keep]
+Usage: uv run python demo/run.py [shipping|life|kiro|spec-kit|openspec|tour|all] [--keep]
        uv run python demo/run.py NAME --new
 
 With no name it lists the demos. Each run works in a new copy of the demo's project and removes it at the end;

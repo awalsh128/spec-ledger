@@ -58,6 +58,6 @@ demo = demo_of(Path(sys.argv[1]))
 if demo is None:
     sys.exit(f"{sys.argv[1]} is not a copy made by demo/run.py, so nothing was searched.")
 print("Scripted candidates stand in for the agent below: no session starts and nothing is sent.", flush=True)
-candidates = CANDIDATES[demo]
+candidates = CANDIDATES["shipping" if demo == "life" else demo]  # both use the shipping project
 cli.AgentSampler = lambda choice: FakeSampler(candidates)
 sys.exit(cli.main(["search", sys.argv[1], "--candidates", str(SESSIONS), "--yes"]))

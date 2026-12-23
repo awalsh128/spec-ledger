@@ -23,6 +23,7 @@ class Demo(NamedTuple):
 
 DEMOS = {
     "shipping": Demo(FOLDER / "README.md", FOLDER / "project", writes_config=False),
+    "life": Demo(FOLDER / "life" / "README.md", FOLDER / "project", writes_config=False),
     **{
         name: Demo(FOLDER / name / "README.md", FOLDER / name / "project", writes_config=True)
         for name in ("kiro", "spec-kit", "openspec")

@@ -106,7 +106,8 @@ it compares with unit tests, mutation testing, fuzzing and other tools, read the
 [demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a
 binding, check an example, search for disagreement, answer the question. The same loop runs on a
 [Kiro](demo/kiro/README.md), a [Spec Kit](demo/spec-kit/README.md) and an [OpenSpec](demo/openspec/README.md)
-demo. `uv run python demo/run.py shipping` runs the first one for you, with no agent and no sign-in.
+demo. `uv run python demo/run.py shipping` runs the first one for you, with no agent and no sign-in, and
+[the life of a clause](demo/life/README.md) shows what happens when the code or the spec changes later.
 
 ## Requirements
 

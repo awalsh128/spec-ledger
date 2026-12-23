@@ -88,7 +88,7 @@ Install from source, then run the guided setup in your project:
 git clone https://github.com/awalsh128/spec-ledger.git
 cd spec-ledger
 uv sync
-uv tool install --from . spec-ledger   # puts spec-ledger on your PATH
+uv tool install --from . spec-ledger   # puts spec-ledger on your PATH; use 'spec-ledger[lsp]' for editor support
 spec-ledger doctor                     # checks Python, git, Docker and each language's image; prints the fix for each failure
 cd path/to/your/project
 spec-ledger start                      # doctor, detected config, then a guided Set up page

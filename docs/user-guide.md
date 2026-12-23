@@ -78,6 +78,12 @@ To run it from inside another project, install it as a tool, which puts `spec-le
 uv tool install --from /path/to/spec-ledger spec-ledger
 ```
 
+To use it [in your editor](#in-your-editor) too, install it with the language server:
+
+```sh
+uv tool install --from /path/to/spec-ledger 'spec-ledger[lsp]'
+```
+
 The rest of this guide writes `spec-ledger`. From a clone without installing, write
 `uv run --project /path/to/spec-ledger spec-ledger` instead. Every command takes the project folder as its
 last argument and defaults to the current folder.
@@ -421,7 +427,7 @@ invariant was changed to `len(vendor) <= 2 * len(name)`, the next `check` passed
 
 | File                                       | Written by                                                                      | Commit it?                                                                     |
 | ------------------------------------------ | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `spec-ledger.yaml`                         | `init`, you                                                                     | Yes                                                                            |
+| `spec-ledger.yaml`                         | `init`, `start`, the Set up page, you                                           | Yes                                                                            |
 | `<spec>.ledger.yaml`, beside each spec     | You, and the page when you accept, confirm or answer                            | Yes                                                                            |
 | `<spec>.failures.yaml`, beside each ledger | `check`, `report --fresh`, the page                                             | Yes. It is machine-written; do not edit it                                     |
 | `.spec-ledger/`                            | The tool: evidence, open questions, search records, discarded blocks, event log | No. It writes its own `.gitignore` (`*`) inside, so you need no entry in yours |
@@ -695,11 +701,13 @@ spec-ledger search       # find where candidate implementations disagree
 
 | Command                                                          | Does                                                                                                                                                                                                                                                                                                                                    | Docker                                      |
 | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `start [--yes] [--json] [--port N]`                              | Guided setup, as [above](#-the-quick-way-spec-ledger-start)                                                                                                                                                                                                                                                                             | For the first check                         |
+| `doctor [--json]`                                                | Checks that this machine can run spec-ledger, and prints the fix for each failure                                                                                                                                                                                                                                                       | Checks that it runs                         |
 | `check [--strict]`                                               | Runs accepted examples and invariants against your code, stores evidence, updates failures files. Prints this run's results, not statuses                                                                                                                                                                                               | Yes                                         |
 | `report [--fresh] [--json]`                                      | Prints one status line per clause, plus removed clauses awaiting confirmation and errors. `--fresh` runs the checks first and counts only that run. `--json` prints one object instead: the code hash, the count of clauses by status, and for each clause its spec, id, line in the spec, status and reason; the exit code is the same | To show a pass as current                   |
 | `search [--candidates N] [--yes] [--agent NAME] [--model MODEL]` | Samples candidate implementations and shows where they disagree. Asks before starting; `--yes` skips the question. Default 8 candidates for each bound function. `--agent` and `--model` win over `sampler` in the configuration                                                                                                        | Yes, plus an agent CLI in a container       |
 | `sign-in [--agent NAME]`                                         | Builds the search agent's image and prints the sign-in command for you to run. It does not run it                                                                                                                                                                                                                                       | Yes                                         |
-| `review [--port N]`                                              | Serves the page on this machine: Ledger, Clauses, Questions                                                                                                                                                                                                                                                                             | For a current Ledger and the Questions view |
+| `review [--port N]`                                              | Serves the page on this machine: Set up, Ledger, Clauses, Questions                                                                                                                                                                                                                                                                     | For a current Ledger and the Questions view |
 | `lsp`                                                            | Serves the language server over stdin and stdout for an editor; see [In your editor](#in-your-editor)                                                                                                                                                                                                                                   | Asks it only, as `report` does              |
 | `read`, `bind`, `init`, `binding-hash`                           | As above                                                                                                                                                                                                                                                                                                                                | No                                          |
 
@@ -864,7 +872,6 @@ names its evidence tier and the code hash it was checked against, or says `not c
 
 | Status             | Means                                                                                                                                               | Evidence shown                           |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------- |
-| `orphaned`         | The clause's text is gone from the spec. Never verified                                                                                             | none                                     |
 | `source changed`   | The spec no longer matches the clause's anchor                                                                                                      | none                                     |
 | `failing`          | A check failed, was flaky or errored and is not cleared; or a record error                                                                          | the failing kind                         |
 | `ambiguous`        | An open question the records have not settled. The line says what the checks found beneath it                                                       | current tiers                            |
@@ -872,6 +879,9 @@ names its evidence tier and the code hash it was checked against, or says `not c
 | `example-verified` | At least one example, and all pass                                                                                                                  | `examples`, n of n                       |
 | `human-confirmed`  | A `picked` or `in_spec` decision counts, its example exists, and no evidence is recorded                                                            | none                                     |
 | `unchecked`        | None of the above, with the reason: no binding, binding not confirmed, function not found, unsupported type, no Docker, out of date, checks not run | none                                     |
+
+A clause whose text is gone from the spec shows `orphaned` instead. It sits outside this order and is never
+verified.
 
 The two verified rows say where the records came from and that authorship is not established, and what the
 checks cannot detect (behaviour outside them, or anything depending on the clock). Only the deterministic

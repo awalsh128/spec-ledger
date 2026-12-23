@@ -1,8 +1,7 @@
 # Phase 1 design
 
-Status: draft, 2026-12-02. Only the throwaway test has been run (see its status under Build order); nothing
-else here has been built or tested. On 2026-12-03 the owner deferred the interview work and started a
-prototype build (D-52), planned in [build-plan.md](build-plan.md).
+Status: written on 2026-12-02 and built since, under D-52 and the milestones in
+[build-plan.md](build-plan.md). The [developer guide](dev-guide.md) says where today's code differs.
 
 This document takes the [proposal](proposal.md) down to a Phase 1 design. Statements about how the tool should
 behave are design proposals and our judgment unless they cite the proposal, [AGENTS.md](../AGENTS.md) or a

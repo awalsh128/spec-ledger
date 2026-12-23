@@ -459,7 +459,7 @@ def _setup(arguments: argparse.Namespace) -> int:
             path = init_project(arguments.project, arguments.spec, arguments.source)
             log_event(arguments.project, "init", command_origin(), result="ok")
             _print_written(path)
-    except (ConfigError, ValueError, OSError, SyntaxError) as error:
+    except (ConfigError, ValueError, OSError) as error:
         print(error, file=sys.stderr)
         if arguments.command == "init":
             log_event(arguments.project, "init", command_origin(), result="failed")

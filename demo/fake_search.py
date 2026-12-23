@@ -1,4 +1,4 @@
-"""`spec-ledger search` with a fake sampler instead of Claude Code, so the demos need no model or sign-in.
+"""`spec-ledger search` with a fake sampler instead of an agent CLI, so the demos need no model or sign-in.
 
 Usage: uv run python demo/fake_search.py COPY
 

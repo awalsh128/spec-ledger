@@ -31,7 +31,6 @@ table in `judging/status.py` and the report in `judging/report.py`):
 
 | Status             | Meaning                                                                                  |
 | ------------------ | ---------------------------------------------------------------------------------------- |
-| `orphaned`         | The clause's text is no longer in the spec                                               |
 | `source changed`   | The clause's spec text changed since it was checked                                      |
 | `failing`          | A check failed, or a failure is recorded in the failures file until it is cleared        |
 | `ambiguous`        | The ambiguity search has an open question; the line still shows what the checks found    |
@@ -39,6 +38,8 @@ table in `judging/status.py` and the report in `judging/report.py`):
 | `example-verified` | Its accepted examples passed                                                             |
 | `human-confirmed`  | Its examples come from a person's answer, and no check has run against the current code  |
 | `unchecked`        | Nothing has run, and the line says why (no binding, no Docker, not confirmed, and so on) |
+
+A clause whose text is no longer in the spec shows `orphaned` instead, outside this order.
 
 A passing result counts only while four things are unchanged: the code hash, a hash of the clause's records
 (text, anchor, binding, accepted examples and invariants), the environment, and the oracle version. Each

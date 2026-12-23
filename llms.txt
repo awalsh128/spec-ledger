@@ -1,6 +1,6 @@
 # Spec Ledger
 
-> A command-line tool and local review page for Python projects whose behaviour is written in Markdown specs. It reads a spec into clauses, samples candidate implementations, shows the inputs where they disagree, and records the person's answers as examples and decisions. Only deterministic checks, run in Docker, mark a clause verified.
+> A command-line tool and local review page for Python, TypeScript, Java, Kotlin, C++ and Go projects whose behaviour is written in Markdown specs. It reads a spec into clauses, samples candidate implementations, shows the inputs where they disagree, and records the person's answers as examples and decisions. Only deterministic checks, run in Docker, mark a clause verified.
 
 - Early and pre-release, used by its owner. Not on PyPI: install from a clone with `uv tool install --from . spec-ledger`.
 - Needs Python 3.12 or later, uv, and Docker for `check`, `search` and a current `report`.
@@ -35,5 +35,6 @@
 
 ## Optional
 
+- [FAQ](https://github.com/awalsh128/spec-ledger/blob/main/docs/faq.md): what a status means, and how it compares with unit tests, mutation testing, fuzzing and other tools
 - [Design](https://github.com/awalsh128/spec-ledger/blob/main/docs/design.md): record formats, trust status rules and the review page
 - [Proposal](https://github.com/awalsh128/spec-ledger/blob/main/docs/proposal.md): the case for the tool and its roadmap

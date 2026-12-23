@@ -8,15 +8,15 @@ How a person uses the tool is in the [user guide](user-guide.md).
 ## 1. Overview
 
 Spec Ledger reads a Markdown spec into clauses. A ledger file beside the spec holds the human-written records:
-the clauses, the binding of each clause to a Python function, the examples and invariants, and the decisions.
-`check` runs each confirmed binding's accepted examples and invariants in a container with no network, through
-a language kit's adapter. It writes what it found as evidence under `.spec-ledger/` and as failures in a
-failures file beside the ledger. `search` samples candidate functions for each confirmed binding from an agent
-CLI in a container of its own: Claude Code by default, or Copilot CLI or Codex CLI, neither yet tried with a
-real account. It runs the candidates on probe inputs and stores each input where they disagree as a question.
-`report` computes a trust status for every clause from the stored evidence, failures and questions. The review
-page and the language server show the statuses, and the review page asks the questions. The review page is the
-only thing that writes records, and only on a person's click.
+the clauses, the binding of each clause to a function in your code, the examples and invariants, and the
+decisions. `check` runs each confirmed binding's accepted examples and invariants in a container with no
+network, through a language kit's adapter. It writes what it found as evidence under `.spec-ledger/` and as
+failures in a failures file beside the ledger. `search` samples candidate functions for each confirmed binding
+from an agent CLI in a container of its own: Claude Code by default, or Copilot CLI or Codex CLI, neither yet
+tried with a real account. It runs the candidates on probe inputs and stores each input where they disagree as
+a question. `report` computes a trust status for every clause from the stored evidence, failures and
+questions. The review page and the language server show the statuses, and the review page asks the questions.
+The review page is the only thing that writes records, and only on a person's click.
 
 ```mermaid
 flowchart LR
@@ -40,13 +40,13 @@ flowchart LR
 
 ## 2. The files on disk
 
-| File                   | Written by                                       | Holds                                                                                                       | Code                                |
-| ---------------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| `spec-ledger.yaml`     | `init`, `start`, the Set up page                 | `specs`, `source_roots`, optional `limits`                                                                  | `config.py`, `setup.py`             |
-| `<name>.md`            | a person (or Spec Kit, OpenSpec, Kiro tools)     | the spec text; the tool never writes it                                                                     | `spec/reader.py`                    |
-| `<name>.ledger.yaml`   | the review page, through `spec/ledger_writer.py` | `clauses`, `examples`, `invariants`, `decisions` (`version: 1`)                                             | `spec/ledger.py`, `spec/records.py` |
-| `<name>.failures.yaml` | `check` only, through `judging/failures.py`      | each failure until it is cleared (`version: 1`)                                                             | `judging/failures.py`               |
-| `.spec-ledger/`        | the tool; holds its own `.gitignore` with `*`    | disposable: `evidence.yaml`, `searches.json`, `candidates/`, `events.jsonl`, `start.json`, `discarded.json` | `store.py`, `judging/evidence.py`   |
+| File                   | Written by                                            | Holds                                                                                                       | Code                                |
+| ---------------------- | ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------------- |
+| `spec-ledger.yaml`     | `init`, `start`, the Set up page                      | `specs`, `source_roots`, optional `limits`, `cmake` and `sampler`                                           | `config.py`, `setup.py`             |
+| `<name>.md`            | a person (or Spec Kit, OpenSpec, Kiro tools)          | the spec text; the tool never writes it                                                                     | `spec/reader.py`                    |
+| `<name>.ledger.yaml`   | the review page, through `spec/ledger_writer.py`      | `clauses`, `examples`, `invariants`, `decisions` (`version: 1`)                                             | `spec/ledger.py`, `spec/records.py` |
+| `<name>.failures.yaml` | every check run, and confirmations on the review page | each failure until it is cleared (`version: 1`)                                                             | `judging/failures.py`               |
+| `.spec-ledger/`        | the tool; holds its own `.gitignore` with `*`         | disposable: `evidence.yaml`, `searches.json`, `candidates/`, `events.jsonl`, `start.json`, `discarded.json` | `store.py`, `judging/evidence.py`   |
 
 Only the configuration file, the ledger and the failures file are committed. `check` never writes a ledger;
 `bind` only prints a draft.
@@ -152,12 +152,12 @@ Python kit, as before.
 
 **The runner.** `runners/docker_runner.py` copies the configured source roots into a temporary run copy. It
 skips ledgers, failures files, `.git`, `.venv` and symlinks, and it hashes the copy into `code_hash`. The
-Python kit's base image is `python:3.12-slim`. Its dependencies come from `pyproject.toml`,
-`requirements*.txt`, `uv.lock`, `poetry.lock` or `Pipfile.lock`, and build an image tagged
-`spec-ledger-deps:<digest>`. A kit with `dependency_files` (the TypeScript kit: `package.json` and
-`package-lock.json`) instead starts from its own `image` and runs its `build` command (`npm ci`) in
-`/run/spec-ledger`, so its packages sit where the code's imports look. The project's own code is never baked
-into an image.
+Python kit's base image is `python:3.12-slim`. Its dependencies come from `uv.lock` if there is one, otherwise
+from `requirements*.txt` and `pyproject.toml`, and build an image tagged `spec-ledger-deps:<digest>`.
+`poetry.lock` and `Pipfile.lock` are hashed but not read. A kit with `dependency_files` (the TypeScript kit:
+`package.json` and `package-lock.json`) instead starts from its own `image` and runs its `build` command
+(`npm ci`) in `/run/spec-ledger`, so its packages sit where the code's imports look. The project's own code is
+never baked into an image.
 
 **The compile step.** A kit with `compile` (the JVM kits: `sh /run/spec-ledger/kit/compile.sh`) runs it once
 per check, before the first run, in a container with no network. That container has the project's build files
@@ -371,7 +371,9 @@ the report. Every POST goes through the `ACTIONS` table, which names what each r
 | `/accept`, `/discard`, `/discard-all`                           | an accepted clause in the ledger, or `discarded.json` (`review/proposals.py`) |
 | `/setup/config`, `/setup/check`, `/setup/doctor`, `/setup/skip` | the config, `start.json`, or a check run through `check_project`              |
 
-Each write is one form submission guarded by a one-use nonce (`SubmitOnce`), and each action is logged to
+Every write needs this run's token. The example form also carries a one-use nonce (`SubmitOnce`), so a reload
+or a double click writes one example. The answer form and the forms that confirm a binding or a text send back
+what the person saw (`seen`), and the write is refused if it has changed. Each action is logged to
 `events.jsonl`.
 
 **The language server** (`lsp/server.py`, built on pygls) calls `report_project` without `--fresh`. It
@@ -394,8 +396,9 @@ kebab-case, like GitHub's own actions (`persist-credentials` in
 
 ## 6. Tests
 
-- **Unit tests** are `tests/test_*.py`. Run them with `uv run pytest`, which uses the `tests` testpath and the
-  importlib import mode from `pyproject.toml`.
+- **Unit tests** are in folders named after the packages they test (`tests/spec/`, `tests/judging/`,
+  `tests/ambiguity/`, `tests/review/`, `tests/runners/`), and in `tests/test_*.py` for the rest. Run them with
+  `uv run pytest`, which uses the `tests` testpath and the importlib import mode from `pyproject.toml`.
 - **Oracle tests** are `tests/oracle/`. They check what can mark a clause verified, and the owner approves
   every change to them. `tests/oracle/APPROVED.sha256` lists the sha256 of each file, and
   `tests/oracle/test_manifest.py` fails on any difference. Agents must not edit them while coding (AGENTS.md).
@@ -404,7 +407,9 @@ kebab-case, like GitHub's own actions (`persist-credentials` in
 - **Fixtures and editor tests**: `tests/fixtures/` holds spec and project fixtures. `tests/editors/` holds the
   Neovim and Emacs smoke scripts, which `tests/test_editor_configs.py` runs with `SPEC_LEDGER_NVIM` and
   `SPEC_LEDGER_EMACS` set.
-- **Container tests** need Docker and skip without it. CI fails if they are skipped.
+- **Container tests** need Docker and skip without it. CI fails if they are skipped. One of them, in
+  `tests/oracle/test_cpp_cmake.py`, downloads the fmt library from GitHub, to test a CMake project that
+  fetches a dependency.
 - **Demos**: `demo/run.py` runs the `sh` blocks of a demo's README and compares what each prints with the
   block after it, where `...` stands for any text. To change a step, edit the README and run
   `uv run python demo/run.py <name>`. `demo/press.py` stands in for a click on the review page, and refuses
@@ -450,8 +455,8 @@ Setup: `uv sync --all-extras` installs the `lsp` extra used by the language serv
    `KitRunners` picks the kit by the module's file extension.
 4. Add the language's value codec on the adapter side, and the judge's comparison in `judging/compare.py` if
    the types differ.
-5. Add unit tests in `tests/` beside `test_docker_runner.py`. Do not edit `tests/oracle/`. Judge and status
-   changes need owner review (AGENTS.md).
+5. Add unit tests in `tests/runners/`, beside `test_docker_runner.py`. Do not edit `tests/oracle/`. Judge and
+   status changes need owner review (AGENTS.md).
 
 **Add a CLI command.**
 

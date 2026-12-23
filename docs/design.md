@@ -554,17 +554,16 @@ drops it.
 The list is fixed in the code. A project's file can name an agent on it, never an image or a command: a cloned
 project could otherwise send the person's sign-in to something else.
 
-| Agent              | State                                                                    | What a search says about tools |
-| ------------------ | ------------------------------------------------------------------------ | ------------------------------ |
-| Claude Code        | Built; passes isolation checks 1 to 8                                    | "off as reported by the CLI"   |
-| GitHub Copilot CLI | Built; passes isolation checks 1 to 8; not yet tried with a real account | "off as counted by the CLI"    |
-| OpenAI Codex CLI   | Decided, not built                                                       | Set when it is built           |
+| Agent              | State                                                                    | What a search says about tools                               |
+| ------------------ | ------------------------------------------------------------------------ | ------------------------------------------------------------ |
+| Claude Code        | Built; passes isolation checks 1 to 8                                    | "off as reported by the CLI"                                 |
+| GitHub Copilot CLI | Built; passes isolation checks 1 to 8; not yet tried with a real account | "off as counted by the CLI"                                  |
+| OpenAI Codex CLI   | Built; passes isolation checks 1 to 8; not yet tried with a real account | "some offered by the CLI; none used, as reported by the CLI" |
 
-The owner has no Copilot account, so nobody has run the checks that need one. Until someone does, `doctor`,
-`init`, `search` and the help text of `--agent` say "not yet tried with a real account". It is a label, not a
-block.
+Nobody has run the checks that need an account for Copilot or Codex. Until someone does, `doctor`, `init`,
+`search` and the help text of `--agent` say "not yet tried with a real account". It is a label, not a block.
 
-Copilot needs a model named, in the `sampler` section or with `--model`.
+Copilot and Codex need a model named, in the `sampler` section or with `--model`.
 
 One module runs every agent, so the container rules below are written once. An agent adds only its package and
 version, login directory, options and the function that reads its output. Each agent has its own image and its
@@ -586,6 +585,11 @@ own login volume, so a login is only ever mounted beside the CLI it belongs to.
   help text. A session therefore mounts the volume read-only and copies only `config.json`, the file its help
   text names for the token, into the container. The chats go with the container. Whether that one file is
   enough to sign in is unchecked, and so is whether the token expires.
+- **Codex's sign-in.** The guide tells people to use an API key. The image's own prompt reads it without
+  showing it, because `codex login --with-api-key` refuses a terminal. Codex also writes databases beside its
+  login and reads instruction files there. A session therefore gets a new Codex home that holds only a link to
+  `auth.json` in the volume. The link is writable, because Codex rewrites a ChatGPT login when it refreshes
+  it. Whether that refresh works through the link is unchecked.
 - **Network.** Needed to reach the model provider. The design does not limit it to the provider.
 - **Apart from the run container.** Candidate and repository code never run in a container that has network
   access or the credential.
@@ -596,8 +600,8 @@ Whether this works at all is the first thing to check ([Build order](#build-orde
 ### Isolation checks for each agent
 
 An agent is called supported only once all of these pass on its pinned version. None has the full list yet.
-Claude Code 2.1.337 and GitHub Copilot CLI 1.0.129 pass 1 to 8. An earlier throwaway test covered parts of 9
-and 11 for it ([Build order](#build-order)).
+Claude Code 2.1.337, GitHub Copilot CLI 1.0.129 and OpenAI Codex CLI 0.179.0 pass 1 to 8. An earlier throwaway
+test covered parts of 9 and 11 for Claude Code ([Build order](#build-order)).
 
 Checks 1 to 8 need no sign-in. They run in the test suite (`tests/ambiguity/test_isolation_checks.py`): the
 real CLI, in its real container, holds a made-up key and talks to a fake model server on a network with no way
@@ -634,7 +638,7 @@ control what it does.
 
 | Property                                            | Guaranteed?                                                                                                                                                                | What Phase 1 does                                                                                                                                                                    | What the search is labeled                                                                               |
 | --------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------- |
-| The sampling session has no tool access             | No. The tool can ask the CLI to turn tools off and relies on the CLI to do it                                                                                              | Asks for no tools. Reads the session log and discards any candidate whose session shows a tool call                                                                                  | "tools: off as reported by the CLI", never "no tool access"                                              |
+| The sampling session has no tool access             | No. The tool can ask the CLI to turn tools off and relies on the CLI to do it                                                                                              | Asks for no tools, or for Codex as few as it allows. Reads the session log and discards any candidate whose session shows a tool call                                                | "tools: off as reported by the CLI", never "no tool access"                                              |
 | It cannot read or edit the repository               | Yes, as far as the container holds: the repository is not in it                                                                                                            | Mounts only the empty directory and records the mount list. A tool call that fetched a copy over the network would be discarded by the log check                                     | "repository: not in the container"                                                                       |
 | The prompt never includes the user's implementation | Partly. The tool's own text holds only what is listed under Unit, and the repository is not in the container. The CLI adds its own instructions, which the tool cannot see | Builds the prompt from the signature, types, clause text, heading context and records alone and turns off the CLI's customizations. Code quoted in the spec itself reaches the model | "added context: the CLI's own instructions are not visible". The tool never calls candidates independent |
 | Temperature is varied                               | No option for it found in the help text                                                                                                                                    | Varies prompts only                                                                                                                                                                  | "temperature: not set by the tool". Spread may be narrower, which is measured                            |
@@ -670,9 +674,27 @@ network:
 | Proof that tools are off | The printed events do not say. The chat it saves records, for each model call, how many tools were offered: 0 with these options, 1 with one tool on, 23 with all. The image's wrapper prints those records after the session |
 | No update, no telemetry  | `--no-auto-update` and `--disable-client-telemetry`, which does not affect server-side telemetry                                                                                                                              |
 
-A session with no such count is refused, and any kind of event the reader does not know counts as a tool. A
-real account may add kinds that the fake server never caused. That would lose good candidates rather than keep
-bad ones.
+A Copilot session with no such count is refused, and any kind of event the reader does not know counts as a
+tool. A real account may add kinds that the fake server never caused. That would lose good candidates rather
+than keep bad ones.
+
+OpenAI Codex CLI 0.179.0 was run the same way on the same day, with the model names `gpt-6.3-astra`,
+`gpt-6-astra`, `gpt-5.6-sol` and `gpt-5.5`:
+
+| Need                     | What it does                                                                                                                                                                                                                                             |
+| ------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Non-interactive use      | `codex exec -` reads the prompt on standard input; `--json` prints one event per line                                                                                                                                                                    |
+| Fewer tools              | `--disable` for each tool that has a switch, `--no-subagents` and `web_search="disabled"`                                                                                                                                                                |
+| Tools that stay          | They depend on the model. For `gpt-6.3-astra`: a code runner (`exec`) and its `wait`, two for messages to the user, and, called from the code runner, `apply_patch`, three for MCP resources and a clock. For `gpt-5.5`: `apply_patch` and `tool_search` |
+| What they can reach      | `--sandbox read-only` with approvals off. A patch, sent directly or from the code runner, was rejected. The code runner had no command to run a shell                                                                                                    |
+| Proof that none was used | The output does not list the tools offered. It showed the call for every one of these that the fake server asked for: `exec`, `wait`, both message tools, `apply_patch` and `tool_search`                                                                |
+| Instruction files off    | `project_doc_max_bytes=0` stops those in the working directory, but not the one in the Codex home, which is why a session gets a new one                                                                                                                 |
+| No saved session         | `--ephemeral`. Codex still writes databases to its home, which goes with the container                                                                                                                                                                   |
+| Which model answered     | The output does not say, so the search records only the model that was asked for                                                                                                                                                                         |
+
+Isolation check 4 compares the offered tools with the list for `gpt-6.3-astra` alone. With another model the
+list may differ, and the search relies on the output showing each call. Any kind of event or item the reader
+does not know counts as a tool.
 
 Whether Claude Code's session log lists the tools available and every call made is unchecked. The throwaway
 test checks it before any search result is shown to a user, and build step 4 checks it again.

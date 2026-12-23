@@ -1,7 +1,8 @@
-"""A stand-in for Anthropic's Messages API, run inside a container by the isolation checks. Never shipped.
+"""A stand-in for Anthropic's Messages API and OpenAI's Responses API, run inside a container
+by the isolation checks. Never shipped.
 
 It prints each request as one JSON line, and answers by the mode given as its argument: `reply` with a code
-block, `tool` by asking for Bash and then replying, or `hang` by never answering.
+block, `tool` by asking for one tool call and then replying, or `hang` by never answering.
 """
 
 import json
@@ -12,9 +13,25 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 PORT = 8000
 REPLY = {"type": "text", "text": "```python\nx = 1\n```"}
 TOOL_CALL = {"type": "tool_use", "id": "toolu_1", "name": "Bash", "input": {}}
+MESSAGES, RESPONSES = "/v1/messages", "/v1/responses"
+RESPONSES_REPLY = {
+    "type": "message",
+    "id": "msg_1",
+    "role": "assistant",
+    "content": [{"type": "output_text", "text": REPLY["text"]}],
+}
+RESPONSES_TOOL_CALL = {
+    "type": "custom_tool_call",
+    "id": "ctc_1",
+    "call_id": "call_1",
+    "name": "exec",
+    "input": "text(1)",
+}
 
 
 class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
     def log_message(self, format, *args):
         """Keep stderr quiet: the recorded requests are the log."""
 
@@ -22,18 +39,27 @@ class Handler(BaseHTTPRequestHandler):
         self._answer("application/json", b"")
 
     def do_GET(self):
+        if self.headers.get("upgrade"):
+            self.send_error(426)  # no WebSocket here: ask over plain HTTP
+            return
         self._answer("application/json", b"{}")
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["content-length"])))
         print(json.dumps({"path": self.path, "body": body}), flush=True)
-        if self.path.partition("?")[0] != "/v1/messages":
+        path = self.path.partition("?")[0]
+        if path not in (MESSAGES, RESPONSES):
             self._answer("application/json", b"{}")
             return
         if MODE == "hang":
             time.sleep(3600)
-        asks_for_tool = MODE == "tool" and "tool_result" not in json.dumps(body["messages"])
-        events = _events(body["model"], TOOL_CALL if asks_for_tool else REPLY)
+        if path == MESSAGES:
+            asks_for_tool = MODE == "tool" and "tool_result" not in json.dumps(body["messages"])
+            events = _events(body["model"], TOOL_CALL if asks_for_tool else REPLY)
+        else:
+            answered = any(item.get("type") == "custom_tool_call_output" for item in body["input"])
+            asks_for_tool = MODE == "tool" and not answered
+            events = _responses_events(RESPONSES_TOOL_CALL if asks_for_tool else RESPONSES_REPLY)
         stream = "".join(f"event: {event['type']}\ndata: {json.dumps(event)}\n\n" for event in events)
         self._answer("text/event-stream", stream.encode())
 
@@ -73,6 +99,16 @@ def _events(model, block):
             "usage": {"output_tokens": 1},
         },
         {"type": "message_stop"},
+    ]
+
+
+def _responses_events(item):
+    """One response holding `item`, as the API streams it."""
+    usage = {"input_tokens": 1, "output_tokens": 1, "total_tokens": 2}
+    return [
+        {"type": "response.created", "response": {"id": "resp_1"}},
+        {"type": "response.output_item.done", "output_index": 0, "item": item},
+        {"type": "response.completed", "response": {"id": "resp_1", "output": [item], "usage": usage}},
     ]
 
 

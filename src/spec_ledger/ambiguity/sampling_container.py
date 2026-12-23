@@ -40,7 +40,9 @@ class AgentCli:
     read: Callable[[str], Sample]  # raises CannotStart for output that cannot show whether a tool was used
     needs_model: bool = False  # the person must name a model
     image_setup: str = ""  # more Dockerfile lines, run as root
-    session_login_dir: str = ""  # where a session mounts the login volume, read-only; empty for `login_dir`
+    session_login: str = (
+        ""  # where a session mounts the login volume, with `:ro` for read-only, if not `login_dir`
+    )
     caveat: str = ""  # shown wherever the agent is offered; empty once the agent has been tried
 
     @property
@@ -65,15 +67,25 @@ WORKDIR /work
     @property
     def session_login_mount(self) -> str:
         """The `--volume` value of a session."""
-        if self.session_login_dir:
-            return f"{self.login_volume}:{self.session_login_dir}:ro"
-        return f"{self.login_volume}:{self.login_dir}"
+        return f"{self.login_volume}:{self.session_login or self.login_dir}"
 
     @property
     def sign_in_command(self) -> str:
         """For the person to run in their own terminal, once the image is built."""
         volume = f"{self.login_volume}:{self.login_dir}"
         return f"docker run --rm -it --volume {volume} {self.image} {shlex.join(self.sign_in)}"
+
+
+def script_lines(path: str, script: str) -> str:
+    """The Dockerfile line that writes a script to `path` in the image. For `AgentCli.image_setup`."""
+    lines = " ".join(shlex.quote(line) for line in script.splitlines())
+    return f"RUN printf '%s\\n' {lines} > {path} && chmod +x {path}\n"
+
+
+def login_folder(path: str) -> str:
+    """The Dockerfile line that creates the folder a session mounts the login volume on. A session that runs
+    before the sign-in creates the volume from it, owner included. For `AgentCli.image_setup`."""
+    return f"RUN mkdir {path} && chown node:node {path}\n"
 
 
 def build_image(cli: AgentCli) -> str:

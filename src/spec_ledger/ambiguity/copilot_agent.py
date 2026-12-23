@@ -6,10 +6,9 @@ reader discard its candidate.
 """
 
 import json
-import shlex
 
 from spec_ledger.ambiguity.sampler import Sample
-from spec_ledger.ambiguity.sampling_container import UNTRIED, AgentCli
+from spec_ledger.ambiguity.sampling_container import UNTRIED, AgentCli, login_folder, script_lines
 from spec_ledger.runners.runner import CannotStart
 
 # Copilot saves every chat beside its login and has no option against it. A session therefore mounts the login
@@ -74,12 +73,6 @@ def _tool_name(event: dict) -> str:
     return str((event.get("data") or {}).get("toolName") or event["type"])
 
 
-def _write_wrapper(path: str) -> str:
-    """The Dockerfile line that writes WRAPPER to `path`."""
-    lines = " ".join(shlex.quote(line) for line in WRAPPER.splitlines())
-    return f"RUN printf '%s\\n' {lines} > {path} && chmod +x {path}\n"
-
-
 COPILOT = AgentCli(
     name="copilot",
     label="GitHub Copilot CLI",
@@ -95,11 +88,7 @@ COPILOT = AgentCli(
     tools_claim="off as counted by the CLI",
     read=read_events,
     needs_model=True,
-    image_setup=(
-        f"{_write_wrapper('/usr/local/bin/with-login')}"
-        # A session that runs before the sign-in creates the volume from this folder, owner included.
-        f"RUN mkdir {SESSION_LOGIN_DIR} && chown node:node {SESSION_LOGIN_DIR}\n"
-    ),
-    session_login_dir=SESSION_LOGIN_DIR,
+    image_setup=script_lines("/usr/local/bin/with-login", WRAPPER) + login_folder(SESSION_LOGIN_DIR),
+    session_login=f"{SESSION_LOGIN_DIR}:ro",
     caveat=UNTRIED,
 )  # fmt: skip

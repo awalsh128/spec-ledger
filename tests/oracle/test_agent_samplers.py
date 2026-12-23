@@ -25,7 +25,7 @@ from spec_ledger.config import ConfigError, SamplerChoice, load_config
 from spec_ledger.doctor import CommandResult, has_blocking_failure, run_doctor
 from spec_ledger.runners.runner import CannotStart
 
-NAMES = ("copilot",)
+NAMES = ("claude", "codex", "copilot")
 TEXT = "no code here"  # discarded before any candidate is run, so no runner container is needed
 
 
@@ -91,6 +91,10 @@ def configure(project, sampler):
 # Isolation: the same container rules for every agent
 
 
+def test_agents_are_a_fixed_list():
+    assert set(AGENTS) == set(NAMES)
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_session_mounts_only_that_agents_login_and_drops_privileges(docker, name):
     AgentSampler(choice(name), image="image").sample("the prompt")
@@ -116,6 +120,12 @@ def test_copilot_session_cannot_write_its_login_volume(docker):
     assert command[command.index("--volume") + 1].endswith(":ro")
 
 
+def test_no_two_agents_share_a_login_volume_or_an_image():
+    for one, other in combinations(AGENTS.values(), 2):
+        assert one.login_volume != other.login_volume
+        assert one.image != other.image
+
+
 @pytest.mark.parametrize("name", NAMES)
 def test_image_pins_the_version_and_runs_unprivileged(name):
     agent = AGENTS[name]
@@ -127,6 +137,8 @@ def test_image_pins_the_version_and_runs_unprivileged(name):
 @pytest.mark.parametrize(
     ("name", "flags"),
     [
+        ("claude", ("--tools", "--safe-mode", "--strict-mcp-config", "--no-session-persistence")),
+        ("codex", ("shell_tool", 'web_search="disabled"', "--ephemeral", "--ignore-user-config")),
         ("copilot", ("--available-tools=", "--disable-builtin-mcps", "--no-custom-instructions")),
     ],
 )
@@ -150,6 +162,13 @@ def test_clean_session_gives_the_text_and_no_tool_call(name):
 @pytest.mark.parametrize(
     ("name", "event"),
     [
+        pytest.param("codex", codex_item("tool_call", tool="exec"), id="codex-exec"),
+        pytest.param("codex", codex_item("command_execution", status="declined"), id="codex-declined"),
+        pytest.param("codex", codex_item("file_change", status="failed"), id="codex-failed-patch"),
+        pytest.param("codex", codex_item("web_search"), id="codex-web"),
+        pytest.param("codex", {**codex_item("tool_call", tool="exec"), "type": "item.started"}, id="codex-unfinished"),
+        pytest.param("codex", codex_item("a_kind_added_later"), id="codex-unknown-item"),
+        pytest.param("codex", {"type": "an.event.added.later"}, id="codex-unknown-event"),
         pytest.param("copilot", {"type": "tool.execution_start", "data": {"toolName": "bash"}}, id="copilot-tool"),
         pytest.param("copilot", {"type": "permission.completed", "data": {}}, id="copilot-denied"),
         pytest.param("copilot", usage(tools=1), id="copilot-tool-offered"),
@@ -170,9 +189,12 @@ def test_session_with_a_tool_or_an_unknown_event_is_marked_as_using_a_tool(name,
 @pytest.mark.parametrize(
     ("name", "events"),
     [
+        pytest.param("codex", CLEAN["codex"][:-1], id="codex-unfinished"),
+        pytest.param("codex", (*CLEAN["codex"][:-1], {"type": "turn.failed", "error": {}}), id="codex-failed"),
         pytest.param("copilot", CLEAN["copilot"][:-1], id="copilot-unfinished"),
         pytest.param("copilot", (*CLEAN["copilot"][:-1], {"type": "result", "exitCode": 1}), id="copilot-failed"),
         pytest.param("copilot", (COPILOT_MESSAGE, COPILOT_END), id="copilot-no-tool-count"),
+        pytest.param("codex", (), id="codex-empty"),
         pytest.param("copilot", (), id="copilot-empty"),
     ],
 )
@@ -194,7 +216,62 @@ def test_identity_differs_by_agent_and_model_and_names_the_version():
         assert AGENTS[each.agent].version in identity and each.model in identity
 
 
+def test_sample_of_one_agent_is_never_reused_for_another(project):
+    class Counting:
+        def __init__(self, name):
+            self.identity = AgentSampler(choice(name)).identity
+            self.sessions = 0
+
+        def sample(self, prompt):
+            self.sessions += 1
+            return Sample(TEXT)
+
+    first, other, again = Counting("codex"), Counting("copilot"), Counting("codex")
+    for sampler in (first, other, again):
+        search_project(project.root, sampler, count=2)
+
+    assert (first.sessions, other.sessions, again.sessions) == (2, 2, 0)
+
+
 # Choosing the agent
+
+
+@pytest.mark.parametrize(
+    ("sampler", "flags", "expected"),
+    [
+        pytest.param(None, {}, SamplerChoice("claude", ""), id="default"),
+        pytest.param("{ agent: codex, model: m }", {}, choice("codex", "m"), id="configured"),
+        pytest.param("{ agent: codex, model: m }", {"model": "n"}, choice("codex", "n"), id="model-flag"),
+        pytest.param(
+            "{ agent: codex, model: m }", {"agent": "copilot", "model": "n"}, choice("copilot", "n"), id="flags"
+        ),
+        pytest.param(
+            "{ agent: codex, model: m }", {"agent": "claude"}, choice("claude", ""), id="model-stays-with-its-agent"
+        ),
+    ],
+)
+def test_agent_comes_from_the_flag_then_the_configuration_then_claude(project, sampler, flags, expected):
+    if sampler:
+        configure(project, sampler)
+
+    assert choose_agent(load_config(project.root).sampler, **flags) == expected
+
+
+@pytest.mark.parametrize(
+    "sampler",
+    [
+        pytest.param("{ agent: aider, model: m }", id="unknown-agent"),
+        pytest.param("{ agent: codex }", id="no-model"),
+        pytest.param("{ agent: codex, model: m, image: evil }", id="image"),
+        pytest.param("{ agent: codex, model: m, command: evil }", id="command"),
+        pytest.param("codex", id="not-a-mapping"),
+    ],
+)
+def test_configuration_cannot_name_an_unknown_agent_an_image_or_a_command(project, docker, sampler):
+    configure(project, sampler)
+
+    assert main(["search", str(project.root), "--yes"]) == 1
+    assert docker == []
 
 
 def test_search_names_the_agent_and_starts_nothing_without_a_yes(project, docker, monkeypatch, capsys):
@@ -208,6 +285,8 @@ def test_search_names_the_agent_and_starts_nothing_without_a_yes(project, docker
 @pytest.mark.parametrize(
     ("name", "claim"),
     [
+        ("claude", "tools: off as reported by the CLI"),
+        ("codex", "tools: some offered by the CLI; none used, as reported by the CLI"),
         ("copilot", "tools: off as counted by the CLI"),
     ],
 )
@@ -246,3 +325,35 @@ class Machine:
 
     def can_reach(self, host, port):
         return True
+
+
+@pytest.mark.parametrize(("ready", "status"), [(True, "ok"), (False, "failed")])
+def test_doctor_reports_the_configured_agent_without_blocking_or_starting_it(project, ready, status):
+    configure(project, "{ agent: codex, model: m }")
+    machine = Machine(ready)
+
+    checks = run_doctor(project.root, machine)
+
+    found = [check for check in checks if check.name.startswith("Codex CLI")]
+    assert [check.status for check in found] == [status, status]
+    assert all("sign-in --agent codex" in check.fix for check in found if check.status == "failed")
+    assert not has_blocking_failure(checks)
+    assert not any(command[:2] == ["docker", "run"] for command in machine.commands)
+
+
+def test_doctor_without_a_sampler_key_says_nothing_about_agents(project):
+    machine = Machine(sampler_ready=False)
+
+    run_doctor(project.root, machine)
+
+    assert not any("spec-ledger-" in part for command in machine.commands for part in command)
+
+
+def test_init_says_what_a_search_sends_and_to_whom(tmp_path, capsys):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "spec.md").write_text("Gold members get 10% off.\n", encoding="utf-8")
+
+    assert main(["init", str(tmp_path), "--spec", "spec.md", "--source", "src"]) == 0
+
+    printed = capsys.readouterr().out
+    assert "clause text and records" in printed and "Claude Code" in printed

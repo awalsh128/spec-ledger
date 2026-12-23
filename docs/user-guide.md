@@ -172,16 +172,16 @@ limits: { case_seconds: 5, process_seconds: 60, memory_mb: 512 } # optional
 sampler: { agent: claude } # optional
 ```
 
-| Key                      | Meaning                                                                                                                                                                                                      |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `specs`                  | Required, a non-empty list. Each entry is a Markdown file or a glob pattern relative to the project folder. Matches are sorted, and a file listed twice counts once                                          |
-| `source_roots`           | Required, a non-empty list of folders. Their contents are copied into the container, and a binding's `module:function` is looked up under them                                                               |
-| `limits.case_seconds`    | Optional, default 5. Time for one call of your function                                                                                                                                                      |
-| `limits.process_seconds` | Optional, default 60. Time for one container process                                                                                                                                                         |
-| `limits.memory_mb`       | Optional, default 512. Memory for one container process                                                                                                                                                      |
-| `cmake.target`           | Optional, as in `cmake: { target: shop }`. The library target a C++ project's calls link against, needed when its CMake build defines more than one. Changing it makes earlier evidence stale                |
-| `sampler.agent`          | The agent CLI that `search` samples with. `claude` (Claude Code, the default) or `copilot` (GitHub Copilot CLI, not yet tried with a real account). Leave the whole `sampler` section out to use Claude Code |
-| `sampler.model`          | The model that agent uses. Optional for `claude`, which picks one without it. `copilot` needs one, here or with `--model`                                                                                    |
+| Key                      | Meaning                                                                                                                                                                                                                                                   |
+| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `specs`                  | Required, a non-empty list. Each entry is a Markdown file or a glob pattern relative to the project folder. Matches are sorted, and a file listed twice counts once                                                                                       |
+| `source_roots`           | Required, a non-empty list of folders. Their contents are copied into the container, and a binding's `module:function` is looked up under them                                                                                                            |
+| `limits.case_seconds`    | Optional, default 5. Time for one call of your function                                                                                                                                                                                                   |
+| `limits.process_seconds` | Optional, default 60. Time for one container process                                                                                                                                                                                                      |
+| `limits.memory_mb`       | Optional, default 512. Memory for one container process                                                                                                                                                                                                   |
+| `cmake.target`           | Optional, as in `cmake: { target: shop }`. The library target a C++ project's calls link against, needed when its CMake build defines more than one. Changing it makes earlier evidence stale                                                             |
+| `sampler.agent`          | The agent CLI that `search` samples with. `claude` (Claude Code, the default), `copilot` (GitHub Copilot CLI) or `codex` (OpenAI Codex CLI); the last two are not yet tried with a real account. Leave the whole `sampler` section out to use Claude Code |
+| `sampler.model`          | The model that agent uses. Optional for `claude`, which picks one without it. `copilot` and `codex` need one, here or with `--model`                                                                                                                      |
 
 Rules that the loader enforces, each with the error you would see:
 
@@ -1000,8 +1000,7 @@ directory: neither your repository nor your records are mounted.
 | ---------------------------- | --------------------- | --------------------------------- |
 | Claude Code `2.1.337`        | `claude`, the default | See the warning below             |
 | GitHub Copilot CLI `1.0.129` | `copilot`             | Not yet tried with a real account |
-
-OpenAI Codex CLI is planned.
+| OpenAI Codex CLI `0.179.0`   | `codex`               | Not yet tried with a real account |
 
 Your sign-in is kept in a Docker volume, one for each agent (`spec-ledger-claude-login`), that you fill by
 signing in once inside the container; the tool never sees the credential. To set it up:
@@ -1028,19 +1027,35 @@ The sign-in shows a code to enter on GitHub, then asks whether to save the token
 container has no keychain. Say yes: the token stays in the Docker volume. A session mounts that volume
 read-only and copies only the file with the token, so your chats are not kept in it.
 
+For Codex, use an [OpenAI API key](https://platform.openai.com/api-keys), and a model that the key can use:
+
+```sh
+spec-ledger sign-in --agent codex
+spec-ledger search --agent codex --model MODEL
+```
+
+The printed command asks for the key and does not show it as you type. It does not check the key: a wrong one
+fails at the first search. The key stays in the Docker volume as plain text, in `auth.json`. API use is billed
+([prices](https://openai.com/api/pricing/)).
+
+Codex can also sign in with a ChatGPT plan. To do that, put `codex login --device-auth` in place of
+`save-api-key` at the end of the printed command. Read [OpenAI's terms](https://openai.com/policies/) first:
+the ones for personal accounts limit automated use.
+
 Each result says what it knows about tools. Any candidate whose session used one was discarded.
 
-| Agent              | The result says                     | Because                                           |
-| ------------------ | ----------------------------------- | ------------------------------------------------- |
-| Claude Code        | `tools: off as reported by the CLI` | The session listed none                           |
-| GitHub Copilot CLI | `tools: off as counted by the CLI`  | It counted none offered in any of its model calls |
+| Agent              | The result says                                                     | Because                                                        |
+| ------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Claude Code        | `tools: off as reported by the CLI`                                 | The session listed none                                        |
+| GitHub Copilot CLI | `tools: off as counted by the CLI`                                  | It counted none offered in any of its model calls              |
+| OpenAI Codex CLI   | `tools: some offered by the CLI; none used, as reported by the CLI` | It cannot turn all of them off, but its output shows each call |
 
 Samples are kept apart by agent, version, model and options, so changing any of them starts new sessions.
 
 With a `sampler` section in `spec-ledger.yaml`, `doctor` also reports whether the image and the login volume
 exist. Neither blocks, and it cannot tell whether the sign-in still works.
 
-> [!WARNING] No session with a real sign-in has been run with this sampler, for either agent. The
+> [!WARNING] No session with a real sign-in has been run with this sampler, for any agent. The
 > [isolation checks](design.md#isolation-checks-for-each-agent) that need no sign-in pass; those that need one
 > have not been run. An earlier throwaway test signed in and got answers once. Until someone runs it end to
 > end, treat this part as unconfirmed.

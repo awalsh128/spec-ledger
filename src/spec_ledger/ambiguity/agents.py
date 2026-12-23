@@ -4,6 +4,7 @@ import hashlib
 import json
 
 from spec_ledger.ambiguity.claude_agent import CLAUDE
+from spec_ledger.ambiguity.codex_agent import CODEX
 from spec_ledger.ambiguity.copilot_agent import COPILOT
 from spec_ledger.ambiguity.sampler import Sample
 from spec_ledger.ambiguity.sampling_container import OUTPUT_LIMIT, AgentCli, build_image, run_session
@@ -12,7 +13,7 @@ from spec_ledger.config import ConfigError, SamplerChoice
 DEFAULT_AGENT = CLAUDE
 # A fixed list: a project's configuration may name one of these, never an image or a command, so a cloned
 # project cannot send the person's sign-in elsewhere.
-AGENTS = {cli.name: cli for cli in (CLAUDE, COPILOT)}
+AGENTS = {cli.name: cli for cli in (CLAUDE, COPILOT, CODEX)}
 
 
 def agent_named(name: str) -> AgentCli:

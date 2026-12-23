@@ -5,6 +5,7 @@ A small project laid out as Kiro lays out a feature spec, and the steps to see s
 - `project/.kiro/specs/late-fees/requirements.md`: the spec, a Kiro requirements document with one user story and four EARS acceptance criteria for a library's late fee.
 - `project/.kiro/specs/late-fees/requirements.ledger.yaml`: the records you would write by hand: three clauses sharing one binding, two examples and an invariant.
 - `project/src/fees.py`: the code it describes, `late_fee(days_late)`.
+- `project/spec-ledger.yaml`: the configuration that step 2 writes. The copy is made without it.
 - `../fake_search.py`: runs `search` with two scripted candidates instead of real Claude Code sessions.
 
 The ambiguity: criterion 2 gives a 2-day grace period, and criterion 3 charges "25 cents for each day late" after it. Is a book 3 days late charged for 3 days (75 cents) or for the 1 day past the grace period (25 cents)? The spec does not say, the examples do not touch it, and the code picks one reading without saying so.

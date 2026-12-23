@@ -10,6 +10,7 @@ import pytest
 import press
 from demo_copy import DEMOS, demo_of, new_copy
 from run import DemoFailed, Step, copy_command, run_step, steps_of
+from spec_ledger.config import CONFIG_NAME
 
 README = """\
 1. Say hello:
@@ -114,3 +115,8 @@ def test_press_what_the_page_does_not_offer_is_refused(shipping_copy, capsys, ar
 def test_new_copy_is_a_committed_repository_that_knows_its_demo(shipping_copy):
     assert demo_of(shipping_copy) == "shipping"
     assert (shipping_copy / "shipping.md").is_file()
+
+
+@pytest.mark.parametrize("name", DEMOS)
+def test_demo_project_holds_a_configuration_so_this_repository_does_not_claim_its_ledger(name):
+    assert (DEMOS[name].project / CONFIG_NAME).is_file()

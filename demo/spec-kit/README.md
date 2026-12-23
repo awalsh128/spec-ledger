@@ -5,6 +5,7 @@ A small project laid out as Spec Kit lays out a feature, and the steps to see sp
 - `project/specs/001-child-fares/spec.md`: the spec, a Spec Kit feature specification with one user story and its Given/When/Then acceptance scenarios, an edge case, three functional requirements (`FR-001` to `FR-003`) and a success criterion (`SC-001`), for child fares on a bus.
 - `project/specs/001-child-fares/spec.ledger.yaml`: the records you would write by hand: five clauses sharing one binding, three examples and an invariant.
 - `project/src/fares.py`: the code it describes, `fare(adult_fare, age)`.
+- `project/spec-ledger.yaml`: the configuration that step 2 writes. The copy is made without it.
 - `../fake_search.py`: runs `search` with two scripted candidates instead of real Claude Code sessions.
 
 The ambiguity: `FR-003` says *round a half fare to the nearest cent*, and the spec's own edge case asks what happens when half the fare is not a whole number of cents. Half of an odd fare is exactly halfway between two cents, and "nearest" does not say which way a tie goes. Python's `round` sends ties to the even cent; rounding half up sends them up.

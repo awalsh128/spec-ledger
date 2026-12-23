@@ -5,6 +5,7 @@ A small project laid out as OpenSpec lays out a capability, and the steps to see
 - `project/openspec/specs/sessions/spec.md`: the spec, an OpenSpec capability with a purpose, one requirement written with SHALL, and two scenarios, for signing out an idle member.
 - `project/openspec/specs/sessions/spec.ledger.yaml`: the records you would write by hand: the requirement and its two scenarios as three clauses sharing one binding, and one example for each scenario.
 - `project/src/sessions.py`: the code it describes, `signed_out(idle_minutes)`.
+- `project/spec-ledger.yaml`: the configuration that step 2 writes. The copy is made without it.
 - `../fake_search.py`: runs `search` with two scripted candidates instead of real Claude Code sessions.
 
 The ambiguity: the requirement signs a member out *after 15 minutes without activity*. Is a member idle for exactly 15 minutes signed out? The scenarios try 20 minutes and 5, so they do not say.

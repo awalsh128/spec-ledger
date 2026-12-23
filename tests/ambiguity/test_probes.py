@@ -5,42 +5,7 @@ from decimal import Decimal
 import pytest
 
 from spec_ledger.ambiguity.probes import make_probes
-from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.ledger import load_ledger
-from spec_ledger.spec.reader import read_spec
-from support import first_binding
-
-LEDGER = """\
-version: 1
-clauses:
-  - id: c1
-    text: Orders of 100 or more ship free.
-    anchor: { file: shipping.md, headings: [], hash: HASH }
-    binding:
-      call: shipping:fee
-      inputs:
-        total: { type: int, min: 0, max: 1000 }
-      outputs:
-        fee: { type: int }
-      errors: [BadTotal]
-CONFIRMEDexamples:
-  - { id: e1, clause: c1, given: { total: 50 }, expect: { fee: 5 }, source: human }
-"""
-
-
-@pytest.fixture
-def project(tmp_path):
-    root = tmp_path / "shop"
-    root.mkdir()
-    (root / "shipping.md").write_text("Orders of 100 or more ship free.\n", encoding="utf-8")
-    (root / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
-    ledger = root / "shipping.ledger.yaml"
-    anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
-    written = LEDGER.replace("HASH", anchor)
-    ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(ledger))
-    ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
-    return root
 
 
 def test_make_probes_includes_examples_boundaries_and_clause_numbers_once(project):

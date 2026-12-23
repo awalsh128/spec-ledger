@@ -303,10 +303,11 @@ the kit's query, not through Python's `ast`. `signatures.functions_in` runs the 
 file and returns each top-level function's parameters, return annotation and docstring. A file that does not
 parse raises `DoesNotParse`, a `ValueError`, where the old drafter raised `SyntaxError`. Positional-only
 parameters (before `/`) are now inputs. For Python it also returns methods as `Class.method`, an instance
-method's constructor inputs first; `Signature.refusal` says why one cannot be bound. A search candidate for a
-method is still a plain function, and `ambiguity/search.py` adds a class that holds it. `ast` is still used by
-`spec/invariants.py` and `ambiguity/search.py`, for the invariant language and for search. PR 86's oracle
-tests (`tests/oracle/test_signature_drafting.py`) are listed in `APPROVED.sha256`.
+method's constructor inputs first; `Signature.refusal` says why one cannot be bound. A search candidate is a
+plain Python function whatever the call's form or language, and `ambiguity/search.py` binds the clauses to it
+for the search. `ast` is still used by `spec/invariants.py` and `ambiguity/search.py`, for the invariant
+language and for search. PR 86's oracle tests (`tests/oracle/test_signature_drafting.py`) are listed in
+`APPROVED.sha256`.
 
 The TypeScript kit (`kits/typescript`, PR 89) drafts and suggests from `.ts` files, and `check` runs its
 bindings in its own pinned Node image through a hand-written wire codec (PR 4). The Java and Kotlin kits

@@ -559,7 +559,7 @@ def print_search(result: SearchResult, tools_claim: str) -> None:
     print(f"    {len(result.disagreements)} open question(s), showing {len(shown)}:")
     for found in shown:
         inputs = ", ".join(f"{name}={value}" for name, value in found.inputs.items())
-        readings = "; ".join(f"{reading.shown} ({reading.count})" for reading in found.readings)
+        readings = "; ".join(f"{reading.shown} ({reading.candidates})" for reading in found.readings)
         print(f"      {inputs}: {readings}  [{found.probes} of {result.probes} probes]")
 
 

@@ -39,5 +39,5 @@ build-backend = "uv_build"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "--import-mode=importlib"
-# the oracle tests import their conftest; the others import support
-pythonpath = ["tests", "tests/oracle"]
+# the oracle tests import their conftest; the others import support, and the demo scripts
+pythonpath = ["tests", "tests/oracle", "demo"]

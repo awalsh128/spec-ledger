@@ -7,7 +7,7 @@ target-version = "py312"
 line-length = 110
 
 # Where first-party imports are found, so the import sorter groups them correctly.
-src = ["src", "tests"]
+src = ["src", "tests", "demo"]
 
 # worktrees/ holds other checkouts of this repository.
 # tests/oracle/ and tests/fixtures/ are hash-checked and owner-approved, so no tool may rewrite them.

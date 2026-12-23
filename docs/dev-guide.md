@@ -404,6 +404,10 @@ kebab-case, like GitHub's own actions (`persist-credentials` in
   Neovim and Emacs smoke scripts, which `tests/test_editor_configs.py` runs with `SPEC_LEDGER_NVIM` and
   `SPEC_LEDGER_EMACS` set.
 - **Container tests** need Docker and skip without it. CI fails if they are skipped.
+- **Demos**: `demo/run.py` runs the `sh` blocks of a demo's README and compares what each prints with the
+  block after it, where `...` stands for any text. To change a step, edit the README and run
+  `uv run python demo/run.py <name>`. `demo/press.py` stands in for a click on the review page, and refuses
+  any folder that `run.py` did not make. `tests/test_demo_runner.py` tests both scripts.
 - **Isolation checks** (`tests/ambiguity/test_isolation_checks.py`) build the sampling image, so the first run
   needs the network. They run the real agent CLI against `fake_model_server.py` with a made-up key, never a
   sign-in. Run them after changing an agent's version or options. A new agent needs an entry in their
@@ -418,6 +422,7 @@ Setup: `uv sync --all-extras` installs the `lsp` extra used by the language serv
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `audit`                       | `pip-audit` on the locked runtime and dev dependencies                                                                                                                                                                                                                                    |
 | `test`                        | the full suite, the strict oracle, and `./action` on spec-ledger's own spec (`docs/spec.md`); fails if a container test was skipped                                                                                                                                                       |
+| `demo`                        | `uv run python demo/run.py all`: every command in the demos' READMEs, compared with the output they print                                                                                                                                                                                 |
 | `action`                      | `npm` format, lint, typecheck, tests, type coverage, the audits (runtime at any severity, all at high), and the bundle freshness check                                                                                                                                                    |
 | `vscode`                      | format, lint, typecheck, tests, packaging, the package contents check, and the VS Code integration suite                                                                                                                                                                                  |
 | `editors`                     | the Neovim and Emacs smoke tests against the server                                                                                                                                                                                                                                       |

@@ -98,7 +98,8 @@ def build_image(cli: AgentCli) -> str:
 
 def run_session(cli: AgentCli, image: str, model: str, prompt: str, output_limit: int = OUTPUT_LIMIT) -> str:
     """What the CLI printed in one session. An empty model leaves the choice to the CLI. Raises CannotStart
-    when the session fails or wrote more than `output_limit` bytes."""
+    when the session fails or wrote more than `output_limit` bytes. The limit is on what is read as a reply:
+    the whole output is held in memory first."""
     name = f"spec-ledger-sampling-{uuid.uuid4().hex}"
     command = [
         "docker", "run", "--rm", "-i", "--name", name,
@@ -113,7 +114,11 @@ def run_session(cli: AgentCli, image: str, model: str, prompt: str, output_limit
         output = _docker(command, input=prompt.encode(), timeout=SESSION_SECONDS)
     except CannotStart as error:
         _remove_container(name)
-        raise CannotStart(f"{error}\nSign in once with: {cli.sign_in_command}") from error
+        if isinstance(error.__cause__, (OSError, subprocess.TimeoutExpired)):
+            raise  # a session that ran out of time, or never ran, says nothing of the login
+        raise CannotStart(
+            f"{error}\nIf you have not signed in, do it once with: {cli.sign_in_command}"
+        ) from error
     except BaseException:
         _remove_container(name)
         raise

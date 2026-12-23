@@ -786,11 +786,11 @@ cannot count as a pass), and:
 
 - puts each step in its own log group;
 - adds an error annotation on the spec line of each `failing` clause, and a warning on each `source changed`
-  clause;
+  or `orphaned` clause;
 - writes a job summary: the code hash the statuses were checked against, the count of clauses by status, and
   every clause that is not verified;
-- reports the annotations as a check run as well when there are more than 10, the most a step shows (the token
-  needs `checks: write`);
+- reports the annotations as a check run as well when there are more than 10 errors or 10 warnings, the most a
+  step shows (the token needs `checks: write`);
 - adds an error annotation and a summary line for each other reason that `report` fails (a record that cannot
   be read, a removed clause awaiting confirmation);
 - fails when `check` fails.

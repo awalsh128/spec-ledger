@@ -58345,6 +58345,8 @@ const VERIFIED_STATUSES = new Set(["example_verified", "property_checked"]);
 const FAILING = "failing";
 /** The status of a clause whose spec text changed since it was checked. */
 const SOURCE_CHANGED = "source_changed";
+/** The status of a clause whose text is gone from the spec. */
+const ORPHANED = "orphaned";
 /**
  * Parses the output of `spec-ledger report --json`.
  *
@@ -58451,12 +58453,13 @@ function escapeCell(text) {
 }
 
 /** The action's core: install spec-ledger, run `check` and `report`, and turn the report into annotations. */
-/** Workflow commands show at most this many error and warning annotations per step. */
+/** Workflow commands show at most this many error annotations, and as many warnings, per step. */
 const WORKFLOW_ANNOTATION_LIMIT = 10;
 /** The annotation each status gets; other statuses get none. */
 const ANNOTATION_LEVELS = new Map([
     [FAILING, "error"],
     [SOURCE_CHANGED, "warn"],
+    [ORPHANED, "warn"],
 ]);
 /** Runs spec-ledger on one project. It never reads `process.env` or `@actions/core`. */
 class ActionRunner {
@@ -58468,7 +58471,7 @@ class ActionRunner {
     }
     /**
      * Installs spec-ledger, runs `check` and then `report --fresh --json`, annotates the spec lines of failing and
-     * changed clauses, and builds the job summary.
+     * changed or orphaned clauses, and builds the job summary.
      *
      * @throws Error when spec-ledger cannot be installed or its report cannot be read.
      */
@@ -58554,7 +58557,7 @@ class ActionRunner {
         }
         return { report, problems };
     }
-    /** An error for each failing clause and a warning for each clause whose spec text changed. */
+    /** An error for each failing clause and a warning for each clause whose spec text changed or is gone. */
     annotations(report, project) {
         const annotations = [];
         for (const clause of report.clauses) {
@@ -58563,16 +58566,16 @@ class ActionRunner {
                 continue;
             }
             const path = this.workspacePath(project, clause.spec);
-            annotations.push({ level, path, line: clause.line, message: annotationMessage(clause) });
+            annotations.push({ level, path, line: clause.line ?? 1, message: annotationMessage(clause) });
         }
         return annotations;
     }
     /** Logs the annotations, through a check run as well when there are more than the workflow shows. */
     async annotate(annotations) {
         const { logger, openCheckRun } = this.dependencies;
-        const checkRun = annotations.length > WORKFLOW_ANNOTATION_LIMIT && openCheckRun !== undefined
-            ? openCheckRun()
-            : undefined;
+        const errors = annotations.filter((annotation) => annotation.level === "error").length;
+        const mostOfOneLevel = Math.max(errors, annotations.length - errors);
+        const checkRun = mostOfOneLevel > WORKFLOW_ANNOTATION_LIMIT ? openCheckRun?.() : undefined;
         if (checkRun !== undefined) {
             // The rule misreads winston-transport's class declaration; CheckRunTransport extends TransportStream.
             // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment

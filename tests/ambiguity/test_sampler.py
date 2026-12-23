@@ -32,6 +32,10 @@ def test_build_prompt_holds_the_signature_clauses_and_records_and_no_repository_
         ("a\n```\nx = 1\n```\nb", "x = 1\n"),
         ("no code here", None),
         ("```python\na\n```\n```python\nb\n```", None),
+        ("~~~python\nx = 1\n~~~", "x = 1\n"),
+        ("````\nx = 1\n````", "x = 1\n"),
+        ("1. Here:\n\n   ```python\n   x = 1\n   ```", "x = 1\n"),
+        ("```python\nx = 1\ny =", None),  # the reply was cut off
     ],
 )
 def test_extract_code_takes_exactly_one_fenced_block(text, code):

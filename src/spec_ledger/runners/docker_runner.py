@@ -160,7 +160,7 @@ class DockerRunner:
         shutil.copytree(source, target, ignore=ignore, dirs_exist_ok=True)
 
     def environment_hash(self) -> str:
-        """The image identifier, which also fixes its Python and installed distributions, and the limits.
+        """The image identifier, which also fixes its language tools and installed packages, and the limits.
 
         A pass under one set of limits says nothing about another (Q-149).
         """

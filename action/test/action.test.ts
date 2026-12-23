@@ -9,11 +9,11 @@ import {
 } from "@awalsh128/winston-github-actions";
 import {
   type ActionInputs,
+  ActionRunner,
   type CommandResult,
   type CommandRunner,
   errorMessage,
   type RunContext,
-  runAction,
 } from "../src/action.js";
 
 const REPORT = readFileSync(new URL("fixtures/report.json", import.meta.url), "utf8");
@@ -113,8 +113,7 @@ async function run(
   const openCheckRun = octokit
     ? () => new CheckRunTransport({ octokit, target: { owner: "o", repo: "r", sha: "abc" } })
     : undefined;
-  const result = await runAction(
-    { ...INPUTS, ...options.inputs },
+  const runner = new ActionRunner(
     { ...CONTEXT, ...options.context },
     {
       logger,
@@ -123,10 +122,11 @@ async function run(
       openCheckRun,
     },
   );
+  const result = await runner.run({ ...INPUTS, ...options.inputs });
   return { result, calls: core.calls };
 }
 
-describe("runAction", () => {
+describe("ActionRunner.run", () => {
   it("annotates a failing clause as an error at its spec line, relative to the workspace", async () => {
     const { calls } = await run(commandsWith());
 

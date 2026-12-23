@@ -6,8 +6,7 @@ import pytest
 
 from spec_ledger.cli import main
 from spec_ledger.start import DONE, FAILED, PENDING, SKIPPED, STEPS, files_to_commit, mark, step_states
-from support import BINDING, INVARIANT, FunctionRunner, Project, double
-from test_doctor import FakeMachine
+from support import BINDING, INVARIANT, FakeMachine, FunctionRunner, Project, double
 
 SPEC = "# Pricing\n\n- Gold members get 10% off.\n"
 
@@ -15,12 +14,6 @@ SPEC = "# Pricing\n\n- Gold members get 10% off.\n"
 @pytest.fixture(autouse=True)
 def healthy(monkeypatch):
     monkeypatch.setattr("spec_ledger.cli.MachineProbe", lambda: FakeMachine())
-    monkeypatch.setattr(
-        "spec_ledger.cli.run_doctor",
-        lambda project, probe: __import__("spec_ledger.doctor", fromlist=["x"]).run_doctor(
-            project, probe, (3, 12)
-        ),
-    )
 
 
 @pytest.fixture

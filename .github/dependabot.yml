@@ -3,11 +3,10 @@
 version: 2
 
 updates:
-  # Workflows and the composite actions, whose SHA pins this keeps current.
+  # Workflows, whose SHA pins this keeps current.
   - package-ecosystem: github-actions
     directories:
       - "/"
-      - "/.github/actions/*"
     target-branch: main
     schedule:
       interval: weekly

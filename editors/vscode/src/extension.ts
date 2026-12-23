@@ -1,6 +1,6 @@
 /**
- * Starts `spec-ledger lsp` for each workspace folder that holds a `spec-ledger.yaml`, and hands the editor
- * what it says. The server owns every status; this file only starts it and logs.
+ * Starts `spec-ledger lsp` for the first workspace folder that holds a `spec-ledger.yaml`, and hands the
+ * editor what it says. The server owns every status; this file only starts it and logs.
  */
 
 import { ExtensionLogger } from "@awalsh128/winston-vscode";
@@ -19,17 +19,17 @@ const INSTALL_URL = "https://github.com/awalsh128/spec-ledger/blob/main/docs/use
 // The server's command; vscode-languageclient registers it when the server starts.
 const SERVER_OPEN_REVIEW = "spec-ledger.openReview";
 
-/** What every server shares: the log and the view of its statuses. */
+/** What outlives a restart: the log and the view of the statuses. */
 interface Shared {
   readonly log: ExtensionLogger;
   readonly view: StatusView;
 }
 
-const clients = new Map<string, LanguageClient>();
-// The restart in progress; a new one waits for it, so two never start servers for the same folder.
+let running: LanguageClient | undefined;
+// The restart in progress; a new one waits for it, so two servers never run at once.
 let restarting: Promise<void> = Promise.resolve();
 
-/** Starts a server for each folder with a configuration, and again when folders or the setting change. */
+/** Starts the server, and again when the folders, a configuration file or the setting change. */
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
   const log = new ExtensionLogger({ name: DISPLAY_NAME, configSection: CONFIG_SECTION });
   const view = new StatusView(context);
@@ -38,36 +38,36 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   context.subscriptions.push(
     log,
     view,
-    vscode.commands.registerCommand("specLedger.restartServer", () => restartAll(shared)),
+    vscode.commands.registerCommand("specLedger.restartServer", () => restart(shared)),
     configWatcher,
     // A configuration created or removed after the window opened starts or stops a server.
-    configWatcher.onDidCreate(() => restartAll(shared)),
-    configWatcher.onDidDelete(() => restartAll(shared)),
+    configWatcher.onDidCreate(() => restart(shared)),
+    configWatcher.onDidDelete(() => restart(shared)),
     vscode.commands.registerCommand(OPEN_REVIEW_PAGE, () => openReviewPage(log)),
     vscode.commands.registerCommand("specLedger.showOutput", () => {
       log.outputChannel.show();
     }),
-    vscode.workspace.onDidChangeWorkspaceFolders(() => restartAll(shared)),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => restart(shared)),
     vscode.workspace.onDidChangeConfiguration((event) => {
       if (event.affectsConfiguration(SERVER_PATH_SETTING)) {
-        void restartAll(shared);
+        void restart(shared);
       }
     }),
   );
-  await startAll(shared);
+  await start(shared);
 }
 
-/** Stops every server. */
+/** Stops the server. */
 export async function deactivate(): Promise<void> {
   await restarting;
-  await stopAll();
+  await stop();
 }
 
-function restartAll(shared: Shared): Promise<void> {
+function restart(shared: Shared): Promise<void> {
   restarting = restarting.then(async () => {
-    await stopAll(shared.log);
+    await stop(shared.log);
     shared.view.clear();
-    await startAll(shared);
+    await start(shared);
   });
   return restarting;
 }
@@ -76,7 +76,7 @@ function restartAll(shared: Shared): Promise<void> {
  * Starts a server for the first folder with a configuration. Only one runs: each server registers the
  * same review command, which VS Code allows once per window. The others are named in a notice.
  */
-async function startAll(shared: Shared): Promise<void> {
+async function start(shared: Shared): Promise<void> {
   const configured: vscode.WorkspaceFolder[] = [];
   for (const folder of vscode.workspace.workspaceFolders ?? []) {
     if (await hasConfig(folder)) {
@@ -106,15 +106,14 @@ async function openReviewPage(log: ExtensionLogger): Promise<void> {
   }
 }
 
-/** Stops every server; one that fails to stop is logged and does not keep the others running. */
-async function stopAll(log?: ExtensionLogger): Promise<void> {
-  const running = [...clients.values()];
-  clients.clear();
-  const stopped = await Promise.allSettled(running.map((client) => client.stop()));
-  for (const result of stopped) {
-    if (result.status === "rejected") {
-      log?.warn(`A spec-ledger server did not stop cleanly: ${String(result.reason)}`);
-    }
+/** Stops the server. A failed stop is logged and does not keep a new one from starting. */
+async function stop(log?: ExtensionLogger): Promise<void> {
+  const client = running;
+  running = undefined;
+  try {
+    await client?.stop();
+  } catch (error) {
+    log?.warn(`The spec-ledger server did not stop cleanly: ${String(error)}`);
   }
 }
 
@@ -178,11 +177,11 @@ async function startClient(folder: vscode.WorkspaceFolder, shared: Shared): Prom
     }
     view.update(spec);
   });
-  clients.set(folder.uri.toString(), client);
+  running = client;
   try {
     await client.start();
   } catch (error) {
-    clients.delete(folder.uri.toString());
+    running = undefined;
     log.error(`The spec-ledger server for ${folder.name} did not start: ${String(error)}`);
     await client.stop().catch(() => undefined);
   }

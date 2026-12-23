@@ -14,33 +14,10 @@ from spec_ledger.doctor import (
     run_doctor,
 )
 from spec_ledger.runners.docker_runner import BASE_IMAGE
+from support import OK, FakeMachine
 
-OK = CommandResult(0, "")
 FAILED = CommandResult(1, "Cannot connect to the Docker daemon")
 SUPPORTED = (3, 12)
-
-
-class FakeMachine:
-    """Answers by the command's first words; anything not listed cannot be started."""
-
-    def __init__(
-        self,
-        git: CommandResult | None = OK,
-        docker: CommandResult | None = OK,
-        image: CommandResult | None = OK,
-        network: bool = True,
-    ):
-        self.answers = {"git": git, "docker version": docker, "docker image": image}
-        self.network = network
-        self.reached: list[str] = []
-
-    def run(self, command):
-        key = command[0] if command[0] == "git" else " ".join(command[:2])
-        return self.answers[key]
-
-    def can_reach(self, host, port):
-        self.reached.append(host)
-        return self.network
 
 
 def by_name(checks):
@@ -130,9 +107,6 @@ def test_checks_as_json_reports_ok_and_each_check(tmp_path):
 
 def test_main_doctor_json_prints_json_and_exits_by_blocking_failures(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("spec_ledger.cli.MachineProbe", lambda: FakeMachine(docker=FAILED))
-    monkeypatch.setattr(
-        "spec_ledger.cli.run_doctor", lambda project, probe: run_doctor(project, probe, SUPPORTED)
-    )
 
     exit_code = main(["doctor", "--json", str(tmp_path)])
 
@@ -142,9 +116,6 @@ def test_main_doctor_json_prints_json_and_exits_by_blocking_failures(tmp_path, c
 
 def test_main_doctor_healthy_machine_exits_zero(tmp_path, capsys, monkeypatch):
     monkeypatch.setattr("spec_ledger.cli.MachineProbe", lambda: FakeMachine())
-    monkeypatch.setattr(
-        "spec_ledger.cli.run_doctor", lambda project, probe: run_doctor(project, probe, SUPPORTED)
-    )
 
     assert main(["doctor", str(tmp_path)]) == 0
 

@@ -21,7 +21,7 @@ if (!existsSync(server)) {
 
 const workspace = mkdtempSync(join(tmpdir(), "spec-ledger-vscode-it-"));
 try {
-  cpSync(join(here, "fixture"), workspace, { recursive: true });
+  cpSync(resolve(here, "../../../tests/fixtures/editor_project"), workspace, { recursive: true });
   mkdirSync(join(workspace, ".vscode"));
   writeFileSync(
     join(workspace, ".vscode", "settings.json"),

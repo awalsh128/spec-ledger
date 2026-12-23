@@ -91,7 +91,7 @@ interface Annotation {
   readonly message: string;
 }
 
-/** Runs spec-ledger on one project. Dependencies come in through the constructor. */
+/** Runs spec-ledger on one project. It never reads `process.env` or `@actions/core`. */
 export class ActionRunner {
   constructor(
     private readonly context: RunContext,
@@ -266,17 +266,4 @@ function annotationMessage(clause: ClauseEntry): string {
 /** Returns the message of a thrown value. */
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-/**
- * Runs the action. This is the testable core; it never reads `process.env` or `@actions/core`.
- *
- * @throws Error when spec-ledger cannot be installed or its report cannot be read.
- */
-export function runAction(
-  inputs: ActionInputs,
-  context: RunContext,
-  dependencies: ActionDependencies,
-): Promise<ActionResult> {
-  return new ActionRunner(context, dependencies).run(inputs);
 }

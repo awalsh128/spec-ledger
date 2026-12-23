@@ -6,7 +6,13 @@ import { getOctokit } from "@actions/github";
 import { which } from "@actions/io";
 import * as toolCache from "@actions/tool-cache";
 import { ActionsLogger, CheckRunTransport } from "@awalsh128/winston-github-actions";
-import { type ActionInputs, type CommandRunner, errorMessage, type RunContext, runAction } from "./action.js";
+import {
+  type ActionInputs,
+  ActionRunner,
+  type CommandRunner,
+  errorMessage,
+  type RunContext,
+} from "./action.js";
 import { ensureUv, type ToolCache } from "./uv.js";
 
 /** Reads and validates the action inputs. */
@@ -64,7 +70,7 @@ async function main(): Promise<void> {
               octokit: getOctokit(token, { request: { signal: AbortSignal.timeout(CHECK_RUN_TIMEOUT_MS) } }),
               name: "spec-ledger",
             });
-    const result = await runAction(getInputs(), getContext(), {
+    const runner = new ActionRunner(getContext(), {
       logger,
       commands,
       setupUv: () =>
@@ -75,6 +81,7 @@ async function main(): Promise<void> {
         }),
       openCheckRun,
     });
+    const result = await runner.run(getInputs());
     core.setOutput("failing-clauses", result.outputs.failingClauses);
     await core.summary.addRaw(result.summary).write();
     if (result.failure !== undefined) {

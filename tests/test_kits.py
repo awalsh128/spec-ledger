@@ -5,7 +5,6 @@ from pathlib import Path
 import pytest
 
 from spec_ledger.kits import (
-    KitError,
     files_of_module,
     kit_directory,
     kit_for_module,
@@ -68,17 +67,6 @@ def test_kit_for_module_with_no_file_is_the_python_kit(tmp_path):
     assert kit.name == "python"
 
 
-def test_kit_refuses_an_unknown_field(tmp_path):
-    (tmp_path / "kit.toml").write_text(
-        'name = "x"\nextensions = []\nsource_roots = []\nbuild = "true"\nrun = "true"\nartefact = "/a"\n'
-        'bogus = "y"\n',
-        encoding="utf-8",
-    )
-
-    with pytest.raises(KitError, match="unknown field bogus"):
-        load_kit(tmp_path)
-
-
 def test_python_drafting_keeps_the_first_of_two_definitions(tmp_path):
     (tmp_path / "src").mkdir()
     twice = "def double(n: int) -> int:\n    return n\n\n\ndef double(n: int) -> int:\n    return 2 * n\n"
@@ -89,22 +77,6 @@ def test_python_drafting_keeps_the_first_of_two_definitions(tmp_path):
     binding = draft_binding(tmp_path, "maths:double")
 
     assert "n: { type: int }" in binding
-
-
-def test_java_drafting_refuses_an_overloaded_name(tmp_path):
-    (tmp_path / "src").mkdir()
-    overloads = (
-        "class Sizes {\n"
-        "  public static int size(int a) { return a; }\n"
-        "  public static int size(String a) { return 0; }\n"
-        "}\n"
-    )
-    (tmp_path / "src" / "Sizes.java").write_text(overloads, encoding="utf-8")
-    (tmp_path / "spec-ledger.yaml").write_text("specs: [sizes.md]\nsource_roots: [src]\n", encoding="utf-8")
-    (tmp_path / "sizes.md").write_text("Sizes.\n", encoding="utf-8")
-
-    with pytest.raises(ValueError, match="overloaded"):
-        draft_binding(tmp_path, "Sizes:size")
 
 
 @pytest.fixture

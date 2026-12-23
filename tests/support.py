@@ -6,6 +6,7 @@ from pathlib import Path
 
 import pytest
 
+from spec_ledger.doctor import CommandResult
 from spec_ledger.judging.checks import binding_hash, check_project
 from spec_ledger.judging.report import report_project
 from spec_ledger.runners.container_runner import decode, encode
@@ -29,6 +30,32 @@ def _docker_answers() -> bool:
 
 
 needs_docker = pytest.mark.skipif(not _docker_answers(), reason="Docker is not running")
+
+OK = CommandResult(0, "")
+
+
+class FakeMachine:
+    """Answers by the command's first words; anything not listed cannot be started."""
+
+    def __init__(
+        self,
+        git: CommandResult | None = OK,
+        docker: CommandResult | None = OK,
+        image: CommandResult | None = OK,
+        network: bool = True,
+    ):
+        self.answers = {"git": git, "docker version": docker, "docker image": image}
+        self.network = network
+        self.reached: list[str] = []
+
+    def run(self, command):
+        key = command[0] if command[0] == "git" else " ".join(command[:2])
+        return self.answers[key]
+
+    def can_reach(self, host, port):
+        self.reached.append(host)
+        return self.network
+
 
 RUN_ROOT = "/run/source"
 CODE_1 = "1" * 64

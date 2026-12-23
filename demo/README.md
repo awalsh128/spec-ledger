@@ -20,6 +20,8 @@ The same loop, on a spec written in each framework's own layout and format:
 
 What happens after a clause passes, on this same project, is in [the life of a clause](life/README.md): the other ways to answer, a wrong example, a code change, a spec change and a sentence that comes and goes.
 
+What a binding can hold beyond whole numbers, in Python, TypeScript and Go, is in [the tour of the languages](tour/README.md): a method, an async function, decimals, choices, optional values, lists, records and errors.
+
 This folder is outside the package. CI runs every command below and compares what it prints. Run everything from the repository root.
 
 > [!NOTE]

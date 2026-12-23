@@ -3,9 +3,8 @@
 import json
 from pathlib import Path
 
-from spec_ledger.judging.failures import failures_path, load_failures
-from spec_ledger.spec.ledger import Ledger, ledger_path, load_ledger
-from spec_ledger.spec.ledger_writer import append, edit_ledger
+from spec_ledger.spec.ledger import ledger_path, load_ledger
+from spec_ledger.spec.ledger_writer import append, edit_ledger, next_id
 from spec_ledger.spec.reader import ProposedClause, ensure_readable, match_reading, read_spec
 from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 
@@ -29,7 +28,7 @@ def accept_proposal(root: Path, spec: str, digest: str, text: str = "") -> str:
         raise ValueError("that block is no longer proposed")
     path = ledger_path(root, spec)
     read = path.read_text(encoding="utf-8") if path.exists() else None
-    clause_id = _new_id(root, spec, load_ledger(path) if path.exists() else None)
+    clause_id = next_id("c", root, spec, load_ledger(path) if path.exists() else None)
     anchor = {"file": Path(spec).name, "headings": list(block.headings), "hash": block.hash}
     # A browser sends a textarea's line breaks as CRLF;
     # a multi-line clause, such as an OpenSpec scenario, keeps LF.
@@ -65,15 +64,3 @@ def _discarded(root: Path) -> dict:
     except (OSError, UnicodeDecodeError, ValueError):
         return {}
     return found if isinstance(found, dict) else {}
-
-
-def _new_id(root: Path, spec: str, ledger: Ledger | None) -> str:
-    """Never one a record or a recorded failure has held."""
-    used = {clause.id for clause in ledger.clauses} if ledger else set()
-    if ledger:
-        used |= {r.clause for r in (*ledger.examples, *ledger.invariants, *ledger.decisions)}
-    used |= {entry.clause for entry in load_failures(failures_path(root, spec))}
-    number = 1
-    while f"c{number}" in used:
-        number += 1
-    return f"c{number}"

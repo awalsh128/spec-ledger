@@ -1,0 +1,29 @@
+version: 1
+clauses:
+  - id: c1
+    text: "The next seat is one row back, unless a number of rows to skip is given."
+    anchor: { file: kotlin.md, headings: [], hash: 113ab08d99042d5f3506d11f0c579cab4c32893d1e926dcb1d0e2bdaa9fa392a }
+    binding:
+      call: tour.SeatKt:nextSeat
+      inputs:
+        seat:
+          type: record
+          fields:
+            row: { type: int, min: 1, max: 40 }
+            window: { type: bool }
+        skip: { type: optional, of: { type: int, min: 1, max: 5 } }
+      outputs:
+        row: { type: int }
+        window: { type: bool }
+      errors: []
+examples:
+  - id: e1
+    clause: c1
+    given: { seat: { row: 3, window: true }, skip: null }
+    expect: { row: 4, window: true }
+    source: human
+  - id: e2
+    clause: c1
+    given: { seat: { row: 3, window: true }, skip: 2 }
+    expect: { row: 5, window: true }
+    source: human

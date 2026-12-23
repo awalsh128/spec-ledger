@@ -108,7 +108,7 @@ binding, check an example, search for disagreement, answer the question. The sam
 [Kiro](demo/kiro/README.md), a [Spec Kit](demo/spec-kit/README.md) and an [OpenSpec](demo/openspec/README.md)
 demo. `uv run python demo/run.py shipping` runs the first one for you, with no agent and no sign-in, and
 [the life of a clause](demo/life/README.md) shows what happens when the code or the spec changes later.
-[The tour](demo/tour/README.md) does the same checks in Python, TypeScript and Go.
+[The tour](demo/tour/README.md) does the same checks in all six languages.
 
 ## Requirements
 

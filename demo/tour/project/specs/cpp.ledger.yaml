@@ -1,0 +1,5 @@
+version: 1
+clauses:
+  - id: c1
+    text: A parcel label has at least five digits.
+    anchor: { file: cpp.md, headings: [], hash: e6824b8d2088c7c5d601c5862f7cee0887d552e1231a8733bda58c77e50f1dc4 }

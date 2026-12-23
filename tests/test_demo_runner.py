@@ -142,6 +142,25 @@ def test_review_page_form_holds_what_a_browser_would_send():
     assert form.fields == [("hash", "1"), ("hash", "2"), ("clause", "c1"), ("for", "c2")]
 
 
+def test_review_page_form_is_near_its_clause_and_its_own_suggestion():
+    page = press.ReviewPage("""
+        <section>A label has five digits.
+        <details>tour/label:label <form action="/a"><button>Save</button></form></details>
+        <details>label:label <form action="/a"><button>Save</button></form></details>
+        </section>
+    """)
+
+    header, source = page.forms
+    assert [text.split() for text in header.near] == [
+        ["tour/label:label", "Save"],
+        ["A", "label", "has", "five", "digits."],
+    ]
+    assert [text.split() for text in source.near] == [
+        ["label:label", "Save"],
+        ["A", "label", "has", "five", "digits."],
+    ]
+
+
 def test_new_copy_is_a_committed_repository_that_knows_its_demo(shipping_copy):
     assert demo_of(shipping_copy) == "shipping"
     assert (shipping_copy / "shipping.md").is_file()

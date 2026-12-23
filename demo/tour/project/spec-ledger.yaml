@@ -1,2 +1,3 @@
 specs: [specs/*.md]
-source_roots: [py, ts, go]
+source_roots: [py, ts, go, cpp/include, cpp/src, src/main/java, src/main/kotlin]
+limits: { process_seconds: 300 } # Gradle compiles the project inside the container

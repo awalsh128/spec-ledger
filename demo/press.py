@@ -3,8 +3,8 @@
 Usage: uv run python demo/press.py COPY BUTTON [--near TEXT] [NAME=VALUE ...]
 
 It starts `spec-ledger review`, finds the one form with that button, sends it and stops the page. When several
-have it, --near picks the one whose part of the page holds that text. NAME=VALUE fills a box or choice of the
-form; every other field is sent as the page shows it.
+have it, --near picks the one whose clause, or whose suggested function, holds that text. NAME=VALUE fills a
+box or choice of the form; every other field is sent as the page shows it.
 
 It refuses any folder that demo/run.py did not make. On a real project, what these buttons write is yours to
 decide on the page.
@@ -26,6 +26,7 @@ from demo_copy import demo_of
 from spec_ledger.review.links import REVIEW_URL_PREFIX
 
 VIEWS = ("/clauses", "/questions", "/", "/setup")
+BLOCKS = ("section", "details")  # a clause, and one suggested function inside it
 
 
 class CannotPress(Exception):
@@ -34,15 +35,23 @@ class CannotPress(Exception):
 
 @dataclass
 class Form:
-    """A form as the page shows it, with the text of the section it is in."""
+    """A form as the page shows it, with the texts it sits under."""
 
     action: str  # where it is sent
     button: str = ""
     fields: list[tuple[str, str]] = field(default_factory=list)  # in order; a name can come more than once
-    around: str = ""
+    near: list[str] = field(default_factory=list)  # the text of each block it is in, inner first
 
     def names(self) -> set[str]:
         return {name for name, _ in self.fields}
+
+
+@dataclass
+class Block:
+    """An open part of the page. Its text leaves out that of the blocks inside it."""
+
+    forms_before: int
+    text: str = ""
 
 
 class ReviewPage(HTMLParser):
@@ -54,18 +63,16 @@ class ReviewPage(HTMLParser):
         self.message = ""
         self._inside = ""  # the tag whose text comes next
         self._field = ""  # the name of the open select or textarea
-        self._section: list[Form] = []  # the forms of the open section
-        self._text = ""  # its text so far
+        self._open: list[Block] = []  # inner last
         self.feed(html)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self._inside = tag
         attributes = {name: value or "" for name, value in attrs}  # a bare attribute has no value
-        if tag == "section":
-            self._section, self._text = [], ""
+        if tag in BLOCKS:
+            self._open.append(Block(len(self.forms)))
         elif tag == "form":
             self.forms.append(Form(attributes["action"]))
-            self._section.append(self.forms[-1])
         elif tag == "input" and (attributes.get("type") != "checkbox" or "checked" in attributes):
             self.forms[-1].fields.append((attributes["name"], attributes.get("value", "")))
         elif tag in ("select", "textarea"):
@@ -75,13 +82,14 @@ class ReviewPage(HTMLParser):
 
     def handle_endtag(self, tag: str) -> None:
         self._inside = ""
-        if tag == "section":
-            for form in self._section:
-                form.around = self._text
-            self._section = []
+        if tag in BLOCKS:
+            block = self._open.pop()
+            for form in self.forms[block.forms_before :]:
+                form.near.append(block.text)
 
     def handle_data(self, data: str) -> None:
-        self._text += data
+        if self._open:
+            self._open[-1].text += data
         if self._inside == "button":
             self.forms[-1].button += data
         elif self._inside in ("selected option", "textarea"):
@@ -108,7 +116,11 @@ def review_page(root: Path) -> Iterator[str]:
 def press(address: str, button: str, near: str, filled: dict[str, str]) -> str:
     """Send the one form with this button, and give the page's message. Raises CannotPress."""
     forms = [form for view in VIEWS for form in _read(urllib.parse.urljoin(address, view), address).forms]
-    found = [form for form in forms if form.button == button and near in form.around]
+    found = [
+        form
+        for form in forms
+        if form.button == button and (not near or any(near in text for text in form.near))
+    ]
     if len(found) != 1:
         buttons = ", ".join(sorted({form.button for form in forms})) or "none"
         where = f" near {near!r}" if near else ""

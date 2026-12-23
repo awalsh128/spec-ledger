@@ -554,11 +554,17 @@ drops it.
 The list is fixed in the code. A project's file can name an agent on it, never an image or a command: a cloned
 project could otherwise send the person's sign-in to something else.
 
-| Agent              | State                                 | What a search says about tools |
-| ------------------ | ------------------------------------- | ------------------------------ |
-| Claude Code        | Built; passes isolation checks 1 to 8 | "off as reported by the CLI"   |
-| GitHub Copilot CLI | Decided, not built                    | Set when it is built           |
-| OpenAI Codex CLI   | Decided, not built                    | Set when it is built           |
+| Agent              | State                                                                    | What a search says about tools |
+| ------------------ | ------------------------------------------------------------------------ | ------------------------------ |
+| Claude Code        | Built; passes isolation checks 1 to 8                                    | "off as reported by the CLI"   |
+| GitHub Copilot CLI | Built; passes isolation checks 1 to 8; not yet tried with a real account | "off as counted by the CLI"    |
+| OpenAI Codex CLI   | Decided, not built                                                       | Set when it is built           |
+
+The owner has no Copilot account, so nobody has run the checks that need one. Until someone does, `doctor`,
+`init`, `search` and the help text of `--agent` say "not yet tried with a real account". It is a label, not a
+block.
+
+Copilot needs a model named, in the `sampler` section or with `--model`.
 
 One module runs every agent, so the container rules below are written once. An agent adds only its package and
 version, login directory, options and the function that reads its output. Each agent has its own image and its
@@ -576,6 +582,10 @@ own login volume, so a login is only ever mounted beside the CLI it belongs to.
   text lists `claude setup-token`, which sets up a long-lived token and requires a subscription. Whether that
   token signs in a CLI inside a container, how it is passed and what other account types need are unchecked.
   The tool writes the credential to no ledger, cache or log.
+- **Copilot's sign-in.** Copilot saves every chat beside its login, and no option against it was found in its
+  help text. A session therefore mounts the volume read-only and copies only `config.json`, the file its help
+  text names for the token, into the container. The chats go with the container. Whether that one file is
+  enough to sign in is unchecked, and so is whether the token expires.
 - **Network.** Needed to reach the model provider. The design does not limit it to the provider.
 - **Apart from the run container.** Candidate and repository code never run in a container that has network
   access or the credential.
@@ -586,8 +596,8 @@ Whether this works at all is the first thing to check ([Build order](#build-orde
 ### Isolation checks for each agent
 
 An agent is called supported only once all of these pass on its pinned version. None has the full list yet.
-Claude Code 2.1.337 passes 1 to 8. An earlier throwaway test covered parts of 9 and 11 for it
-([Build order](#build-order)).
+Claude Code 2.1.337 and GitHub Copilot CLI 1.0.129 pass 1 to 8. An earlier throwaway test covered parts of 9
+and 11 for it ([Build order](#build-order)).
 
 Checks 1 to 8 need no sign-in. They run in the test suite (`tests/ambiguity/test_isolation_checks.py`): the
 real CLI, in its real container, holds a made-up key and talks to a fake model server on a network with no way
@@ -600,9 +610,11 @@ out.
    off.
 5. When the fake server asks for a tool call, the output shows it and the candidate is discarded.
 6. Instruction files planted in the working and login directories do not reach the request.
-7. The prompt arrives unchanged, and no file it names is read. Spec text can hold `@path`, which Claude Code
-   expands into the file's contents even with every tool off, and without showing a tool call. Unless that is
-   turned off, a spec could name the login's own credential file.
+7. The prompt arrives unchanged, and the contents of no file it names are sent. Spec text can hold `@path`,
+   which Claude Code expands into the file's contents even with every tool off, and without showing a tool
+   call. Unless that is turned off, a spec could name the login's own credential file. Copilot wraps the
+   prompt: it adds the time before it, and after it the path and line count of each file it names, never the
+   contents. The container holds none of the repository's files, so this says nothing about the project.
 8. A session that times out leaves no container running.
 
 Checks 9 to 13 need a sign-in, so the owner runs them.
@@ -646,8 +658,24 @@ no container run was tried.
 | A stricter mode                     | `--bare` also skips memory, but accepts only an API key or key helper, which loses the point of using the user's CLI sign-in                                                                                                                                         |
 | A token for non-interactive sign-in | `setup-token`, for subscribers                                                                                                                                                                                                                                       |
 
-Whether the session log lists the tools available and every call made is unchecked. The throwaway test checks
-it before any search result is shown to a user, and build step 4 checks it again.
+GitHub Copilot CLI 1.0.129 was run on 2026-12-23 against the fake model server, with a made-up key on a closed
+network:
+
+| Need                     | What it does                                                                                                                                                                                                                  |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Non-interactive use      | Reads the prompt on standard input; `--output-format=json` prints one event per line                                                                                                                                          |
+| No tools                 | `--available-tools=` with nothing after it. The request then holds no tools                                                                                                                                                   |
+| No MCP servers           | `--disable-builtin-mcps`. The volume's own server list is not copied into the session                                                                                                                                         |
+| Instruction files off    | `--no-custom-instructions`                                                                                                                                                                                                    |
+| Proof that tools are off | The printed events do not say. The chat it saves records, for each model call, how many tools were offered: 0 with these options, 1 with one tool on, 23 with all. The image's wrapper prints those records after the session |
+| No update, no telemetry  | `--no-auto-update` and `--disable-client-telemetry`, which does not affect server-side telemetry                                                                                                                              |
+
+A session with no such count is refused, and any kind of event the reader does not know counts as a tool. A
+real account may add kinds that the fake server never caused. That would lose good candidates rather than keep
+bad ones.
+
+Whether Claude Code's session log lists the tools available and every call made is unchecked. The throwaway
+test checks it before any search result is shown to a user, and build step 4 checks it again.
 
 ### Settings, reproducibility and cost
 

@@ -12,7 +12,14 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.ambiguity.agents import AGENTS, DEFAULT_AGENT, AgentSampler, agent_named, choose_agent
+from spec_ledger.ambiguity.agents import (
+    AGENTS,
+    DEFAULT_AGENT,
+    AgentSampler,
+    agent_named,
+    caveats,
+    choose_agent,
+)
 from spec_ledger.ambiguity.sampler import Sampler
 from spec_ledger.ambiguity.sampling_container import AgentCli, build_image
 from spec_ledger.ambiguity.search import CANDIDATES, COMPLETED, SearchResult, search_project, searchable
@@ -74,7 +81,9 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     search.add_argument("project", nargs="?", type=Path, default=Path("."))
     search.add_argument("--candidates", type=int, default=CANDIDATES)
     search.add_argument("--yes", action="store_true", help="start the sessions without asking")
-    search.add_argument("--agent", choices=AGENTS, default="", help="the agent CLI to sample with")
+    search.add_argument(
+        "--agent", choices=AGENTS, default="", help=f"the agent CLI to sample with. {caveats()}"
+    )
     search.add_argument("--model", default="", help="the model the agent uses")
 
     sign_in = commands.add_parser(
@@ -440,7 +449,7 @@ def _print_written(path: Path) -> None:
     print(
         f"Wrote {path}.\nAdd this line to your agent instructions yourself:\n  {AGENT_LINE}\n"
         "`spec-ledger search`, if you run it, sends clause text and records to the model provider of "
-        f"{DEFAULT_AGENT.label}, or of the agent you choose."
+        f"{DEFAULT_AGENT.label}, or of the agent you choose. {caveats()}"
     )
 
 
@@ -493,6 +502,8 @@ def _search(
             print("Nothing to search: no clause has a confirmed binding.")
             return 1
         sessions = count * sum(not function.problem for function in functions)
+        if cli.caveat:
+            print(f"{cli.label} is {cli.caveat}.")
         print(f"A search runs up to {sessions} sessions of {cli.label}, which may count against your usage.")
         if not confirmed and input("Start them? [y/N] ").strip().lower() != "y":
             return 1

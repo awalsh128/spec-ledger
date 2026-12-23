@@ -220,3 +220,12 @@ def test_run_doctor_unknown_search_agent_fails_without_blocking(tmp_path):
     found = by_name(checks)["search agent"]
     assert found.status == "failed" and "unknown agent nobody" in found.detail
     assert not has_blocking_failure(checks)
+
+
+def test_run_doctor_untried_search_agent_says_so(tmp_path):
+    checks = run_doctor(with_sampler(tmp_path, agent="copilot"), SamplingMachine(OK), SUPPORTED)
+
+    assert "not yet tried with a real account" in by_name(checks)["GitHub Copilot CLI image"].detail
+    assert "not yet tried" not in format_checks(
+        run_doctor(with_sampler(tmp_path, agent="claude"), SamplingMachine(OK), SUPPORTED)
+    )

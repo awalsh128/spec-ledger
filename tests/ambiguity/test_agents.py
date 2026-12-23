@@ -5,7 +5,7 @@ from dataclasses import replace
 
 import pytest
 
-from spec_ledger.ambiguity.agents import AGENTS, AgentSampler, choose_agent, sign_in_command
+from spec_ledger.ambiguity.agents import AGENTS, AgentSampler, caveats, choose_agent, sign_in_command
 from spec_ledger.ambiguity.sampler import Sample
 from spec_ledger.ambiguity.sampling_container import OUTPUT_LIMIT
 from spec_ledger.config import ConfigError, SamplerChoice
@@ -139,3 +139,20 @@ def test_choose_agent_naming_another_agent_drops_the_configured_model(monkeypatc
 def test_choose_agent_unknown_agent_is_an_error_naming_the_known_ones():
     with pytest.raises(ConfigError, match="unknown agent nobody: expected one of claude"):
         choose_agent(SamplerChoice("nobody"))
+
+
+@pytest.mark.parametrize("named", ["configured", "flag"])
+def test_choose_agent_that_needs_a_model_takes_it_from_either_place(named):
+    configured = SamplerChoice("copilot", "m" if named == "configured" else "")
+
+    assert choose_agent(configured, model="m" if named == "flag" else "") == SamplerChoice("copilot", "m")
+
+
+def test_choose_agent_that_needs_a_model_without_one_is_an_error():
+    with pytest.raises(ConfigError, match="copilot needs a model"):
+        choose_agent(SamplerChoice("claude", "claude-model"), agent="copilot")
+
+
+def test_caveats_name_only_the_untried_agents():
+    assert "GitHub Copilot CLI is not yet tried with a real account." in caveats()
+    assert "Claude Code" not in caveats()

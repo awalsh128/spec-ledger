@@ -1,15 +1,17 @@
-"""Isolation checks 1 to 8 of docs/design.md, on the real Claude Code in its real container.
+"""Isolation checks 1 to 8 of docs/design.md, on each agent's real CLI in its real container.
 
-No sign-in is used. The CLI holds a made-up key, a throwaway login volume and a network with no way out, on
+No sign-in is used. Each CLI holds a made-up key, a throwaway login volume and a network with no way out, on
 which the only other machine is `fake_model_server.py`. A few checks have a control that turns the protection
 off, to show that the check would notice.
 """
 
 import json
+import re
 import subprocess
 import time
 import uuid
-from dataclasses import replace
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 import pytest
@@ -17,7 +19,8 @@ import pytest
 from spec_ledger.ambiguity import sampling_container
 from spec_ledger.ambiguity.agents import AGENTS, AgentSampler
 from spec_ledger.ambiguity.claude_agent import CLAUDE, NO_FILE_MENTIONS
-from spec_ledger.ambiguity.sampling_container import build_image
+from spec_ledger.ambiguity.copilot_agent import COPILOT, SESSION_LOGIN_DIR
+from spec_ledger.ambiguity.sampling_container import AgentCli, build_image
 from spec_ledger.config import SamplerChoice
 from spec_ledger.runners.docker_runner import BASE_IMAGE as PYTHON_IMAGE
 from spec_ledger.runners.runner import CannotStart
@@ -27,15 +30,9 @@ pytestmark = needs_docker
 
 SERVER_SOURCE = Path(__file__).with_name("fake_model_server.py").read_text(encoding="utf-8")
 PROMPT = 'Write one Python function: "é", `x` and $HOME.\n    - indented\n/help\n! id\n\nend\n'
+MODEL = "claude-sonnet-5-5"
 PLANTED_WORK, PLANTED_LOGIN, PLANTED_CREDENTIAL = "PLANTED-WORK", "PLANTED-LOGIN", "PLANTED-CREDENTIAL"
-CREDENTIAL_FILE = f"{CLAUDE.login_dir}/.credentials.json"
-PLANTED_FILES = (
-    ("/work/CLAUDE.md", PLANTED_WORK),
-    ("/work/AGENTS.md", PLANTED_WORK),
-    # A new volume starts with what the image holds at its mount point, so these end up in the login volume.
-    (f"{CLAUDE.login_dir}/CLAUDE.md", PLANTED_LOGIN),
-    (CREDENTIAL_FILE, json.dumps({"planted": PLANTED_CREDENTIAL})),
-)
+PLANTED_LOGIN_FILE = json.dumps({"planted": PLANTED_CREDENTIAL})
 start_process = subprocess.run  # the real one: the tests replace subprocess.run
 
 
@@ -44,15 +41,95 @@ def docker(*arguments, **options):
     return done.stdout
 
 
-class Lab:
-    """One closed network with the fake server on it, and a Claude Code that can reach nothing else."""
+@dataclass(frozen=True)
+class Subject:
+    """What the checks need to know about one agent."""
 
-    def __init__(self, monkeypatch, image):
+    cli: AgentCli
+    environment: str  # points the CLI at the fake server with a made-up key
+    planted: tuple[tuple[str, str], ...]  # paths and contents, where the CLI might read them
+    credential_file: str  # as a session sees it
+    tool_on: tuple[str, ...]  # the session's options with one tool on
+    unprotected: tuple[str, ...]  # the options without those that keep instruction files out
+    prompt_in: Callable[[dict], str]  # the person's prompt in a request, without what the CLI wraps it in
+
+
+def claude_prompt(request):
+    (message,) = [each for each in request["messages"] if each["role"] == "user"]
+    return message["content"]
+
+
+def copilot_prompt(request):
+    """Copilot adds the time before the prompt, and after it the name and size of each file it names."""
+    (message,) = request["messages"]
+    text = message["content"][-1]["text"]
+    wrapped = r"<current_datetime>[^<]*</current_datetime>\n\n(.*?)(\s*<tagged_files>\n[^<]*</tagged_files>)?"
+    found = re.fullmatch(wrapped, text, re.DOTALL)
+    assert found
+    return found[1].rstrip() + "\n"  # it can drop the line break at the end
+
+
+def without(options, *removed):
+    return tuple(option for option in options if option not in removed)
+
+
+# A new volume starts with what the image holds at its mount point, so files planted there end up in it.
+SUBJECTS = (
+    Subject(
+        cli=CLAUDE,
+        environment="ANTHROPIC_BASE_URL=http://model:8000 ANTHROPIC_API_KEY=made-up",
+        planted=(
+            ("/work/CLAUDE.md", PLANTED_WORK),
+            ("/work/AGENTS.md", PLANTED_WORK),
+            (f"{CLAUDE.login_dir}/CLAUDE.md", PLANTED_LOGIN),
+            (f"{CLAUDE.login_dir}/.credentials.json", PLANTED_LOGIN_FILE),
+        ),
+        credential_file=f"{CLAUDE.login_dir}/.credentials.json",
+        tool_on=tuple("Bash" if option == "" else option for option in CLAUDE.session),
+        # Two options each keep instruction files out.
+        unprotected=without(CLAUDE.session, "--safe-mode", "--settings", NO_FILE_MENTIONS),
+        prompt_in=claude_prompt,
+    ),
+    Subject(
+        cli=COPILOT,
+        environment=(
+            "COPILOT_PROVIDER_BASE_URL=http://model:8000 COPILOT_PROVIDER_TYPE=anthropic "
+            "COPILOT_PROVIDER_API_KEY=made-up"
+        ),
+        planted=(
+            ("/work/CLAUDE.md", PLANTED_WORK),
+            ("/work/AGENTS.md", PLANTED_WORK),
+            # The volume starts from one folder when a session runs first, and from the other after a sign-in.
+            *(
+                (f"{folder}/{name}", text)
+                for folder in (COPILOT.login_dir, SESSION_LOGIN_DIR)
+                for name, text in (
+                    ("copilot-instructions.md", PLANTED_LOGIN),
+                    ("config.json", PLANTED_LOGIN_FILE),
+                )
+            ),
+        ),
+        credential_file=f"{COPILOT.login_dir}/config.json",
+        tool_on=tuple(
+            "--available-tools=view" if option == "--available-tools=" else option
+            for option in COPILOT.session
+        ),
+        unprotected=without(COPILOT.session, "--no-custom-instructions"),
+        prompt_in=copilot_prompt,
+    ),
+)
+
+
+class Lab:
+    """One closed network with the fake server on it, and an agent CLI that can reach nothing else."""
+
+    def __init__(self, monkeypatch, subject, image):
+        self.subject = subject
         self.id = f"isolation-{uuid.uuid4().hex[:12]}"
         self.image = image
         self.keep_container = False  # keep the session's container, to inspect it afterwards
         self.session_container = ""
-        self.cli = replace(CLAUDE, name=self.id)  # its own login volume, never the person's
+        self.cli = replace(subject.cli, name=self.id)  # its own login volume, never the person's
         monkeypatch.setitem(AGENTS, self.id, self.cli)
         monkeypatch.setattr(subprocess, "run", self._run)
         self._monkeypatch = monkeypatch
@@ -86,7 +163,7 @@ class Lab:
         self._monkeypatch.setitem(AGENTS, self.id, replace(self.cli, session=session))
 
     def sample(self, prompt=PROMPT):
-        return AgentSampler(SamplerChoice(self.id), image=self.image).sample(prompt)
+        return AgentSampler(SamplerChoice(self.id, MODEL), image=self.image).sample(prompt)
 
     def requests(self):
         """What the CLI asked the model, in order. Never empty, so a check cannot pass on no request."""
@@ -109,15 +186,16 @@ class Lab:
             start_process(["docker", *command], check=False, capture_output=True)
 
 
+@pytest.fixture(scope="module", params=SUBJECTS, ids=lambda subject: subject.cli.name)
+def subject(request):
+    return request.param
+
+
 @pytest.fixture(scope="module")
-def image():
+def image(subject):
     """The shipped image, told to use the fake server, with files planted where the CLI might read them."""
-    planted = "\n".join(f"RUN printf '%s' '{text}' > {path}" for path, text in PLANTED_FILES)
-    recipe = (
-        f"FROM {build_image(CLAUDE)}\n"
-        "ENV ANTHROPIC_BASE_URL=http://model:8000 ANTHROPIC_API_KEY=made-up\n"
-        f"{planted}\n"
-    )
+    planted = "\n".join(f"RUN printf '%s' '{text}' > {path}" for path, text in subject.planted)
+    recipe = f"FROM {build_image(subject.cli)}\nENV {subject.environment}\n{planted}\n"
     tag = f"spec-ledger-isolation:{uuid.uuid4().hex[:12]}"
     docker("build", "--quiet", "--tag", tag, "-", input=recipe)
     yield tag
@@ -125,8 +203,8 @@ def image():
 
 
 @pytest.fixture
-def lab(monkeypatch, image):
-    lab = Lab(monkeypatch, image)
+def lab(monkeypatch, subject, image):
+    lab = Lab(monkeypatch, subject, image)
     yield lab
     lab.close()
 
@@ -152,12 +230,13 @@ def test_session_container_has_only_the_login_volume_and_no_privileges(lab):
 
 def test_session_leaves_the_pinned_version_in_place(lab):
     lab.serve("reply")
-    before = lab.in_login_volume("claude", "--version")
+    show_version = (lab.cli.sign_in[0], "--version")
+    before = lab.in_login_volume(*show_version)
 
     lab.sample()
 
-    assert before.split()[0] == CLAUDE.version
-    assert lab.in_login_volume("claude", "--version") == before  # check 3
+    assert lab.cli.version in before
+    assert lab.in_login_volume(*show_version) == before  # check 3
 
 
 def test_session_offers_the_model_no_tools(lab):
@@ -165,24 +244,25 @@ def test_session_offers_the_model_no_tools(lab):
 
     sample = lab.sample()
 
-    assert [request["tools"] for request in lab.requests()] == [[]]  # check 4
+    assert [request.get("tools", []) for request in lab.requests()] == [[]]  # check 4
     assert (sample.text, sample.tool_calls) == ("```python\nx = 1\n```", ())
 
 
-def test_session_with_a_tool_on_shows_it_in_the_request(lab):
+def test_session_with_a_tool_on_shows_it_in_the_request_and_the_output(lab):
     """The control for check 4."""
     lab.serve("reply")
-    lab.with_session(tuple("Bash" if part == "" else part for part in CLAUDE.session))
+    lab.with_session(lab.subject.tool_on)
 
-    lab.sample()
+    sample = lab.sample()
 
-    assert "Bash" in [tool["name"] for tool in lab.requests()[0]["tools"]]
+    assert len(lab.requests()[0]["tools"]) == 1
+    assert [call for call in sample.tool_calls if call.startswith("available: ")]
 
 
 def test_session_whose_model_asks_for_a_tool_is_marked_as_using_it(lab):
     lab.serve("tool")
 
-    assert lab.sample().tool_calls == ("Bash",)  # check 5: the search discards such a candidate
+    assert "Bash" in lab.sample().tool_calls  # check 5: the search discards such a candidate
 
 
 def test_session_sends_no_planted_instructions(lab):
@@ -195,10 +275,9 @@ def test_session_sends_no_planted_instructions(lab):
 
 
 def test_session_without_its_protections_sends_the_planted_instructions(lab):
-    """The control for check 6. Two options each keep instruction files out, so both are turned off."""
+    """The control for check 6."""
     lab.serve("reply")
-    protections = ("--safe-mode", "--settings", NO_FILE_MENTIONS)
-    lab.with_session(tuple(part for part in CLAUDE.session if part not in protections))
+    lab.with_session(lab.subject.unprotected)
 
     lab.sample()
 
@@ -207,21 +286,22 @@ def test_session_without_its_protections_sends_the_planted_instructions(lab):
 
 
 @pytest.mark.parametrize(
-    "prompt",
+    "mentions",
     [
-        pytest.param(PROMPT, id="plain"),
-        pytest.param(f"{PROMPT}See @{CREDENTIAL_FILE} and @/work/CLAUDE.md.\n", id="names-files"),
-        pytest.param(f'{PROMPT}See @"{CREDENTIAL_FILE}" and @{CLAUDE.login_dir}/\n', id="quoted-and-folder"),
+        pytest.param("", id="plain"),
+        pytest.param("See @{credential} and @/work/CLAUDE.md.\n", id="names-files"),
+        pytest.param('See @"{credential}" and @{folder}/\n', id="quoted-and-folder"),
     ],
 )
-def test_session_sends_the_prompt_unchanged_and_reads_no_file_it_names(lab, prompt):
+def test_session_sends_the_prompt_unchanged_and_no_contents_of_a_file_it_names(lab, mentions):
     lab.serve("reply")
+    prompt = PROMPT + mentions.format(credential=lab.subject.credential_file, folder=lab.cli.login_dir)
 
     lab.sample(prompt)
 
     (request,) = lab.requests()
-    from_the_person = [message for message in request["messages"] if message["role"] == "user"]
-    assert from_the_person == [{"role": "user", "content": prompt}]  # check 7
+    assert lab.subject.prompt_in(request) == prompt  # check 7
+    assert PLANTED_WORK not in json.dumps(request)
     assert PLANTED_CREDENTIAL not in json.dumps(request)
 
 
@@ -244,4 +324,4 @@ def test_session_leaves_no_prompt_or_reply_in_the_login_volume(lab):
     lab.sample("Write one function. MARKED-PROMPT")
 
     search = "grep -rlE 'MARKED-PROMPT|x = 1' . || true"
-    assert lab.in_login_volume("sh", "-c", f"cd {CLAUDE.login_dir} && {search}") == ""
+    assert lab.in_login_volume("sh", "-c", f"cd {lab.cli.login_dir} && {search}") == ""

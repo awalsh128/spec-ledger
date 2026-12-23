@@ -331,6 +331,30 @@ class FakeSampler:
         return Sample(f"Here it is.\n```python\n{source}```\n", self.tool_calls)
 
 
+@pytest.mark.parametrize(("agent", "times"), [("copilot", 1), ("claude", 0)])
+def test_main_search_says_once_that_an_agent_is_untried(shop, capsys, monkeypatch, agent, times):
+    monkeypatch.setattr("spec_ledger.cli.AgentSampler", lambda choice: FakeSampler(INCLUSIVE))
+    monkeypatch.setattr("builtins.input", lambda _: "n")
+
+    main(["search", str(shop), "--agent", agent, "--model", "m"])
+
+    assert capsys.readouterr().out.count("not yet tried with a real account") == times
+
+
+def test_main_places_that_offer_an_agent_say_which_is_untried(tmp_path, capsys):
+    (tmp_path / "src").mkdir()
+    (tmp_path / "a.md").write_text("Gold members get 10% off.\n", encoding="utf-8")
+
+    main(["init", str(tmp_path), "--spec", "a.md", "--source", "src"])
+    init_text = capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        main(["search", "--help"])
+    help_text = " ".join(capsys.readouterr().out.split())
+
+    for text in (init_text, help_text):
+        assert "GitHub Copilot CLI is not yet tried with a real account." in text
+
+
 def test_main_search_without_yes_shows_the_session_count_and_stops(shop, capsys, monkeypatch):
     sampler = FakeSampler(INCLUSIVE)
     monkeypatch.setattr("spec_ledger.cli.AgentSampler", lambda choice: sampler)

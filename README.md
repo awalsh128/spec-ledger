@@ -112,7 +112,7 @@ demo.
 
 Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker for `check`, `search` and
 `report`, and a [Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for
-`search`, the only agent CLI it can use for now.
+`search`. GitHub Copilot CLI can take its place, but is not yet tried with a real account.
 
 | Language   | Project needs                                                                               | Limits                                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

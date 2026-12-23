@@ -397,7 +397,9 @@ kebab-case, like GitHub's own actions (`persist-credentials` in
 - **Container tests** need Docker and skip without it. CI fails if they are skipped.
 - **Isolation checks** (`tests/ambiguity/test_isolation_checks.py`) build the sampling image, so the first run
   needs the network. They run the real agent CLI against `fake_model_server.py` with a made-up key, never a
-  sign-in. Run them after changing an agent's version or options.
+  sign-in. Run them after changing an agent's version or options. A new agent needs an entry in their
+  `SUBJECTS`. Its `caveat` stays "not yet tried with a real account" until someone has run checks 9 to 13;
+  removing that one field removes the label everywhere it is shown.
 
 Setup: `uv sync --all-extras` installs the `lsp` extra used by the language server tests.
 

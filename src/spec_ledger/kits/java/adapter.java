@@ -589,7 +589,7 @@ public class Adapter {
         };
     }
 
-    /** Tags a value with a text type, after checking it is text the type allows. */
+    /** Tags a value with a text type, after checking it is text. The core judges a decimal or a date. */
     private static Map<String, Object> tagText(String type, Object value) {
         return tagText(type, value, null);
     }

@@ -186,6 +186,19 @@ def test_two_runners_of_one_project_compile_it_once(jvm_project, monkeypatch):
     assert len([command for command in commands if not is_compile(command)]) == 2
 
 
+def test_run_batch_whose_every_reply_is_cannot_start_does_not_start(jvm_project, monkeypatch):
+    # The C++ and Go adapters answer each request of a batch; the others stop at the first.
+    refusal = b'{"cannot_start": "function is overloaded"}\n'
+    fake_docker(
+        monkeypatch,
+        lambda command: (0, b"" if is_compile(command) else f"{STARTED}\n".encode() + refusal * 2),
+    )
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+
+    with runner, pytest.raises(CannotStart, match="function is overloaded"):
+        runner.run(["{}", "{}"], Seeds(random=1, hash=1))
+
+
 def test_a_compile_past_its_time_limit_says_so(jvm_project, monkeypatch):
     fake_docker(monkeypatch, lambda command: (0, b"", b""))
     runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())

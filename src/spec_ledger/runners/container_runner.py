@@ -48,13 +48,17 @@ def decode(encoded):
     if kind == "dict":
         return {name: decode(item) for name, item in value.items()}
     readers = {
+        "bool": bool,
+        "str": str,
         "int": int,
         "decimal": decimal.Decimal,
         "float": float,
         "date": datetime.date.fromisoformat,
         "datetime": datetime.datetime.fromisoformat,
     }
-    return readers.get(kind, lambda same: same)(value)
+    if kind not in readers:
+        raise TypeError(f"unknown value type {kind}")
+    return readers[kind](value)
 
 
 def encode(value):

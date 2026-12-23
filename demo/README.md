@@ -20,7 +20,7 @@ The same loop, on a spec written in each framework's own layout and format:
 
 What happens after a clause passes, on this same project, is in [the life of a clause](life/README.md): the other ways to answer, a wrong example, a code change, a spec change and a sentence that comes and goes.
 
-What a binding can hold beyond whole numbers, in Python, TypeScript and Go, is in [the tour of the languages](tour/README.md): a method, an async function, decimals, choices, optional values, lists, records and errors.
+What a binding can hold beyond whole numbers, in Python, TypeScript, Go, Java, Kotlin and C++, is in [the tour of the languages](tour/README.md): a method, an async function, decimals, choices, optional values, lists, records and errors.
 
 This folder is outside the package. CI runs every command below and compares what it prints. Run everything from the repository root.
 
@@ -134,7 +134,40 @@ In the printed output, `...` stands for text left out.
    shipping.md c1: example-verified: 2 of 2 examples at ...; sources: 1 human, 1 from an answer; ...; search: searched before records changed ...
    ```
 
+## 🗺️ Where to see each feature
+
+| Feature | See it in |
+| --- | --- |
+| `doctor`, `read`, `bind`, `check`, `search`, `report` | This page |
+| `init --detect`, `binding-hash` | [Kiro](kiro/README.md), [Spec Kit](spec-kit/README.md), [OpenSpec](openspec/README.md) |
+| `start --yes --json`, `check --strict`, `report --fresh --json` | [Life of a clause](life/README.md) |
+| Choosing another agent for `search` | [Life of a clause](life/README.md), declined before a session starts |
+| Python, TypeScript, Go, Java, Kotlin and C++ | [Tour](tour/README.md) |
+| Decimals, text, choices, optional values, lists, records, declared errors | [Tour](tour/README.md) |
+| Invariants | [Kiro](kiro/README.md), [Spec Kit](spec-kit/README.md), [Tour](tour/README.md) |
+| Page: confirm a binding, pick a reading | This page |
+| Page: save a binding | [Tour](tour/README.md) |
+| Page: add an example | [Life of a clause](life/README.md), [Tour](tour/README.md) |
+| Page: accept or discard a clause, every other answer, take an answer back, "was meant to go" | [Life of a clause](life/README.md) |
+| Statuses `ambiguous`, `example-verified` | This page |
+| Status `property-checked` | [Kiro](kiro/README.md), [Spec Kit](spec-kit/README.md), [Tour](tour/README.md) |
+| Statuses `unchecked`, `human-confirmed`, `failing`, `source changed`, `orphaned` | [Life of a clause](life/README.md) |
+| The failures file, a stale answer | [Life of a clause](life/README.md) |
+
+These have no demo here. CI checks some of them on their own test projects:
+
+| Feature | Where it is | What CI does |
+| --- | --- | --- |
+| VS Code | [`editors/vscode`](../editors/vscode/README.md) | Runs its integration suite (`vscode` job) |
+| Neovim, Emacs | [`editors/neovim`](../editors/neovim/README.md), [`editors/emacs`](../editors/emacs/README.md) | Runs each against the server (`editors` job) |
+| JetBrains IDEs, Zed | [`editors/jetbrains`](../editors/jetbrains/README.md), [`editors/zed`](../editors/zed/README.md) | Builds and unit tests them (`jetbrains` and `zed` jobs) |
+| Helix, Sublime Text | [`editors/helix`](../editors/helix/README.md), [`editors/sublime`](../editors/sublime/README.md) | Nothing |
+| GitHub Action | [User guide](../docs/user-guide.md#-using-it-in-ci) | Runs it on [failing projects](../action/test/fixtures) (`action-on-a-failing-project` job) |
+| Standalone binary | [`tests/test_binary.py`](../tests/test_binary.py) | Builds and tests it on four platforms (`binary` job) |
+
 ## 🚧 Not covered
 
 - The real sampler: it needs the sampling image built and a one-time sign-in inside it, and this demo does not use it.
-- Projects with third-party dependencies: this one has none.
+- Projects with third-party dependencies: no demo has any.
+- Float, date and date-time values.
+- Moving a spec and resolving a merge conflict: see the [user guide](../docs/user-guide.md#renaming-or-moving-a-spec).

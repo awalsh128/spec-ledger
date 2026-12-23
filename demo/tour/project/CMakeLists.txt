@@ -1,0 +1,5 @@
+cmake_minimum_required(VERSION 3.20)
+project(tour LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 20)
+add_library(tour cpp/src/label.cpp)
+target_include_directories(tour PUBLIC cpp/include)

@@ -1,0 +1,17 @@
+version: 1
+clauses:
+  - id: c1
+    text: Only the first two tags are shown.
+    anchor: { file: java.md, headings: [], hash: 594058cba59520f87ae3eba5fe882127a37320ec4a82b913dc79e72bfbc0dc41 }
+    binding:
+      call: tour.Tags:firstTwo
+      inputs:
+        tags: { type: list, items: { type: str } }
+      outputs:
+        shown: { type: list, items: { type: str } }
+      errors: []
+examples:
+  - { id: e1, clause: c1, given: { tags: [new, sale, local] }, expect: { shown: [new, sale] }, source: human }
+  - { id: e2, clause: c1, given: { tags: [new] }, expect: { shown: [new] }, source: human }
+invariants:
+  - { id: i1, clause: c1, text: "len(shown) <= 2" }

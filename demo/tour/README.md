@@ -1,12 +1,15 @@
 # Demo: a tour of the languages
 
-One project with code in Python, TypeScript and Go, and a small spec for each. The [first demo](../README.md) uses whole numbers only. This one shows what else a binding can hold: a method and its constructor, an async function, decimals, choices, optional values, lists, records and declared errors.
+One project with code in Python, TypeScript, Go, Java, Kotlin and C++, and a small spec for each. The [first demo](../README.md) uses whole numbers only. This one shows what else a binding can hold: a method and its constructor, an async function, decimals, choices, optional values, lists, records and declared errors.
 
 | Language | Spec | Code | Shows |
 | --- | --- | --- | --- |
 | Python | `specs/python.md` | `py/booking/refunds.py` | A method with a constructor, an async function, `decimal`, `enum`, `optional`, a declared error, an invariant |
 | TypeScript | `specs/typescript.md` | `ts/cart.ts` | A `list` of `record`, an invariant |
 | Go | `specs/go.md` | `go/rooms/rooms.go` | An `optional` pointer, a struct result, a declared error |
+| Java | `specs/java.md` | `src/main/java/tour/Tags.java` | A `list` in and out, an invariant on its length; built with Gradle |
+| Kotlin | `specs/kotlin.md` | `src/main/kotlin/tour/Seat.kt` | A data class as a `record`, a nullable `optional`; built with Gradle |
+| C++ | `specs/cpp.md` | `cpp/include/tour/label.h`, `cpp/src/label.cpp` | A function declared in a header; built with CMake |
 
 What each language supports is in the user guide, under [What can be bound](../../docs/user-guide.md#what-can-be-bound).
 
@@ -14,7 +17,7 @@ CI runs every command below and compares what it prints. Run everything from the
 
 ## 🧰 Needs
 
-Python 3.12+, uv (`uv sync` once), git, Perl (to edit a file from the command line) and **Docker running**. You do not need Node or Go: each language runs in its own image. You download those images once, in the first step below. The Go one is about 0.8 GB.
+Python 3.12+, uv (`uv sync` once), git, Perl (to edit a file from the command line) and **Docker running**. You do not need Node, Go, a JDK or a C++ compiler: each language runs in its own image. You download those images once, in the first step below, and the first check builds the project's own on top. Together they take several GB of disk; the C++ one is the largest, at about 1.6 GB.
 
 > [!TIP]
 > To see one language only, pull its image, follow its section and skip the others. Code whose binding is not confirmed does not run.
@@ -27,7 +30,7 @@ Run all of it with `uv run python demo/run.py tour`, or step by step as below. T
 D=$(uv run python demo/run.py tour --new)
 ```
 
-In the printed output, `...` stands for text left out. Where a step is a button, the command presses it for you; `--near` picks the clause. To press it yourself, start the page with `uv run spec-ledger review "$D"` and open **Clauses**.
+In the printed output, `...` stands for text left out. Where a step is a button, the command presses it for you; `--near` picks the clause, or one of the functions the page suggests for it. To press it yourself, start the page with `uv run spec-ledger review "$D"` and open **Clauses**.
 
 `doctor` finds the languages in the project and checks that each one's image is here. For one that is missing, it prints the `docker pull` command that gets it. This runs those commands for you:
 
@@ -43,6 +46,9 @@ uv run spec-ledger doctor "$D"
 ```
 ...
 ok      TypeScript image: node@sha256:... is present
+ok      Java image: eclipse-temurin@sha256:... is present
+ok      Kotlin image: eclipse-temurin@sha256:... is present
+ok      C++ image: gcc@sha256:... is present
 ok      Go image: golang@sha256:... is present
 ```
 
@@ -184,16 +190,108 @@ examples:
 Confirm binding: Written. Review the change and commit it.
 ```
 
+### Java
+
+Java is bound by its class: `tour.Tags:firstTwo` is the static method `firstTwo` of `tour.Tags`. The project's own Gradle wrapper compiles it, inside the container:
+
+```sh
+grep -A 7 'binding:' "$D/specs/java.ledger.yaml"
+uv run python demo/press.py "$D" "Confirm binding" --near "first two tags"
+```
+```
+    binding:
+      call: tour.Tags:firstTwo
+      inputs:
+        tags: { type: list, items: { type: str } }
+      outputs:
+        shown: { type: list, items: { type: str } }
+      errors: []
+examples:
+Confirm binding: Written. Review the change and commit it.
+```
+
+### Kotlin
+
+A top-level Kotlin function belongs to a class named after its file, so `nextSeat` in `Seat.kt` is `tour.SeatKt:nextSeat`. The data class goes in as a record and comes back as one output for each field. `Int?` is an optional:
+
+```sh
+grep -A 13 'binding:' "$D/specs/kotlin.ledger.yaml"
+uv run python demo/press.py "$D" "Confirm binding" --near "The next seat"
+```
+```
+    binding:
+      call: tour.SeatKt:nextSeat
+      inputs:
+        seat:
+          type: record
+          fields:
+            row: { type: int, min: 1, max: 40 }
+            window: { type: bool }
+        skip: { type: optional, of: { type: int, min: 1, max: 5 } }
+      outputs:
+        row: { type: int }
+        window: { type: bool }
+      errors: []
+examples:
+Confirm binding: Written. Review the change and commit it.
+```
+
+### C++
+
+A C++ function is bound by the header that declares it, so `tour/label:label` is `label` in `tour/label.h`. The project's `CMakeLists.txt` builds the library it links against:
+
+```sh
+uv run spec-ledger bind tour/label:label "$D"
+```
+```yaml
+binding:
+  call: tour/label:label
+  inputs:   # add the domain: min, max, values
+    number: { type: int }
+  outputs:
+    result: { type: str }   # name each output field
+  errors: []
+```
+
+This clause has no binding yet either, and its types fit the page's form. The page suggests the function twice, from the header and from the source file. Take the header's:
+
+```sh
+uv run python demo/press.py "$D" "Save binding (unconfirmed)" --near "tour/label:label" \
+  in.number.min=0 in.number.max=200000 out.0.name=text
+uv run python demo/press.py "$D" "Confirm binding" --near "parcel label"
+uv run python demo/press.py "$D" "Write the example, then run it" --near "parcel label" \
+  given.number=42 expect.text=00042
+```
+```
+Save binding (unconfirmed): Written. Review the change and commit it.
+Confirm binding: Written. Review the change and commit it.
+Write the example, then run it: Example e1 written as typed; running it once: pass. ...
+```
+
+Add an invariant for every other number:
+
+```sh
+cat >> "$D/specs/cpp.ledger.yaml" <<'END'
+invariants:
+  - { id: i1, clause: c1, text: "len(text) >= 5" }
+END
+```
+
 ### Check them together
 
-One check covers every language, each in its own container. `--strict` also fails if a clause was left out:
+One check covers every language, each in its own container. This takes a minute or more the first time. `--strict` also fails if a clause was left out:
 
 ```sh
 uv run spec-ledger check --strict "$D"
 ```
 ```
 Results of this run. For the trust status of each clause, run report.
+specs/cpp.md c1: pass  1 of 1 examples
+    invariants: pass  i1: 200 cases, 0 refused
 specs/go.md c1: pass  2 of 2 examples
+specs/java.md c1: pass  2 of 2 examples
+    invariants: pass  i1: 200 cases, 0 refused
+specs/kotlin.md c1: pass  2 of 2 examples
 specs/python.md c1: pass  2 of 2 examples
     invariants: pass  i1: ... cases, ... refused
 specs/python.md c2: pass  2 of 2 examples
@@ -201,14 +299,17 @@ specs/typescript.md c1: pass  1 of 1 examples
     invariants: pass  i1: 200 cases, 0 refused
 ```
 
-Commit the records and see the status of each clause. The two with an invariant are `property-checked`:
+Commit the records and see the status of each clause. The ones with an invariant are `property-checked`:
 
 ```sh
 git -C "$D" add --all && git -C "$D" commit --quiet --message "Bind and check every clause"
 uv run spec-ledger report "$D"
 ```
 ```
+specs/cpp.md c1: property-checked: i1: 200 cases, 0 refused at ...; 1 examples; ...
 specs/go.md c1: example-verified: 2 of 2 examples at ...
+specs/java.md c1: property-checked: i1: 200 cases, 0 refused at ...; 2 examples; ...
+specs/kotlin.md c1: example-verified: 2 of 2 examples at ...
 specs/python.md c1: property-checked: i1: ... cases, ... refused at ...; 2 examples; ...
 specs/python.md c2: example-verified: 2 of 2 examples at ...
 specs/typescript.md c1: property-checked: i1: 200 cases, 0 refused at ...; 1 examples; ...
@@ -224,7 +325,12 @@ uv run spec-ledger check "$D" || echo "exit $?"
 ```
 ```
 Results of this run. For the trust status of each clause, run report.
+specs/cpp.md c1: pass  1 of 1 examples
+    invariants: pass  i1: 200 cases, 0 refused
 specs/go.md c1: pass  2 of 2 examples
+specs/java.md c1: pass  2 of 2 examples
+    invariants: pass  i1: 200 cases, 0 refused
+specs/kotlin.md c1: pass  2 of 2 examples
 specs/python.md c1: pass  2 of 2 examples
     invariants: pass  i1: ... cases, ... refused
 specs/python.md c2: pass  2 of 2 examples

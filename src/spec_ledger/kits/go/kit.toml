@@ -3,6 +3,7 @@
 #
 # module_is_folder: a binding names a package by its folder, so `internal/rates:Doubled` is a function in any
 #                   file of internal/rates, and `.` is the package in the source root itself.
+# build_file: without it at the top of the project nothing builds, and its module line names every import.
 # not_modules: files that are never drafted or suggested.
 # build: the image's dependency step, run with network: the modules go.mod names, unless vendor/ has them. A
 #        go.mod this Go cannot read is left for the compile step, which reports why. A failed download prints
@@ -18,6 +19,7 @@ source_roots = []
 module_is_folder = true
 module_separator = "/"
 not_modules = ["*_test.go", "vendor/*"]
+build_file = "go.mod"
 dependency_files = ["go.mod", "go.sum", "vendor/**/*"]
 build = "if [ ! -d vendor ] && go list -m > /dev/null 2>&1 && ! go mod download 2> /tmp/download.log; then cat /tmp/download.log; sed -n '/go: downloading/d; /go: /{s/^/spec-ledger: /p;q;}' /tmp/download.log; exit 1; fi && chmod -R a+rX /run/spec-ledger"
 compile = "sh /run/spec-ledger/kit/compile.sh"

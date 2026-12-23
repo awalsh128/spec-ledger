@@ -331,7 +331,7 @@ class FakeSampler:
         return Sample(f"Here it is.\n```python\n{source}```\n", self.tool_calls)
 
 
-@pytest.mark.parametrize(("agent", "times"), [("copilot", 1), ("claude", 0)])
+@pytest.mark.parametrize(("agent", "times"), [("copilot", 1), ("codex", 1), ("claude", 0)])
 def test_main_search_says_once_that_an_agent_is_untried(shop, capsys, monkeypatch, agent, times):
     monkeypatch.setattr("spec_ledger.cli.AgentSampler", lambda choice: FakeSampler(INCLUSIVE))
     monkeypatch.setattr("builtins.input", lambda _: "n")
@@ -352,7 +352,8 @@ def test_main_places_that_offer_an_agent_say_which_is_untried(tmp_path, capsys):
     help_text = " ".join(capsys.readouterr().out.split())
 
     for text in (init_text, help_text):
-        assert "GitHub Copilot CLI is not yet tried with a real account." in text
+        for label in ("GitHub Copilot CLI", "Codex CLI"):
+            assert f"{label} is not yet tried with a real account." in text
 
 
 def test_main_search_without_yes_shows_the_session_count_and_stops(shop, capsys, monkeypatch):

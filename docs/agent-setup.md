@@ -259,8 +259,9 @@ image and prints the command for the person to run themselves:
 spec-ledger sign-in
 ```
 
-The other choice is GitHub Copilot CLI: add `--agent copilot`, and for `search` also `--model`. It is not yet
-tried with a real account, so tell the person that before they choose it.
+The other choices are GitHub Copilot CLI (`--agent copilot`) and OpenAI Codex CLI (`--agent codex`). For
+`search`, both also need `--model`. They are not yet tried with a real account, so tell the person that before
+they choose one.
 
 `search` prints the same sign-in command when it cannot start a session. Run `search` only with the person's
 OK, and pass `--yes` only then. Its questions are answered on the page's Questions view, by the person. The

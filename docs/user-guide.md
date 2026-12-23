@@ -112,10 +112,10 @@ no `.gitignore` entry to add.
 
 > [!TIP] For agents and CI: `spec-ledger start --yes --json` runs `doctor`, writes the detected configuration,
 > runs `check` and prints `{"ok": ..., "steps": [{"name", "status"}], "results": {...}}`, plus `doctor_checks`
-> with each fix when `doctor` blocks. Like `check`, it exits 1 when a clause failed; `ok` means the steps ran
-> and nothing failed, not that every clause is verified (read `results`, or run `report`). It never accepts a
-> clause, binds, confirms, adds an example or answers, and no flag makes it. Without `--yes`, `--json` refuses
-> to write a configuration.
+> with each fix when `doctor` blocks. Like `check`, it exits 1 when a clause failed or a failure is
+> outstanding; `ok` means the steps ran and nothing failed, not that every clause is verified (read `results`,
+> or run `report`). It never accepts a clause, binds, confirms, adds an example or answers, and no flag makes
+> it. Without `--yes`, `--json` refuses to write a configuration.
 
 > [!TIP] 🤖 To have your coding agent do the setup, tell it: _Read
 > https://github.com/awalsh128/spec-ledger/blob/main/docs/agent-setup.md and set up spec-ledger in this

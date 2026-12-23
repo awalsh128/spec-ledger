@@ -65,6 +65,14 @@ def check_project(
     return checks
 
 
+def checked_count(checks: list[ClauseCheck]) -> int:
+    """How many clauses had a check run. The line for a spec with no clause to check does not count."""
+    return sum(
+        check.clause != "-" and bool(check.result or (check.properties and check.properties.result))
+        for check in checks
+    )
+
+
 def _check_readable_spec(
     root: Path,
     spec: str,

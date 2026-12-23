@@ -14,26 +14,34 @@ from pygls.lsp.server import LanguageServer
 
 from spec_ledger.config import CONFIG_NAME, ConfigError, load_config
 from spec_ledger.judging.report import Report, report_project
+from spec_ledger.kits import shipped_kits
 from spec_ledger.lsp import view
 from spec_ledger.lsp.review_page import ReviewPage
+from spec_ledger.runners.docker_runner import DEPENDENCY_FILES
 from spec_ledger.spec.ledger import LedgerError, ledger_path, load_ledger
 from spec_ledger.spec.reader import ClauseEdit, edit_changes
 from spec_ledger.store import STATE_DIR
 
 NAME = "spec-ledger"
 REFRESH_DELAY = 1.0  # seconds to wait for more file events before reporting again
-WATCHED = (
+RECORDS = (
     CONFIG_NAME,
     "**/*.md",
     "**/*.ledger.yaml",
     "**/*.failures.yaml",
     f"{STATE_DIR}/evidence.yaml",
     f"{STATE_DIR}/searches.json",
-    "**/*.py",
-    "**/pyproject.toml",
-    "**/requirements*.txt",
-    "**/uv.lock",
 )
+
+
+def watched_patterns() -> list[str]:
+    """The files whose change can change a status: the records, and each kit's code and dependency files."""
+    patterns = set()
+    for kit in shipped_kits():
+        patterns.update(f"**/*{extension}" for extension in kit.extensions)
+        dependencies = kit.dependency_files or DEPENDENCY_FILES
+        patterns.update(f"**/{pattern.removeprefix('**/')}" for pattern in dependencies)
+    return [*RECORDS, *sorted(patterns)]
 
 
 class SpecLedgerServer(LanguageServer):
@@ -120,7 +128,7 @@ server = SpecLedgerServer()
 
 @server.feature(types.INITIALIZED)
 async def initialized(ls: SpecLedgerServer, params: types.InitializedParams) -> None:
-    watchers = [types.FileSystemWatcher(glob_pattern=pattern) for pattern in WATCHED]
+    watchers = [types.FileSystemWatcher(glob_pattern=pattern) for pattern in watched_patterns()]
     registration = types.Registration(
         id="spec-ledger-files",
         method=types.WORKSPACE_DID_CHANGE_WATCHED_FILES,

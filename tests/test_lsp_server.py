@@ -1,8 +1,14 @@
 """How the language server maps an editor's document to a configured spec."""
 
-import pytest
+import asyncio
+from pathlib import PurePosixPath
+from types import SimpleNamespace
+from typing import Any
 
-from spec_ledger.lsp.server import spec_at
+import pytest
+from lsprotocol import types
+
+from spec_ledger.lsp.server import initialized, spec_at
 
 CONFIG = "specs: [pricing.md, specs/a b.md]\nsource_roots: [src]\n"
 
@@ -54,3 +60,34 @@ def test_spec_at_project_without_a_readable_configuration_is_none(tmp_path):
     spec = spec_at(tmp_path, (tmp_path / "pricing.md").as_uri())
 
     assert spec is None
+
+
+class _WatchingClient:
+    """Stands in for the server and its editor: takes file watchers and keeps the patterns asked for."""
+
+    def __init__(self):
+        watched = SimpleNamespace(dynamic_registration=True)
+        self.client_capabilities = SimpleNamespace(
+            workspace=SimpleNamespace(did_change_watched_files=watched)
+        )
+        self.patterns = []
+
+    def client_register_capability(self, params):
+        for registration in params.registrations:
+            self.patterns += [watcher.glob_pattern for watcher in registration.register_options.watchers]
+
+    def schedule_refresh(self, delay):
+        pass
+
+
+@pytest.mark.parametrize(
+    "changed",
+    ["src/a.py", "src/a.ts", "src/A.java", "src/A.kt", "src/a.go", "src/a.hpp", "src/a.cc"]
+    + ["requirements-dev.txt", "package.json", "app/build.gradle.kts", "go.mod", "lib/CMakeLists.txt"],
+)
+def test_initialized_asks_the_editor_to_watch_the_code_of_every_kit(changed):
+    client: Any = _WatchingClient()
+
+    asyncio.run(initialized(client, types.InitializedParams()))
+
+    assert any(PurePosixPath("/project", changed).match(each) for each in client.patterns)

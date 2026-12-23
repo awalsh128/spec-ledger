@@ -1,14 +1,16 @@
 """Presses a button on the review page of a demo copy, as a click in the browser would.
 
-Usage: uv run python demo/press.py COPY BUTTON [NAME=VALUE ...]
+Usage: uv run python demo/press.py COPY BUTTON [--near TEXT] [NAME=VALUE ...]
 
-It starts `spec-ledger review`, finds the one form with that button, sends it and stops the page. NAME=VALUE
-fills a box or choice of that form; every other field is sent as the page shows it.
+It starts `spec-ledger review`, finds the one form with that button, sends it and stops the page. When several
+have it, --near picks the one whose part of the page holds that text. NAME=VALUE fills a box or choice of the
+form; every other field is sent as the page shows it.
 
 It refuses any folder that demo/run.py did not make. On a real project, what these buttons write is yours to
 decide on the page.
 """
 
+import argparse
 import subprocess
 import sys
 import urllib.error
@@ -23,7 +25,7 @@ from pathlib import Path
 from demo_copy import demo_of
 from spec_ledger.review.links import REVIEW_URL_PREFIX
 
-VIEWS = ("/clauses", "/questions", "/")
+VIEWS = ("/clauses", "/questions", "/", "/setup")
 
 
 class CannotPress(Exception):
@@ -32,11 +34,15 @@ class CannotPress(Exception):
 
 @dataclass
 class Form:
-    """A form as the page shows it: where it is sent, its button, and its fields with their values."""
+    """A form as the page shows it, with the text of the section it is in."""
 
-    action: str
+    action: str  # where it is sent
     button: str = ""
-    fields: dict[str, str] = field(default_factory=dict)
+    fields: list[tuple[str, str]] = field(default_factory=list)  # in order; a name can come more than once
+    around: str = ""
+
+    def names(self) -> set[str]:
+        return {name for name, _ in self.fields}
 
 
 class ReviewPage(HTMLParser):
@@ -47,29 +53,39 @@ class ReviewPage(HTMLParser):
         self.forms: list[Form] = []
         self.message = ""
         self._inside = ""  # the tag whose text comes next
-        self._select = ""  # the name of the open select
+        self._field = ""  # the name of the open select or textarea
+        self._section: list[Form] = []  # the forms of the open section
+        self._text = ""  # its text so far
         self.feed(html)
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         self._inside = tag
         attributes = {name: value or "" for name, value in attrs}  # a bare attribute has no value
-        if tag == "form":
+        if tag == "section":
+            self._section, self._text = [], ""
+        elif tag == "form":
             self.forms.append(Form(attributes["action"]))
-        elif tag == "input" and self.forms:
-            self.forms[-1].fields[attributes["name"]] = attributes.get("value", "")
-        elif tag == "select":
-            self._select = attributes["name"]
+            self._section.append(self.forms[-1])
+        elif tag == "input" and (attributes.get("type") != "checkbox" or "checked" in attributes):
+            self.forms[-1].fields.append((attributes["name"], attributes.get("value", "")))
+        elif tag in ("select", "textarea"):
+            self._field = attributes["name"]
         elif tag == "option" and "selected" in attributes:
             self._inside = "selected option"
 
     def handle_endtag(self, tag: str) -> None:
         self._inside = ""
+        if tag == "section":
+            for form in self._section:
+                form.around = self._text
+            self._section = []
 
     def handle_data(self, data: str) -> None:
+        self._text += data
         if self._inside == "button":
             self.forms[-1].button += data
-        elif self._inside == "selected option":
-            self.forms[-1].fields[self._select] = data
+        elif self._inside in ("selected option", "textarea"):
+            self.forms[-1].fields.append((self._field, data))
         elif self._inside == "strong" and not self.message:
             self.message = data
 
@@ -89,19 +105,21 @@ def review_page(root: Path) -> Iterator[str]:
             server.terminate()
 
 
-def press(address: str, button: str, filled: dict[str, str]) -> str:
+def press(address: str, button: str, near: str, filled: dict[str, str]) -> str:
     """Send the one form with this button, and give the page's message. Raises CannotPress."""
     forms = [form for view in VIEWS for form in _read(urllib.parse.urljoin(address, view), address).forms]
-    found = [form for form in forms if form.button == button]
+    found = [form for form in forms if form.button == button and near in form.around]
     if len(found) != 1:
         buttons = ", ".join(sorted({form.button for form in forms})) or "none"
-        raise CannotPress(f"{len(found)} forms have the button {button!r}. The buttons are: {buttons}")
+        where = f" near {near!r}" if near else ""
+        raise CannotPress(f"{len(found)} forms have the button {button!r}{where}. The buttons are: {buttons}")
     (form,) = found
-    unknown = filled.keys() - form.fields.keys()
+    unknown = filled.keys() - form.names()
     if unknown:
         raise CannotPress(f"{button!r} has no field {', '.join(sorted(unknown))}")
 
-    body = urllib.parse.urlencode({**form.fields, **filled}).encode()
+    fields = [(name, filled.get(name, value)) for name, value in form.fields]
+    body = urllib.parse.urlencode(fields).encode()
     try:
         with urllib.request.urlopen(urllib.parse.urljoin(address, form.action), body) as reply:
             return ReviewPage(reply.read().decode()).message
@@ -115,18 +133,28 @@ def _read(view: str, address: str) -> ReviewPage:
         return ReviewPage(reply.read().decode())
 
 
-def main(arguments: list[str]) -> int:
-    if len(arguments) < 2 or not all("=" in each for each in arguments[2:]):
-        print(__doc__, file=sys.stderr)
-        return 2
-    root, button = Path(arguments[0]), arguments[1]
+def _name_and_value(text: str) -> tuple[str, str]:
+    name, equals, value = text.partition("=")
+    if not equals:
+        raise argparse.ArgumentTypeError(f"{text!r} is not NAME=VALUE")
+    return name, value
+
+
+def main(argv: list[str]) -> int:
+    parser = argparse.ArgumentParser(usage=__doc__)
+    parser.add_argument("copy", type=Path)
+    parser.add_argument("button")
+    parser.add_argument("--near", default="")
+    parser.add_argument("filled", nargs="*", type=_name_and_value)
+    arguments = parser.parse_intermixed_args(argv)
+
+    root, button = arguments.copy, arguments.button
     if demo_of(root) is None:
         print(f"{root} is not a copy made by demo/run.py, so nothing was pressed.", file=sys.stderr)
         return 1
-    filled = dict(each.split("=", 1) for each in arguments[2:])
     try:
         with review_page(root) as address:
-            message = press(address, button, filled)
+            message = press(address, button, arguments.near, dict(arguments.filled))
     except CannotPress as error:
         print(f"Not pressed: {error}", file=sys.stderr)
         return 1

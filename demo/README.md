@@ -6,7 +6,7 @@ A small project where the spec leaves a boundary open, and the steps to see spec
 - `project/src/shipping.py`: the code it describes, `fee(total)`.
 - `project/shipping.ledger.yaml`: the records you would write by hand: one clause, its binding, one example.
 - `project/spec-ledger.yaml`: the configuration `spec-ledger init` writes.
-- `run.py`: runs a demo from its README, checking what each step prints. `uv run python demo/run.py` lists them, and `all` runs all four.
+- `run.py`: runs a demo from its README, checking what each step prints. `uv run python demo/run.py` lists them, and `all` runs every one.
 - `press.py`: presses a button on the review page of a demo copy, for a step that is a click.
 - `fake_search.py`: runs `search` with two scripted candidates instead of real Claude Code sessions.
 
@@ -17,6 +17,8 @@ The same loop, on a spec written in each framework's own layout and format:
 | [Kiro](kiro/README.md) | `.kiro/specs/late-fees/requirements.md`, EARS acceptance criteria | Is a day inside the grace period charged once the grace period is over? |
 | [Spec Kit](spec-kit/README.md) | `specs/001-child-fares/spec.md`, `FR-nnn` requirements and Given/When/Then scenarios | Which way does a half cent round? |
 | [OpenSpec](openspec/README.md) | `openspec/specs/sessions/spec.md`, a SHALL requirement and its scenarios | Is a member idle for exactly 15 minutes signed out? |
+
+What happens after a clause passes, on this same project, is in [the life of a clause](life/README.md): the other ways to answer, a wrong example, a code change, a spec change and a sentence that comes and goes.
 
 This folder is outside the package. CI runs every command below and compares what it prints. Run everything from the repository root.
 

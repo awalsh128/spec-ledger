@@ -112,6 +112,36 @@ def test_press_what_the_page_does_not_offer_is_refused(shipping_copy, capsys, ar
     assert reason in capsys.readouterr().err
 
 
+def test_press_button_that_several_forms_have_needs_the_text_near_it(shipping_copy, capsys):
+    with (shipping_copy / "shipping.md").open("a", encoding="utf-8") as spec:
+        spec.write("\nEvery other order pays 5.\n\nThe shop team keeps this page.\n")
+
+    without = press.main([str(shipping_copy), "Accept"])
+    near = press.main([str(shipping_copy), "Accept", "--near", "Every other order", "text=Others pay 5."])
+
+    assert (without, near) == (1, 0)
+    assert "2 forms have the button" in capsys.readouterr().err
+    ledger = (shipping_copy / "shipping.ledger.yaml").read_text(encoding="utf-8")
+    assert "Others pay 5." in ledger
+    assert "shop team" not in ledger
+
+
+def test_review_page_form_holds_what_a_browser_would_send():
+    page = press.ReviewPage("""
+        <form action="/a">
+        <input type="hidden" name="hash" value="1"><input type="hidden" name="hash" value="2">
+        <input type="checkbox" name="keep" value="d1">
+        <input type="checkbox" name="clause" value="c1" checked>
+        <select name="for"><option>c1</option><option selected>c2</option></select>
+        <button>Go</button>
+        </form>
+    """)
+
+    (form,) = page.forms
+    assert form.button == "Go"
+    assert form.fields == [("hash", "1"), ("hash", "2"), ("clause", "c1"), ("for", "c2")]
+
+
 def test_new_copy_is_a_committed_repository_that_knows_its_demo(shipping_copy):
     assert demo_of(shipping_copy) == "shipping"
     assert (shipping_copy / "shipping.md").is_file()

@@ -20,6 +20,8 @@ from spec_ledger.runners.runner import CannotStart
 BASE_IMAGE = "node:22-slim"
 SESSION_SECONDS = 300
 OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes
+# The caveat of an agent built and checked only against the fake model server.
+UNTRIED = "not yet tried with a real account"
 
 
 @dataclass(frozen=True)
@@ -36,6 +38,10 @@ class AgentCli:
     session: tuple[str, ...]  # one session, with the prompt on stdin
     tools_claim: str  # what a search may say about tools, going by what this CLI reports
     read: Callable[[str], Sample]  # raises CannotStart for output that cannot show whether a tool was used
+    needs_model: bool = False  # the person must name a model
+    image_setup: str = ""  # more Dockerfile lines, run as root
+    session_login_dir: str = ""  # where a session mounts the login volume, read-only; empty for `login_dir`
+    caveat: str = ""  # shown wherever the agent is offered; empty once the agent has been tried
 
     @property
     def login_volume(self) -> str:
@@ -46,7 +52,7 @@ class AgentCli:
         return f"""\
 FROM {BASE_IMAGE}
 RUN npm install -g {self.package}@{self.version}
-RUN mkdir -p {self.login_dir} /work && chown node:node {self.login_dir} /work
+{self.image_setup}RUN mkdir -p {self.login_dir} /work && chown node:node {self.login_dir} /work
 USER node
 ENV {self.login_dir_variable}={self.login_dir}
 WORKDIR /work
@@ -55,6 +61,13 @@ WORKDIR /work
     @property
     def image(self) -> str:
         return f"spec-ledger-sampling:{hashlib.sha256(self.dockerfile.encode()).hexdigest()[:12]}"
+
+    @property
+    def session_login_mount(self) -> str:
+        """The `--volume` value of a session."""
+        if self.session_login_dir:
+            return f"{self.login_volume}:{self.session_login_dir}:ro"
+        return f"{self.login_volume}:{self.login_dir}"
 
     @property
     def sign_in_command(self) -> str:
@@ -78,7 +91,7 @@ def run_session(cli: AgentCli, image: str, model: str, prompt: str, output_limit
     command = [
         "docker", "run", "--rm", "-i", "--name", name,
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
-        "--volume", f"{cli.login_volume}:{cli.login_dir}",
+        "--volume", cli.session_login_mount,
         image, *cli.session,
     ]  # fmt: skip
     if model:

@@ -7,7 +7,7 @@ through a `Probe`, so tests replace it.
 import socket
 import subprocess
 import sys
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Literal, Protocol
 
@@ -160,8 +160,11 @@ def _sampling_agent(project: Path, probe: Probe, docker: Check) -> list[Check]:
     except ConfigError as error:
         return [Check("search agent", "failed", False, str(error), f"edit sampler in {CONFIG_NAME}")]
     fix = f"spec-ledger sign-in --agent {cli.name}"
+    image = _exists(f"{cli.label} image", "image", cli.image, fix, probe, docker)
+    if cli.caveat:
+        image = replace(image, detail=f"{image.detail}; this agent is {cli.caveat}")
     return [
-        _exists(f"{cli.label} image", "image", cli.image, fix, probe, docker),
+        image,
         _exists(f"{cli.label} login volume", "volume", cli.login_volume, fix, probe, docker),
     ]
 

@@ -1,6 +1,5 @@
-# Audits the locked dependencies, checks formatting, lint and types, and runs the full suite and the strict
-# oracle on every pull request, push to main, night and by hand. Trusts only this repository's code and the
-# pinned tools.
+# Audits the locked dependencies, checks formatting, lint and types, and runs every test on every pull
+# request, push to main, night and by hand. Trusts only this repository's code and the pinned tools.
 name: CI
 
 on:
@@ -161,8 +160,9 @@ jobs:
           ' | while read -r image; do docker pull "$image"; done
         shell: bash
 
-      - name: Run the full suite
-        run: uv run pytest -rs 2>&1 | tee "$RUNNER_TEMP/suite.log"
+      # The strict oracle step runs these under their own settings.
+      - name: Run the suite without the oracle tests
+        run: uv run pytest --ignore=tests/oracle -rs 2>&1 | tee "$RUNNER_TEMP/suite.log"
         shell: bash
 
       - name: Run the strict oracle

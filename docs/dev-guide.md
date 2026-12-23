@@ -398,7 +398,8 @@ kebab-case, like GitHub's own actions (`persist-credentials` in
 
 - **Unit tests** are in folders named after the packages they test (`tests/spec/`, `tests/judging/`,
   `tests/ambiguity/`, `tests/review/`, `tests/runners/`), and in `tests/test_*.py` for the rest. Run them with
-  `uv run pytest`, which uses the `tests` testpath and the importlib import mode from `pyproject.toml`.
+  `uv run pytest --ignore=tests/oracle`. Without the option the oracle tests run too, but not under their
+  strict settings.
 - **Oracle tests** are `tests/oracle/`. They check what can mark a clause verified, and the owner approves
   every change to them. `tests/oracle/APPROVED.sha256` lists the sha256 of each file, and
   `tests/oracle/test_manifest.py` fails on any difference. Agents must not edit them while coding (AGENTS.md).
@@ -427,7 +428,7 @@ Setup: `uv sync --all-extras` installs the `lsp` extra used by the language serv
 | Job                           | Runs                                                                                                                                                                                                                                                                                      |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `audit`                       | `pip-audit` on the locked runtime and dev dependencies                                                                                                                                                                                                                                    |
-| `test`                        | the full suite, the strict oracle, and `./action` on spec-ledger's own spec (`docs/spec.md`); fails if a container test was skipped                                                                                                                                                       |
+| `test`                        | the unit tests, the strict oracle, and `./action` on spec-ledger's own spec (`docs/spec.md`); fails if a container test was skipped                                                                                                                                                       |
 | `demo`                        | `uv run python demo/run.py all`: every command in the demos' READMEs, compared with the output they print                                                                                                                                                                                 |
 | `action`                      | `npm` format, lint, typecheck, tests, type coverage, the audits (runtime at any severity, all at high), and the bundle freshness check                                                                                                                                                    |
 | `vscode`                      | format, lint, typecheck, tests, packaging, the package contents check, and the VS Code integration suite                                                                                                                                                                                  |

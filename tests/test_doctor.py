@@ -174,3 +174,49 @@ def test_run_doctor_cpp_project_without_a_build_file_has_no_build_system_check(t
     write_cpp_project(tmp_path)
 
     assert "build system" not in by_name(run_doctor(tmp_path, FakeMachine(), SUPPORTED))
+
+
+def with_sampler(root, agent="claude"):
+    (root / "a.md").write_text("x\n", encoding="utf-8")
+    (root / "spec-ledger.yaml").write_text(
+        f"specs: [a.md]\nsource_roots: [src]\nsampler: {{ agent: {agent} }}\n", encoding="utf-8"
+    )
+    return root
+
+
+class SamplingMachine(FakeMachine):
+    """Also answers for the sampling image and the login volume."""
+
+    def __init__(self, ready: CommandResult, docker: CommandResult = OK):
+        super().__init__(docker=docker)
+        self.ready = ready
+
+    def run(self, command):
+        return self.ready if any("spec-ledger-" in part for part in command) else super().run(command)
+
+
+@pytest.mark.parametrize(
+    ("machine", "status", "fix"),
+    [
+        pytest.param(SamplingMachine(OK), "ok", "", id="ready"),
+        pytest.param(
+            SamplingMachine(FAILED), "failed", "spec-ledger sign-in --agent claude", id="not-set-up"
+        ),
+        pytest.param(SamplingMachine(OK, docker=FAILED), "skipped", "", id="no-docker"),
+    ],
+)
+def test_run_doctor_configured_search_agent_reports_its_image_and_login_volume(
+    tmp_path, machine, status, fix
+):
+    checks = by_name(run_doctor(with_sampler(tmp_path), machine, SUPPORTED))
+
+    for name in ("Claude Code image", "Claude Code login volume"):
+        assert (checks[name].status, checks[name].fix, checks[name].blocking) == (status, fix, False)
+
+
+def test_run_doctor_unknown_search_agent_fails_without_blocking(tmp_path):
+    checks = run_doctor(with_sampler(tmp_path, agent="nobody"), FakeMachine(), SUPPORTED)
+
+    found = by_name(checks)["search agent"]
+    assert found.status == "failed" and "unknown agent nobody" in found.detail
+    assert not has_blocking_failure(checks)

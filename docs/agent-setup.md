@@ -20,10 +20,11 @@ person's earlier message seems to allow:
 - **Never answer, dismiss or re-ask a question** from a search. Those buttons are the person's.
 - **Never edit a ledger (`*.ledger.yaml`), a failures file (`*.failures.yaml`) or a spec** to change a status,
   and never delete `.spec-ledger/` or a failures file to clear one.
-- **Never sign in for the person.** The live search's Claude Code sign-in runs in a container and is theirs.
+- **Never sign in for the person,** to any agent CLI. The live search's sign-in runs in a container and is
+  theirs. `spec-ledger sign-in` only prints the command; do not run what it prints.
 - **Never run `sudo`, install Docker or change system services** without the person's OK. Print the fix and
   ask.
-- **Never run `spec-ledger search`** without the person's OK: it starts Claude Code sessions that may count
+- **Never run `spec-ledger search`** without the person's OK: it starts agent CLI sessions that may count
   against their usage.
 
 Only the deterministic checks may mark a clause verified. If you are unsure whether an action is one of the
@@ -251,15 +252,16 @@ Propose them to the person:
 ## 9. Search (optional, the person's call)
 
 `spec-ledger search` samples candidate implementations and shows where they disagree. It needs a confirmed
-binding, Docker, and a Claude Code sign-in inside a container, which the person does themselves:
+binding, Docker, and a sign-in to the agent CLI (Claude Code by default) inside a container. This builds the
+image and prints the command for the person to run themselves:
 
 ```sh
-docker run --rm -it --volume spec-ledger-claude-login:/home/node/.claude spec-ledger-sampling:<tag> claude
+spec-ledger sign-in
 ```
 
-`search` prints that command, with the tag, when it cannot start a session. Run `search` only with the
-person's OK, and pass `--yes` only then. Its questions are answered on the page's Questions view, by the
-person. The live sampler has not been run end to end yet ([user guide](user-guide.md#the-live-sampler)).
+`search` prints the same sign-in command when it cannot start a session. Run `search` only with the person's
+OK, and pass `--yes` only then. Its questions are answered on the page's Questions view, by the person. The
+live sampler has not been run end to end yet ([user guide](user-guide.md#the-live-sampler)).
 
 ## 10. Report back to the person
 

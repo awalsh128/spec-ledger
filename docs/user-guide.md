@@ -48,7 +48,7 @@ How to start using spec-ledger, and how to add it to a project that already has 
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Python 3.12 or later and [uv](https://docs.astral.sh/uv/)                         | The tool itself (`pyproject.toml`: `requires-python = ">=3.12"`)                                                                                  |
 | Docker, running                                                                   | `check`, `search`, and a current `report`; the review page's Ledger and Questions views. `init`, `read`, `bind` and `binding-hash` do not need it |
-| A Claude Code sign-in inside a container                                          | `search` only. See [the live sampler](#the-live-sampler)                                                                                          |
+| An agent CLI sign-in (Claude Code) inside a container                             | `search` only. See [the live sampler](#the-live-sampler)                                                                                          |
 | Your code is in one of six languages: Python, TypeScript, Java, Kotlin, C++ or Go | Each has its own needs and limits. See [What can be bound](#what-can-be-bound)                                                                    |
 
 > [!TIP] Run `spec-ledger doctor` to check all of this at once. It checks Python, git, Docker, the image, the
@@ -102,9 +102,9 @@ read-only and never replaced. The view lists the steps (configuration, accept cl
 first check, search, finish), reads where you are from your files, and sends you to the Clauses view for each
 click. Every step can be skipped. **Run the first check** runs `check` as the command does. Close the page
 with Ctrl-C and `start` offers the optional live search (the sign-in command, run interactively, then the
-usual `search` question) and prints the CI line and the files to commit. The page's finish section shows the
-same, plus the agent-instructions line; `.spec-ledger/` ignores itself, so there is no `.gitignore` entry to
-add.
+usual `search` question; the image is built first) and prints the CI line and the files to commit. The page's
+finish section shows the same, plus the agent-instructions line; `.spec-ledger/` ignores itself, so there is
+no `.gitignore` entry to add.
 
 > [!IMPORTANT] `start` accepts nothing for you: clauses, bindings, examples and answers are each your click on
 > the page. Progress is in `.spec-ledger/start.json`, which holds only skips and the doctor result; delete it
@@ -169,6 +169,7 @@ The file is plain YAML. Edit it by hand for anything `init` does not take:
 specs: [.kiro/specs/*/requirements.md]
 source_roots: [src]
 limits: { case_seconds: 5, process_seconds: 60, memory_mb: 512 } # optional
+sampler: { agent: claude } # optional
 ```
 
 | Key                      | Meaning                                                                                                                                                                                       |
@@ -179,6 +180,8 @@ limits: { case_seconds: 5, process_seconds: 60, memory_mb: 512 } # optional
 | `limits.process_seconds` | Optional, default 60. Time for one container process                                                                                                                                          |
 | `limits.memory_mb`       | Optional, default 512. Memory for one container process                                                                                                                                       |
 | `cmake.target`           | Optional, as in `cmake: { target: shop }`. The library target a C++ project's calls link against, needed when its CMake build defines more than one. Changing it makes earlier evidence stale |
+| `sampler.agent`          | The agent CLI that `search` samples with. Only `claude` (Claude Code) for now, which is also the default. Leave the whole `sampler` section out to use it                                     |
+| `sampler.model`          | Optional. The model that agent uses. Without it, the agent picks                                                                                                                              |
 
 Rules that the loader enforces, each with the error you would see:
 
@@ -188,8 +191,10 @@ Rules that the loader enforces, each with the error you would see:
   `.failures.yaml` or `spec-ledger.yaml`. A plain path is never skipped.
 - Two specs that differ only in their extension, such as `a.md` and `a.txt`, would share one ledger and are an
   error.
-- Any key other than `specs`, `source_roots` and `limits` is an error, and a limit must be a whole number of
-  at least 1.
+- Any key other than `specs`, `source_roots`, `limits`, `cmake` and `sampler` is an error, and a limit must be
+  a whole number of at least 1.
+- `sampler` takes only `agent` and `model`, so a project cannot choose the image or command your sign-in goes
+  to.
 
 Spec Kit and OpenSpec layouts use the same config; [Spec Kit and OpenSpec](#-spec-kit-and-openspec) shows a
 run of each. A pattern like `specs/*/*.md` would also pick up Spec Kit's `plan.md` and `tasks.md`, so name the
@@ -688,14 +693,15 @@ spec-ledger review       # answer questions, confirm changes
 spec-ledger search       # find where candidate implementations disagree
 ```
 
-| Command                                | Does                                                                                                                                                                                                                                                                                                                                    | Docker                                      |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
-| `check [--strict]`                     | Runs accepted examples and invariants against your code, stores evidence, updates failures files. Prints this run's results, not statuses                                                                                                                                                                                               | Yes                                         |
-| `report [--fresh] [--json]`            | Prints one status line per clause, plus removed clauses awaiting confirmation and errors. `--fresh` runs the checks first and counts only that run. `--json` prints one object instead: the code hash, the count of clauses by status, and for each clause its spec, id, line in the spec, status and reason; the exit code is the same | To show a pass as current                   |
-| `search [--candidates N] [--yes]`      | Samples candidate implementations and shows where they disagree. Asks before starting; `--yes` skips the question. Default 8 candidates for each bound function                                                                                                                                                                         | Yes, plus Claude Code in a container        |
-| `review [--port N]`                    | Serves the page on this machine: Ledger, Clauses, Questions                                                                                                                                                                                                                                                                             | For a current Ledger and the Questions view |
-| `lsp`                                  | Serves the language server over stdin and stdout for an editor; see [In your editor](#in-your-editor)                                                                                                                                                                                                                                   | Asks it only, as `report` does              |
-| `read`, `bind`, `init`, `binding-hash` | As above                                                                                                                                                                                                                                                                                                                                | No                                          |
+| Command                                                          | Does                                                                                                                                                                                                                                                                                                                                    | Docker                                      |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
+| `check [--strict]`                                               | Runs accepted examples and invariants against your code, stores evidence, updates failures files. Prints this run's results, not statuses                                                                                                                                                                                               | Yes                                         |
+| `report [--fresh] [--json]`                                      | Prints one status line per clause, plus removed clauses awaiting confirmation and errors. `--fresh` runs the checks first and counts only that run. `--json` prints one object instead: the code hash, the count of clauses by status, and for each clause its spec, id, line in the spec, status and reason; the exit code is the same | To show a pass as current                   |
+| `search [--candidates N] [--yes] [--agent NAME] [--model MODEL]` | Samples candidate implementations and shows where they disagree. Asks before starting; `--yes` skips the question. Default 8 candidates for each bound function. `--agent` and `--model` win over `sampler` in the configuration                                                                                                        | Yes, plus an agent CLI in a container       |
+| `sign-in [--agent NAME]`                                         | Builds the search agent's image and prints the sign-in command for you to run. It does not run it                                                                                                                                                                                                                                       | Yes                                         |
+| `review [--port N]`                                              | Serves the page on this machine: Ledger, Clauses, Questions                                                                                                                                                                                                                                                                             | For a current Ledger and the Questions view |
+| `lsp`                                                            | Serves the language server over stdin and stdout for an editor; see [In your editor](#in-your-editor)                                                                                                                                                                                                                                   | Asks it only, as `report` does              |
+| `read`, `bind`, `init`, `binding-hash`                           | As above                                                                                                                                                                                                                                                                                                                                | No                                          |
 
 `report` without `--fresh` trusts stored evidence. If code, records or dependencies changed since the last
 `check`, it says so: `unchecked: out of date, changed: code; was pass at <hash>`. Run `check` or
@@ -739,9 +745,9 @@ it.
 
 ### 🔍 Search, questions and answers
 
-> [!IMPORTANT] `search` is the part that needs Claude Code. It tells you how many sessions it will start (3
-> clauses with confirmed bindings × 8 candidates = up to 24 in the invoice project), which "may count against
-> your usage", and asks `Start them? [y/N]`.
+> [!IMPORTANT] `search` is the part that needs an agent CLI, Claude Code by default. It tells you how many
+> sessions it will start (3 clauses with confirmed bindings × 8 candidates = up to 24 in the invoice project),
+> which "may count against your usage", and asks `Start them? [y/N]`.
 
 Only clauses whose binding is confirmed are searched; with none, it prints
 `Nothing to search: no clause has a confirmed binding.` and exits 1. It compares the candidates on probe
@@ -987,21 +993,34 @@ run from another repository yet.
 
 ### The live sampler
 
-`search` runs Claude Code inside a container built from `node:22-slim` with Claude Code `2.1.337` installed,
-and gives it an empty working directory: neither your repository nor your records are mounted. It uses a
-Docker volume, `spec-ledger-claude-login`, that you fill by signing in once inside the container; the tool
-never sees the credential. The command it prints when a session cannot start is:
+`search` runs an agent CLI inside a container built from `node:22-slim`. Claude Code `2.1.337` is the only one
+for now; GitHub Copilot CLI and OpenAI Codex CLI are planned. The container gets an empty working directory:
+neither your repository nor your records are mounted. Your sign-in is kept in a Docker volume,
+`spec-ledger-claude-login`, that you fill by signing in once inside the container; the tool never sees the
+credential. To set it up:
+
+```sh
+spec-ledger sign-in
+```
+
+This builds the image (it needs the network) and prints a command like the one below, with the tag filled in.
+It does not run it. Run it yourself, sign in, then run `search`:
 
 ```sh
 docker run --rm -it --volume spec-ledger-claude-login:/home/node/.claude spec-ledger-sampling:<tag> claude
 ```
 
-Run it, sign in, then run `search` again. The command above is taken from the code.
+Each result says what it knows about tools. For Claude Code that is `tools: off as reported by the CLI`: the
+session listed none, and any candidate whose session used one was discarded.
 
-> [!WARNING] The sampler, the sign-in and a real search have not been run: the module's own header says "no
-> real session has been run", and the [design](design.md#other-points) lists the container sign-in as not
-> checked. The image is built on the first `search` (it needs the network), so the sign-in command's image
-> does not exist before that. Until someone runs it end to end, treat this part as unconfirmed.
+Samples are kept apart by agent, version, model and options, so changing any of them starts new sessions.
+
+With a `sampler` section in `spec-ledger.yaml`, `doctor` also reports whether the image and the login volume
+exist. Neither blocks, and it cannot tell whether the sign-in still works.
+
+> [!WARNING] No real session has been run with this sampler, and its
+> [isolation checks](design.md#isolation-checks-for-each-agent) have not passed. An earlier throwaway test
+> signed in and got answers once. Until someone runs it end to end, treat this part as unconfirmed.
 
 If `search` stops at the sign-in message, run the command it prints. To see the rest of the loop without it,
 use the [demo's](../demo/README.md) scripted sampler.

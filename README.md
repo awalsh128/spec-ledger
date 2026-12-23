@@ -112,7 +112,7 @@ demo.
 
 Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker for `check`, `search` and
 `report`, and a [Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for
-`search`.
+`search`, the only agent CLI it can use for now.
 
 | Language   | Project needs                                                                               | Limits                                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

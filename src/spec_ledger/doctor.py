@@ -11,7 +11,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Literal, Protocol
 
-from spec_ledger.config import ConfigError, load_config
+from spec_ledger.ambiguity.agents import agent_named
+from spec_ledger.config import CONFIG_NAME, ConfigError, load_config
 from spec_ledger.detect import kits_used
 from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.runners.cpp_glue import refused_build_file, refused_build_files
@@ -95,6 +96,7 @@ def run_doctor(
         *kit_images,
         *_build_system(project),
         *_go_mod(project),
+        *_sampling_agent(project, probe, docker),
     ]
 
 
@@ -140,6 +142,39 @@ def _go_mod(project: Path) -> list[Check]:
             "go mod init <module path>",
         )
     ]
+
+
+def _sampling_agent(project: Path, probe: Probe, docker: Check) -> list[Check]:
+    """Whether the configured search agent has its image and a login volume. Listed only for a project that
+    names one, and never blocking, because the search is optional. Whether the login still works is not
+    checked: that takes a session.
+    """
+    try:
+        choice = load_config(project).sampler
+    except (ConfigError, OSError):
+        return []
+    if choice is None:
+        return []
+    try:
+        cli = agent_named(choice.agent)
+    except ConfigError as error:
+        return [Check("search agent", "failed", False, str(error), f"edit sampler in {CONFIG_NAME}")]
+    fix = f"spec-ledger sign-in --agent {cli.name}"
+    return [
+        _exists(f"{cli.label} image", "image", cli.image, fix, probe, docker),
+        _exists(f"{cli.label} login volume", "volume", cli.login_volume, fix, probe, docker),
+    ]
+
+
+def _exists(
+    name: str, kind: Literal["image", "volume"], what: str, fix: str, probe: Probe, docker: Check
+) -> Check:
+    if docker.status != "ok":
+        return _skipped(name, "Docker is not reachable")
+    found = probe.run(["docker", kind, "inspect", what])
+    if found is not None and found.returncode == 0:
+        return Check(name, "ok", False, f"{what} exists")
+    return Check(name, "failed", False, f"{what} does not exist", fix)
 
 
 def _has_cpp_source(project: Path, source_roots: tuple[str, ...]) -> bool:

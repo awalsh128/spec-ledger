@@ -105,12 +105,12 @@ configuration `init --detect` would propose and the spec files each pattern matc
 source roots, press **Preview matches** to see the files again, then **Write spec-ledger.yaml**. It checks
 your choices exactly as `init --detect` does and writes nothing if any is wrong; an existing file is shown
 read-only and never replaced. The view lists the steps (configuration, accept clauses, bind, add examples,
-first check, search, finish), reads where you are from your files, and sends you to the Clauses view for each
-click. Every step can be skipped. **Run the first check** runs `check` as the command does. Close the page
-with Ctrl-C and `start` offers the optional live search (the sign-in command, run interactively, then the
-usual `search` question; the image is built first) and prints the CI line and the files to commit. The page's
-finish section shows the same, plus the agent-instructions line; `.spec-ledger/` ignores itself, so there is
-no `.gitignore` entry to add.
+first check, search), reads where you are from your files, and sends you to the Clauses view for each click.
+Every step but the configuration can be skipped. **Run the first check** runs `check` as the command does.
+Close the page with Ctrl-C and `start` offers the optional live search (the sign-in command, run
+interactively, then the usual `search` question; the image is built first) and prints the CI line and the
+files to commit. The page's finish section shows the same, plus the agent-instructions line; `.spec-ledger/`
+ignores itself, so there is no `.gitignore` entry to add.
 
 > [!IMPORTANT] `start` accepts nothing for you: clauses, bindings, examples and answers are each your click on
 > the page. Progress is in `.spec-ledger/start.json`, which holds only skips and the doctor result; delete it

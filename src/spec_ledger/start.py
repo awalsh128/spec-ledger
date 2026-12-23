@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 from spec_ledger.config import CONFIG_NAME, ConfigError, load_config
+from spec_ledger.judging.evidence import load_evidence
 from spec_ledger.judging.failures import failures_path
 from spec_ledger.judging.judge import binding_hash
 from spec_ledger.review.proposals import proposed
@@ -18,7 +19,7 @@ from spec_ledger.spec.ledger import LedgerError, ledger_path, load_ledger
 from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
 
 PROGRESS_NAME = "start.json"
-STEPS = ("doctor", "config", "clauses", "bindings", "examples", "check", "search", "finish")
+STEPS = ("doctor", "config", "clauses", "bindings", "examples", "check", "search")
 DONE, SKIPPED, PENDING, FAILED = "done", "skipped", "pending", "failed"
 SKIPPABLE = ("clauses", "bindings", "examples", "check", "search")
 REMEMBERED = ("doctor", "search")  # outcomes no file shows
@@ -38,11 +39,10 @@ class Step:
     detail: str = ""
 
 
-def step_states(root: Path, checked: bool) -> list[Step]:
-    """Every step's status. `checked` is whether any clause has a result from a check (the report's, passed in
-    so this module does not run one)."""
+def step_states(root: Path) -> list[Step]:
+    """Every step's status. Reads files only: it runs no check."""
     saved = _progress(root)
-    derived = _derived(root, checked)
+    derived = _derived(root)
     steps = []
     for name in STEPS:
         status, detail = derived.get(name, (None, ""))
@@ -98,7 +98,7 @@ def _progress(root: Path) -> dict[str, str]:
     return {name: status for name, status in saved.items() if name in STEPS and isinstance(status, str)}
 
 
-def _derived(root: Path, checked: bool) -> dict[str, tuple[str, str]]:
+def _derived(root: Path) -> dict[str, tuple[str, str]]:
     try:
         config = load_config(root)
     except ConfigError:
@@ -125,6 +125,6 @@ def _derived(root: Path, checked: bool) -> dict[str, tuple[str, str]]:
         found["bindings"] = (DONE, "every clause has a confirmed binding")
     if clauses and not bare:
         found["examples"] = (DONE, "every clause has an example")
-    if checked:
+    if any(spec in config.specs for spec, _, _ in load_evidence(root)):
         found["check"] = (DONE, "a check has run")
     return found

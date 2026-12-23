@@ -131,7 +131,8 @@ class _Request(BaseHTTPRequestHandler):
                     claimed
                 )  # nothing was written: the person may fix the form and send it again
             # The form is shown again as the person filled it, so they can correct it.
-            self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {error}", fields=form)
+            reason = f"the form is missing {error.args[0]}" if isinstance(error, KeyError) else error
+            self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {reason}", fields=form)
             return
         _log_action(self.server.root, urlsplit(self.path).path, spec, form, written)
         self._show(view, HTTPStatus.OK, _said_after(written))

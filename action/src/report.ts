@@ -12,11 +12,16 @@ export interface ClauseEntry {
   readonly status: string;
   /** The status line without its label. */
   readonly reason: string;
+  /** The hash of its language's code; undefined without a binding, and in reports that do not give it. */
+  readonly codeHash?: string | undefined;
 }
 
 /** The whole report. */
 export interface Report {
-  /** The hash of the code the statuses were checked against; undefined when no run copy could be made. */
+  /**
+   * The hash of the code the statuses were checked against; undefined when no run copy could be made, and when
+   * the clauses are bound to code in several languages, each with its own.
+   */
   readonly codeHash: string | undefined;
   /** The number of clauses with each status. */
   readonly counts: ReadonlyMap<string, number>;
@@ -77,6 +82,7 @@ function parseClause(value: unknown, index: number): ClauseEntry {
     line: line ?? undefined,
     status: field(value, "status", isString),
     reason: field(value, "reason", isString),
+    codeHash: isString(value["code_hash"]) ? value["code_hash"] : undefined,
   };
 }
 

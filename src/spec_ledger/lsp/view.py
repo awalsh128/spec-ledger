@@ -11,7 +11,7 @@ from typing import TypedDict
 from lsprotocol import types
 
 from spec_ledger.judging.failures import failures_path
-from spec_ledger.judging.report import ClauseStatus, Report, status_label
+from spec_ledger.judging.report import ClauseStatus, Report, shared_code_hash, status_label
 from spec_ledger.spec.ledger import ledger_path
 from spec_ledger.spec.reader import MATCHED, ClauseEdit
 
@@ -43,7 +43,7 @@ class SpecStatuses(TypedDict):
     """The `specLedger/statuses` notification's parameters: a spec's clause statuses, for gutter icons."""
 
     uri: str
-    codeHash: str | None
+    codeHash: str | None  # None also when the clauses differ in theirs: each summary names its own
     statuses: list[StatusItem]
 
 
@@ -136,7 +136,7 @@ def code_lenses(report: Report | None, spec: str) -> list[types.CodeLens]:
             continue
         line = _from_zero(status.spec_line)
         command = types.Command(
-            title=_lens_title(status, report.code_hash if report else None),
+            title=f"{status.clause} · {_summary(status, report)}",
             command=OPEN_REVIEW,
             arguments=[{"spec": spec, "clause": status.clause}],
         )
@@ -147,17 +147,18 @@ def code_lenses(report: Report | None, spec: str) -> list[types.CodeLens]:
 def spec_statuses(report: Report | None, spec: str, uri: str) -> SpecStatuses:
     """The `specLedger/statuses` notification for the spec at `uri`: each clause's line, headline, label and
     the summary its status line shows, so a client can mark the gutter without deciding anything itself."""
-    code_hash = report.code_hash if report else None
+    clauses = clause_statuses(report, spec)
     statuses: list[StatusItem] = [
         StatusItem(
             clause=status.clause,
             line=status.spec_line,
             headline=status.headline,
             label=status_label(status.headline),
-            summary=_summary(status, code_hash),
+            summary=_summary(status, report),
         )
-        for status in clause_statuses(report, spec)
+        for status in clauses
     ]
+    code_hash = shared_code_hash(clauses, otherwise=report.code_hash if report else None)
     return SpecStatuses(uri=uri, codeHash=code_hash, statuses=statuses)
 
 
@@ -184,12 +185,9 @@ def review_action(spec: str, clause: str) -> types.CodeAction:
     return types.CodeAction(title=command.title, kind=types.CodeActionKind.Empty, command=command)
 
 
-def _lens_title(status: ClauseStatus, code_hash: str | None) -> str:
-    return f"{status.clause} · {_summary(status, code_hash)}"
-
-
-def _summary(status: ClauseStatus, code_hash: str | None) -> str:
+def _summary(status: ClauseStatus, report: Report | None) -> str:
     """The evidence, naming the code hash when it does not."""
+    code_hash = status.code_hash or (report.code_hash if report else None)
     summary = status.evidence
     if code_hash and code_hash[:SHORT_HASH] not in summary:
         summary = f"{summary} (code {code_hash[:SHORT_HASH]})"

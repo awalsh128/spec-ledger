@@ -11,9 +11,12 @@ Spec Ledger reads a Markdown spec into clauses. A ledger file beside the spec ho
 the clauses, the binding of each clause to a Python function, the examples and invariants, and the decisions.
 `check` runs each confirmed binding's accepted examples and invariants in a container with no network, through
 a language kit's adapter. It writes what it found as evidence under `.spec-ledger/` and as failures in a
-failures file beside the ledger. `report` computes a trust status for every clause from that stored evidence.
-The review page and the language server show the statuses. The review page is the only thing that writes
-records, and only on a person's click.
+failures file beside the ledger. `search` samples candidate functions for each confirmed binding from an agent
+CLI in a container of its own: Claude Code by default, or Copilot CLI or Codex CLI, neither yet tried with a
+real account. It runs the candidates on probe inputs and stores each input where they disagree as a question.
+`report` computes a trust status for every clause from the stored evidence, failures and questions. The review
+page and the language server show the statuses, and the review page asks the questions. The review page is the
+only thing that writes records, and only on a person's click.
 
 ```mermaid
 flowchart LR
@@ -25,9 +28,14 @@ flowchart LR
     run --> failures["spec.failures.yaml"]
     evidence --> report["report: trust status"]
     failures --> report
-    report --> page["review page"]
+    bindings -->|search: prompt| agent["sampling container: Claude Code (default), Copilot CLI or Codex CLI"]
+    agent -->|sampled functions| candidates[".spec-ledger/candidates/"]
+    candidates --> probes["container run on probe inputs"]
+    probes -->|candidates disagree| questions["questions in .spec-ledger/searches.json"]
+    questions --> report
+    report -->|statuses, open questions| page["review page, with its Questions view"]
     report --> lsp["language server"]
-    page -->|answers, confirmations, examples| ledger
+    page -->|answers as decisions and examples, new examples, confirmations| ledger
 ```
 
 ## 2. The files on disk

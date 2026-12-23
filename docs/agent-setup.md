@@ -4,8 +4,9 @@ This file is for a coding agent. A person hands it over with a line such as _Rea
 https://github.com/awalsh128/spec-ledger/blob/main/docs/agent-setup.md and set up spec-ledger in this
 project_. Follow it step by step. People can read it too; the [user guide](user-guide.md) is written for them.
 
-spec-ledger reads Markdown specs into clauses, runs examples against Python code in Docker, and records how
-each clause is known to hold. It is early and pre-release, and is not on PyPI ([README](../README.md)).
+spec-ledger reads Markdown specs into clauses, runs examples against Python, TypeScript, Java, Kotlin, C++ or
+Go code in Docker, and records how each clause is known to hold. It is early and pre-release, and is not on
+PyPI ([README](../README.md)).
 
 ## 1. Hard stops
 

@@ -369,7 +369,10 @@ def _check(project: Path, strict: bool, runner: Runner | None) -> int:
     if unread:
         locked = (project / "uv.lock").is_file()
         source = "uv.lock" if locked else "requirements and pyproject.toml"
-        print(f"Not used: {', '.join(unread)}. Dependencies come from {source}.")
+        print(
+            f"Not used: {', '.join(unread)}. Dependencies come from {source}. "
+            "An edit to an unused lock file still makes earlier results out of date."
+        )
     for check in run.checks:
         print(f"{check.spec} {check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
         if check.unchecked_fields:

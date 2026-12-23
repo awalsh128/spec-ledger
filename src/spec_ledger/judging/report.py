@@ -433,7 +433,7 @@ class _SpecContext:
         return [f"invariants: {stale or found.detail}"]
 
     def _why_not_current(self, clause: Clause, found: Evidence) -> str:
-        """Empty when all four keys equal their current values."""
+        """Empty when every key equals its current value."""
         if self.runners is None:
             return "cannot confirm it is current: no run copy of the source can be made"
         runner = self.runners.runner_for(call_of(self.ledger, clause))

@@ -1,2 +1,0 @@
-source_roots: [src]
-specs: [.kiro/specs/*/requirements.md]

@@ -1,7 +1,7 @@
 {
-  "include": ["src", "tests"],
+  "include": ["src", "tests", "demo"],
   "exclude": ["tests/oracle", "tests/fixtures", "worktrees", "**/__pycache__", ".venv"],
-  "extraPaths": ["tests", "tests/oracle"],
+  "extraPaths": ["tests", "tests/oracle", "demo"],
   "venvPath": ".",
   "venv": ".venv",
   "pythonVersion": "3.12"

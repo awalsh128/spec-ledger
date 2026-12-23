@@ -1,2 +1,0 @@
-source_roots: [src]
-specs: [openspec/specs/**/spec.md]

@@ -10,19 +10,19 @@ from spec_ledger import cli
 from spec_ledger.ambiguity.grouping import ReadingGroup
 from spec_ledger.ambiguity.search import COMPLETED, Disagreement, SearchResult
 from spec_ledger.cli import QUESTIONS_SHOWN, main, print_search
-from spec_ledger.judging.checks import binding_hash
+from spec_ledger.runners.runner import CannotStart
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.reader import read_spec
 from support import (
     BINDING,
     DEMO_EXAMPLE,
     INVARIANT,
-    NeverStartsFirst,
+    FunctionRunner,
     Project,
     double,
-    first_binding,
     needs_docker,
     right,
+    write_project,
 )
 
 
@@ -137,26 +137,6 @@ def test_main_check_pass_with_an_unchecked_field_fails_only_when_strict(tmp_path
     assert exit_code == expected
 
 
-def write_project(root, source, invariant="out == n * 2", input_type="{ type: int, min: 0, max: 1000000 }"):
-    (root / "src").mkdir(parents=True)
-    (root / "src" / "maths.py").write_text(source, encoding="utf-8")
-    (root / "spec-ledger.yaml").write_text("specs: [maths.md]\nsource_roots: [src]\n", encoding="utf-8")
-    (root / "maths.md").write_text("Doubling doubles.\n", encoding="utf-8")
-    anchor = read_spec("Doubling doubles.\n").clauses[0].hash
-    ledger = root / "maths.ledger.yaml"
-    text = (
-        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
-        f"    anchor: {{ file: maths.md, headings: [], hash: {anchor} }}\n    binding:\n"
-        "      call: maths:double\n"
-        f"      inputs: {{ n: {input_type} }}\n      outputs: {{ out: {{ type: int }} }}\n"
-        f"CONFIRMEDinvariants:\n  - {{ id: i1, clause: c1, text: '{invariant}' }}\n"
-    )
-    ledger.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(ledger))
-    ledger.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
-    return root
-
-
 @needs_docker
 # An end-to-end scenario by design: milestone M4's done-when, so it acts several times.
 def test_check_property_failure_in_a_container_is_shrunk_replayed_and_cleared(tmp_path, capsys):
@@ -174,6 +154,20 @@ def test_check_property_failure_in_a_container_is_shrunk_replayed_and_cleared(tm
     assert "failures: []" in (root / "maths.failures.yaml").read_text()
 
 
+class NeverStartsFirst(FunctionRunner):
+    """The first run cannot start; every later one can."""
+
+    def __init__(self, function):
+        super().__init__(function)
+        self.refused = False
+
+    def run(self, requests, seeds):
+        if not self.refused:
+            self.refused = True
+            raise CannotStart("Docker was not ready")
+        return super().run(requests, seeds)
+
+
 @pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
 def test_main_check_strict_fails_when_accepted_examples_did_not_run(tmp_path, arguments, expected):
     project = Project(tmp_path / "project")
@@ -186,29 +180,13 @@ def test_main_check_strict_fails_when_accepted_examples_did_not_run(tmp_path, ar
 
 
 RIGHT = "from helper import factor\n\ndef double(n):\n    return n * factor()\n"
+DOUBLES_21 = "examples:\n  - { id: e1, clause: c1, given: { n: 21 }, expect: { out: 42 }, source: human }\n"
 
 
 @pytest.fixture
 def demo(tmp_path):
-    root = tmp_path / "demo"
-    (root / "src").mkdir(parents=True)
-    (root / "src" / "maths.py").write_text(RIGHT, encoding="utf-8")
+    root = write_project(tmp_path / "demo", RIGHT, records=DOUBLES_21, input_type="{ type: int }")
     (root / "src" / "helper.py").write_text("def factor():\n    return 2\n", encoding="utf-8")
-    (root / "spec-ledger.yaml").write_text("specs: [maths.md]\nsource_roots: [src]\n", encoding="utf-8")
-    (root / "maths.md").write_text("Doubling doubles.\n", encoding="utf-8")
-    anchor = read_spec("Doubling doubles.\n").clauses[0].hash
-    ledger = root / "maths.ledger.yaml"
-    text = (
-        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
-        f"    anchor: {{ file: maths.md, headings: [], hash: {anchor} }}\n    binding:\n"
-        "      call: maths:double\n"
-        "      inputs: { n: { type: int } }\n      outputs: { out: { type: int } }\n"
-        "CONFIRMED"
-        "examples:\n  - { id: e1, clause: c1, given: { n: 21 }, expect: { out: 42 }, source: human }\n"
-    )
-    ledger.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(ledger))
-    ledger.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
 
 

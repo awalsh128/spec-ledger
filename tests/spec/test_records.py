@@ -2,29 +2,9 @@
 
 import pytest
 
-from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.records import record_errors
-from support import first_binding
-
-
-def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):
-    path = root / "maths.ledger.yaml"
-    text = (
-        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
-        "    anchor: { file: maths.md, headings: [], hash: abc }\n    binding:\n"
-        f"      call: maths:double\n      inputs: {{ n: {input_type} }}\n"
-        f"      outputs: {{ out: {output} }}\n      errors: [TypeError]\n"
-        "CONFIRMED"
-        "examples:\n"
-        f"  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
-        f"{more}"
-    )
-    path.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(path))
-    path.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
-    return load_ledger(path)
-
+from support import write_ledger
 
 SECOND = "  - { id: e2, clause: c1, given: { n: 1 }, expect: { out: 2 }, source: human }\n"
 

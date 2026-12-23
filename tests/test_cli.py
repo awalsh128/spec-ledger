@@ -5,9 +5,9 @@ from importlib.metadata import version
 
 import pytest
 
+from shop_project import INCLUSIVE, FakeSampler, write_shop
 from spec_ledger import cli
 from spec_ledger.ambiguity.grouping import ReadingGroup
-from spec_ledger.ambiguity.sampler import Sample
 from spec_ledger.ambiguity.search import COMPLETED, Disagreement, SearchResult
 from spec_ledger.cli import QUESTIONS_SHOWN, main, print_search
 from spec_ledger.judging.checks import binding_hash
@@ -245,56 +245,9 @@ def test_report_without_changes_after_a_second_check_stays_verified(demo, capsys
     assert "example-verified" in capsys.readouterr().out
 
 
-LEDGER = """\
-version: 1
-clauses:
-  - id: c1
-    text: Orders of 100 or more ship free.
-    anchor: { file: shipping.md, headings: [], hash: HASH }
-    binding:
-      call: shipping:fee
-      inputs:
-        total: { type: int, min: 0, max: 1000 }
-      outputs:
-        fee: { type: int }
-      errors: [BadTotal]
-CONFIRMEDexamples:
-  - { id: e1, clause: c1, given: { total: 50 }, expect: { fee: 5 }, source: human }
-"""
-
-
-INCLUSIVE = "def fee(total):\n    return 0 if total >= 100 else 5\n"
-
-
 @pytest.fixture
 def shop(tmp_path):
-    root = tmp_path / "shop"
-    root.mkdir()
-    (root / "shipping.md").write_text("Orders of 100 or more ship free.\n", encoding="utf-8")
-    (root / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
-    ledger = root / "shipping.ledger.yaml"
-    anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
-    written = LEDGER.replace("HASH", anchor)
-    ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(ledger))
-    ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
-    return root
-
-
-class FakeSampler:
-    """Hands out the given sources in turn, as fenced code."""
-
-    identity = "fake"
-
-    def __init__(self, *sources, tool_calls=()):
-        self.sources = sources
-        self.tool_calls = tool_calls
-        self.prompts = []
-
-    def sample(self, prompt):
-        source = self.sources[len(self.prompts) % len(self.sources)]
-        self.prompts.append(prompt)
-        return Sample(f"Here it is.\n```python\n{source}```\n", self.tool_calls)
+    return write_shop(tmp_path)
 
 
 @pytest.mark.parametrize(("agent", "times"), [("copilot", 1), ("codex", 1), ("claude", 0)])

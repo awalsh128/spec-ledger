@@ -11,6 +11,8 @@ import threading
 import time
 import tomllib
 import uuid
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from fnmatch import fnmatch
 from functools import cached_property
@@ -117,8 +119,7 @@ class DockerRunner:
         kit_copy = workspace / "kit"
         shutil.copytree(self.kit.directory, kit_copy)
         self._kit = replace(self.kit, directory=kit_copy)
-        for path in (kit_copy, *kit_copy.rglob("*")):
-            path.chmod(0o755 if path.is_dir() else 0o644)
+        _let_anyone_read(kit_copy)
         self._copy = workspace / "source"
         self._copy.mkdir()
         modules = set()
@@ -135,9 +136,7 @@ class DockerRunner:
         chosen = [self.config.cmake_target] if cmake_target(self.kit, self.project, self.config) else []
         content = json.dumps([roots, self._dependency_hash, *chosen])
         self.code_hash = hashlib.sha256(content.encode()).hexdigest()
-        # The container's user is not ours, so the copy must be readable by anyone.
-        for path in (self._copy, *self._copy.rglob("*")):
-            path.chmod(0o755 if path.is_dir() else 0o644)
+        _let_anyone_read(self._copy)
         self._build_files = workspace / "build-files"
         self._build_files.mkdir()
         if self.kit.build_file and self._uses_dependency_files():
@@ -167,14 +166,7 @@ class DockerRunner:
 
         A pass under one set of limits says nothing about another (Q-149).
         """
-        image = self._built_image()
-        try:
-            found = subprocess.run(
-                ["docker", "image", "inspect", "--format", "{{.Id}}", image],
-                capture_output=True,
-            )
-        except OSError as error:
-            raise CannotStart(f"Docker cannot be run: {error}") from error
+        found = _inspect_image(self._built_image())
         if found.returncode != 0:
             raise CannotStart(
                 f"the image cannot be inspected: {_last_line(found.stderr)}",
@@ -218,15 +210,8 @@ class DockerRunner:
             json.dumps(settings),
         ]
         stdin = "".join(f"{request}\n" for request in requests).encode()
-        try:
-            finished = _run_capped(
-                command,
-                stdin,
-                limits.process_seconds,
-                self.output_limit,
-            )
-        except OSError as error:
-            raise CannotStart(f"Docker cannot be run: {error}") from error
+        with _docker_must_run():
+            finished = _run_capped(command, stdin, limits.process_seconds, self.output_limit)
         if finished.stopped:
             subprocess.run(["docker", "rm", "--force", name], capture_output=True)
 
@@ -275,8 +260,7 @@ class DockerRunner:
         for number, source_root in enumerate(self.config.source_roots):
             # One root may sit inside another (`.`, `src`).
             shutil.copytree(self._copy / str(number), tree / source_root, dirs_exist_ok=True)
-        for path in (tree, *tree.rglob("*")):
-            path.chmod(0o755 if path.is_dir() else 0o644)
+        _let_anyone_read(tree)
         return tree
 
     @cached_property
@@ -297,8 +281,7 @@ class DockerRunner:
             glue_dir.mkdir()
             (glue_dir / glue.file_name).write_text(glue.source, encoding="utf-8")
             (glue_dir / "roots.txt").write_text(glue.roots, encoding="utf-8")
-            for path in (glue_dir, *glue_dir.iterdir()):
-                path.chmod(0o755 if path.is_dir() else 0o644)
+            _let_anyone_read(glue_dir)
         name = f"spec-ledger-compile-{uuid.uuid4().hex}"
         command = kit_compile_command(
             self._kit,
@@ -309,10 +292,8 @@ class DockerRunner:
             environment={"SPEC_LEDGER_CMAKE_TARGET": cmake_target(self.kit, self._tree, self.config)},
             glue=glue_dir,
         )
-        try:
+        with _docker_must_run():
             finished = _run_capped(command, b"", COMPILE_SECONDS, self.output_limit)
-        except OSError as error:
-            raise CannotStart(f"Docker cannot be run: {error}") from error
         if finished.stopped:
             subprocess.run(["docker", "rm", "--force", name], capture_output=True)
             raise CannotStart(f"the code did not compile: {finished.stopped}")
@@ -400,10 +381,8 @@ class DockerRunner:
         for attempt in range(attempts):
             if attempt:
                 time.sleep(BUILD_RETRY_SECONDS[attempt - 1])
-            try:
+            with _docker_must_run():
                 build = subprocess.run(command, capture_output=True)
-            except OSError as error:
-                raise CannotStart(f"Docker cannot be run: {error}") from error
             if build.returncode == 0:
                 return tag
             failure = CannotStart(f"the image did not build: {_build_failure(build.stdout + build.stderr)}")
@@ -415,13 +394,7 @@ class DockerRunner:
         if not self._has_dependencies():
             return self.base_image
         tag = self._image_tag()
-        try:
-            found = subprocess.run(
-                ["docker", "image", "inspect", "--format", "{{.Id}}", tag], capture_output=True
-            )
-        except OSError as error:
-            raise CannotStart(f"Docker cannot be run: {error}") from error
-        if found.returncode != 0:
+        if _inspect_image(tag).returncode != 0:
             raise CannotStart("no check image is built for the current dependency files; run check")
         return tag
 
@@ -440,40 +413,60 @@ class DockerRunner:
         return f"{IMAGE_REPOSITORY}:{digest}"
 
 
+@contextmanager
+def _docker_must_run() -> Iterator[None]:
+    """Turns a docker command that cannot be started into a check that cannot start."""
+    try:
+        yield
+    except OSError as error:
+        raise CannotStart(f"Docker cannot be run: {error}") from error
+
+
+def _inspect_image(image: str) -> subprocess.CompletedProcess[bytes]:
+    """Asks for the image's identifier, which is the output. The command fails when there is no such image."""
+    with _docker_must_run():
+        return subprocess.run(
+            ["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True
+        )
+
+
+def _let_anyone_read(directory: Path) -> None:
+    """The container's user is not ours, so what it reads must be readable by anyone."""
+    for path in (directory, *directory.rglob("*")):
+        path.chmod(0o755 if path.is_dir() else 0o644)
+
+
 def _compile_failure(finished: "_Finished") -> str:
     """The line that says why a compile failed: the kit script's own `spec-ledger:` line, or else the first
     error the build tool or compiler printed, or the last line when it printed none."""
-    lines = (finished.stdout + finished.stderr).decode(errors="replace").splitlines()
-    message = _kit_message(lines)
-    if message:
-        return message
-    for index, line in enumerate(lines):
-        if line.startswith(("e: ", "* What went wrong")) or "error:" in line:
-            return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
-    return _last_line(finished.stderr or finished.stdout)
-
-
-def _kit_message(lines: list[str]) -> str | None:
-    """The message a kit's script printed on its `spec-ledger:` line, or None when it printed none."""
-    for line in lines:
-        found = KIT_MESSAGE.fullmatch(line.strip())
-        if found:
-            return found.group(1).strip()
-    return None
+    text = (finished.stdout + finished.stderr).decode(errors="replace")
+    reason = _failure_reason(
+        text, lambda line: line.startswith(("e: ", "* What went wrong")) or "error:" in line
+    )
+    return reason or _last_line(finished.stderr or finished.stdout)
 
 
 def _build_failure(output: bytes) -> str:
     """Why a failed image build failed: the kit script's own `spec-ledger:` line, or else the first error the
     build printed, such as Gradle's 'What went wrong' or a 'Could not' message, which BuildKit may prefix with
     its step. Falls back to the last line, which is Docker's generic 'failed to solve' summary."""
-    lines = TERMINAL_COLOR.sub("", output.decode(errors="replace")).splitlines()
-    message = _kit_message(lines)
-    if message:
-        return message
+    text = TERMINAL_COLOR.sub("", output.decode(errors="replace"))
+    marks = ("What went wrong", "error:", "Could not ")
+    return _failure_reason(text, lambda line: any(mark in line for mark in marks)) or _last_line(output)
+
+
+def _failure_reason(text: str, is_error: Callable[[str], bool]) -> str:
+    """The message on a kit script's `spec-ledger:` line, or else the first error line with the line after it.
+    Empty when there is neither."""
+    lines = text.splitlines()
+    for line in lines:
+        found = KIT_MESSAGE.fullmatch(line.strip())
+        if found:
+            return found.group(1).strip()
     for index, line in enumerate(lines):
-        if "What went wrong" in line or "error:" in line or "Could not " in line:
+        if is_error(line):
             return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
-    return _last_line(output)
+    return ""
 
 
 def _hash_dependencies(project: Path, patterns: tuple[str, ...] = DEPENDENCY_FILES) -> str:

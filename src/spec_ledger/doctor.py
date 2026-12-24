@@ -84,7 +84,7 @@ def run_doctor(
     skipped.
     """
     docker = _docker(probe)
-    image = _image(probe) if docker.status == "ok" else _skipped("image", "Docker is not reachable")
+    image = _image("image", BASE_IMAGE, probe, docker)
     network = _network(probe) if image.status == "failed" else _network_not_needed(image)
     kit_images = [_kit_image(name, probe, docker) for name in kits_used(project) if name != "python"]
     return [
@@ -244,22 +244,17 @@ def _docker(probe: Probe) -> Check:
     )
 
 
-def _image(probe: Probe) -> Check:
-    found = probe.run(["docker", "image", "inspect", "--format", "{{.Id}}", BASE_IMAGE])
-    if found is not None and found.returncode == 0:
-        return Check("image", "ok", False, f"{BASE_IMAGE} is present")
-    # Blocking: a project with no dependency files runs on this image with `--pull never`, so nothing else
-    # fetches it.
-    return Check("image", "failed", True, f"{BASE_IMAGE} is not present", f"docker pull {BASE_IMAGE}")
-
-
 def _kit_image(name: str, probe: Probe, docker: Check) -> Check:
-    """Whether a kit's pinned image is present. The kit runs with `--pull never`: a missing image blocks."""
     kit = load_kit(kit_directory(name))
-    label = f"{kit.label} image"
+    # The image as the kit's runner starts it.
+    return _image(f"{kit.label} image", kit.image or BASE_IMAGE, probe, docker)
+
+
+def _image(label: str, image: str, probe: Probe, docker: Check) -> Check:
+    """Whether an image that checks start from is present. A missing one blocks: a project with no dependency
+    files runs on it with `--pull never`, so nothing else fetches it."""
     if docker.status != "ok":
         return _skipped(label, "Docker is not reachable")
-    image = kit.image or BASE_IMAGE  # as the kit's runner starts it
     found = probe.run(["docker", "image", "inspect", "--format", "{{.Id}}", image])
     if found is not None and found.returncode == 0:
         return Check(label, "ok", False, f"{image} is present")

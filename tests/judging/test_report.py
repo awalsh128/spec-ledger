@@ -43,6 +43,21 @@ def test_report_as_json_lists_errors_and_removed_clauses(project):
     assert any("stray.ledger.yaml" in error for error in document["errors"])
 
 
+def test_report_folder_named_like_a_failures_file_is_no_error(project):
+    (project.root / "old.failures.yaml").mkdir()
+
+    assert project.report().errors == ()
+
+
+def test_report_failures_file_in_a_folder_named_like_one_is_found(project):
+    project.check(wrong())
+    folder = project.root / "old.failures.yaml"
+    folder.mkdir()
+    project.failures.rename(folder / "moved.failures.yaml")
+
+    assert [failure.clause for failure in project.report().removed] == ["c1"]
+
+
 # Later than any real run, so a record dated by the real clock would be older than it.
 FUTURE = datetime.datetime(2999, 1, 1, tzinfo=datetime.UTC)
 

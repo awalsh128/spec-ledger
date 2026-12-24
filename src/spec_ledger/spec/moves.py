@@ -8,7 +8,7 @@ can say which file to move instead of showing the spec as having no records. It 
 from dataclasses import dataclass
 from pathlib import Path
 
-from spec_ledger.config import CONFIG_NAME, project_files
+from spec_ledger.config import CONFIG_NAME, walk_project
 from spec_ledger.judging.failures import FailuresError, failures_path, load_failures
 from spec_ledger.spec.ledger import LedgerError, ledger_path, load_ledger
 from spec_ledger.spec.reader import read_spec
@@ -147,7 +147,7 @@ def _block_hashes(root: Path, spec: str) -> set[str]:
 
 
 def _files_ending(root: Path, suffix: str) -> list[Path]:
-    return sorted(path for path in project_files(root, suffix) if _is_project_file(root, path))
+    return sorted(path for path in walk_project(root, suffix) if _is_project_file(root, path))
 
 
 def _is_project_file(root: Path, path: Path) -> bool:

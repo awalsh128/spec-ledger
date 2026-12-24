@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.config import load_config, project_files
+from spec_ledger.config import load_config, walk_project
 from spec_ledger.kits import Kit, files_of_module, module_of, parse_call, shipped_kits
 from spec_ledger.setup import draft_binding
 from spec_ledger.signatures import DoesNotParse, functions_in
@@ -56,7 +56,7 @@ def suggest_functions(root: Path, clause_text: str) -> list[Candidate]:
     found = []
     for source_root in load_config(root).source_roots:
         base = (root / source_root).resolve()
-        for path in sorted(project_files(base)):
+        for path in sorted(walk_project(base)):
             if path.suffix in kits and path.is_file():
                 found.extend(_candidates_in(base, path, wanted, kits[path.suffix]))
     found.sort(key=lambda candidate: (-candidate.score, candidate.call))

@@ -129,7 +129,7 @@ def _expand(root: Path, entries: tuple[str, ...], config_path: Path) -> tuple[st
     return tuple(specs)
 
 
-def project_files(root: Path, suffix: str = "") -> Iterator[Path]:
+def walk_project(root: Path, suffix: str = "") -> Iterator[Path]:
     """Every file under the folder whose name ends with `suffix`, never entering the folders specs skip."""
     for folder, subfolders, names in os.walk(root):
         subfolders[:] = [name for name in subfolders if name not in NOT_SPECS]

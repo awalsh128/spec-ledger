@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from spec_ledger.ambiguity.questions import SEARCHED, Question, records_hash, search_for
-from spec_ledger.config import CONFIG_NAME, Config, load_config, project_files
+from spec_ledger.config import CONFIG_NAME, Config, load_config, walk_project
 from spec_ledger.judging import evidence, status
 from spec_ledger.judging.checks import NO_CLAUSES, NO_LEDGER, check_project
 from spec_ledger.judging.evidence import Evidence, Keys, check_hash, load_evidence
@@ -274,7 +274,7 @@ def _removed_failures(root: Path, live: set[tuple[Path, str]], errors: list[str]
     """Recorded failures of clauses no longer there, from every failures file, so that deleting a
     ledger or dropping a spec hides nothing (Q-42)."""
     removed = []
-    for path in sorted(project_files(root, ".failures.yaml")):
+    for path in sorted(walk_project(root, ".failures.yaml")):
         try:
             entries = load_failures(path)
         except FailuresError as error:

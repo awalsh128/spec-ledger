@@ -6,7 +6,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from spec_ledger.config import NOT_SPECS, ConfigError, parse_config, project_files
+from spec_ledger.config import NOT_SPECS, ConfigError, parse_config, walk_project
 from spec_ledger.kits import SHIPPED_KITS, kit_directory, load_kit
 from spec_ledger.runners.go_glue import GO_MODULE_FILE
 
@@ -88,7 +88,7 @@ def kits_used(root: Path) -> list[str]:
 
 def _files_seen(root: Path) -> tuple[set[str], set[str]]:
     """The file suffixes and file names under the folder, skipping the folders specs skip."""
-    found = {(path.suffix, path.name) for path in project_files(root)}
+    found = {(path.suffix, path.name) for path in walk_project(root)}
     return {suffix for suffix, _ in found}, {name for _, name in found}
 
 

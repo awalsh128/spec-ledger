@@ -6,12 +6,14 @@ sees the credential.
 """
 
 import hashlib
+import json
 import shlex
 import subprocess
 import tempfile
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
 
 from spec_ledger.ambiguity.sampler import Sample
@@ -74,6 +76,20 @@ WORKDIR /work
         """For the person to run in their own terminal, once the image is built."""
         volume = f"{self.login_volume}:{self.login_dir}"
         return f"docker run --rm -it --volume {volume} {self.image} {shlex.join(self.sign_in)}"
+
+
+def log_reader(read: Callable[[list[dict]], Sample]) -> Callable[[str], Sample]:
+    """Lets a CLI's reader of session events take the log as text, one JSON event on each line. Raises
+    CannotStart for a log that is not in the form the reader expects."""
+
+    @wraps(read)
+    def read_log(output: str) -> Sample:
+        try:
+            return read([json.loads(line) for line in output.splitlines() if line.strip()])
+        except (ValueError, LookupError, TypeError, AttributeError, StopIteration) as error:
+            raise CannotStart(f"the session log cannot be read: {type(error).__name__}") from error
+
+    return read_log
 
 
 def script_lines(path: str, script: str) -> str:

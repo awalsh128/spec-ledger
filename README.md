@@ -109,10 +109,10 @@ To have a coding agent do the setup, point it at the [agent setup guide](docs/ag
 
 ## Requirements
 
-Python 3.12 or later, [uv](https://docs.astral.sh/uv/) and git for the tool. Docker for `check`, `search` and
-`report`, and a [Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for
-`search`. GitHub Copilot CLI or OpenAI Codex CLI can take its place, but neither is yet tried with a real
-account.
+Linux or macOS; on Windows, use [WSL](https://learn.microsoft.com/en-us/windows/wsl/). Python 3.12 or later,
+[uv](https://docs.astral.sh/uv/) and git for the tool. Docker for `check`, `search` and `report`, and a
+[Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for `search`. GitHub
+Copilot CLI or OpenAI Codex CLI can take its place, but neither is yet tried with a real account.
 
 | Language   | Project needs                                                                               | Limits                                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

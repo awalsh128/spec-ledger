@@ -1,5 +1,6 @@
 #!/bin/sh
-# Checks the repo's formatting and lints the Python code and the language kits; with --fix, it formats first.
+# Checks the repo's formatting and the docs' links, and lints the Python code and the language kits; with --fix,
+# it formats first.
 # The commit hook and CI run it. It needs uv and the npm dev dependencies (npm ci); each kit's lint needs that
 # kit's toolchain: Go, g++ or a JDK.
 set -eu
@@ -61,6 +62,8 @@ else
         fi
     fi
 fi
+
+uv run python tools/check_links.py
 
 # Lint. Each adapter is checked on its own, without the glue the core writes for a check. ShellCheck takes its
 # settings from .editorconfig, as the editor's ShellCheck does.

@@ -166,8 +166,9 @@ npm ci
 ```
 
 The check is `npm run check`, and `npm run format` fixes what it can. It runs Ruff and Prettier over the repo,
-and formats and lints each language kit's sources. A kit's lint needs that kit's toolchain (Go, g++ or a JDK);
-the hook skips a kit whose toolchain is missing, and CI does not.
+checks that every link in the docs leads somewhere, and formats and lints each language kit's sources. A kit's
+lint needs that kit's toolchain (Go, g++ or a JDK); the hook skips a kit whose toolchain is missing, and CI
+does not.
 
 Before contributing, read [AGENTS.md](AGENTS.md): only the deterministic oracle may mark a clause verified,
 and agents must not edit the approved tests in `tests/oracle/` while coding.

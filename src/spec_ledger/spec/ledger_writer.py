@@ -6,8 +6,10 @@ any value other than the intended ones would come out different, or the file cha
 
 import copy
 import io
+import tempfile
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +17,7 @@ from ruamel.yaml import YAML, YAMLError
 
 from spec_ledger.judging.failures import failures_path, load_failures
 from spec_ledger.spec.ledger import FORMAT_VERSION, Ledger, LedgerError, load_ledger
+from spec_ledger.spec.records import record_errors
 from spec_ledger.store import locked, replace_file
 
 
@@ -38,6 +41,25 @@ def edit_ledger(
         if _text_of(path) != before:
             raise LedgerError(f"{path}: changed while it was being written; try again")
         replace_file(path, written.replace("\n", "\r\n") if windows else written)
+
+
+@contextmanager
+def ledger_copy(path: Path, read: str) -> Iterator[Path]:
+    """A throwaway copy of the ledger at `path`, holding the text `read`, to try a change on."""
+    with tempfile.TemporaryDirectory() as folder:
+        copy_path = Path(folder) / path.name
+        copy_path.write_text(read, encoding="utf-8")
+        yield copy_path
+
+
+def errors_after(path: Path, change: Callable[[dict], None]) -> list[str]:
+    """Applies `change` to the ledger, a copy, and gives the record errors it then has. Raises ValueError when
+    the changed ledger cannot be written or loaded."""
+    try:
+        edit_ledger(path, change)
+        return record_errors(load_ledger(path))
+    except LedgerError as error:
+        raise ValueError(str(error)) from error
 
 
 def _changed_text(

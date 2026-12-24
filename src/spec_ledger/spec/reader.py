@@ -169,11 +169,6 @@ def edit_changes(clauses: Sequence[Clause], saved: str, edited: str) -> tuple[Cl
     return tuple(changes)
 
 
-def anchor_states(anchors: list[tuple[tuple[str, ...], str]], reading: Reading) -> list[str]:
-    """For each (headings, hash) anchor, whether the spec still says what it said, in the same order."""
-    return [state for state, _ in anchor_matches(anchors, reading)]
-
-
 def anchor_matches(
     anchors: list[tuple[tuple[str, ...], str]],
     reading: Reading,
@@ -278,10 +273,7 @@ class _Walker:
 
     def _visit(self, node: SyntaxTreeNode, context: tuple[str, ...]) -> None:
         if node.type in ("heading", "paragraph", "hr", *SKIPPED_KINDS):
-            first, end = _span(node)
-            self.read_lines.update(
-                range(self.line_offset + first + 1, self.line_offset + end + 1),
-            )
+            self._mark_read(node)
         elif node.type == "list_item":
             self.read_lines.add(self._line_of(node))
 
@@ -306,10 +298,7 @@ class _Walker:
         if paragraphs and self._add_block(paragraphs, context):
             under_item = (*context, self.clauses[-1].text)
         for paragraph in paragraphs:
-            first, end = _span(paragraph)
-            self.read_lines.update(
-                range(self.line_offset + first + 1, self.line_offset + end + 1),
-            )
+            self._mark_read(paragraph)
         for child in item.children:
             if child.type != "paragraph":
                 self._visit(child, under_item)
@@ -349,8 +338,7 @@ class _Walker:
         ):
             return False
         for step in steps:
-            first, end = _span(step)
-            self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
+            self._mark_read(step)
         path = tuple(heading for _, heading in self.headings)
         context: tuple[str, ...] = ()
         if self.requirement is not None and path[: len(self.requirement[0])] == self.requirement[0]:
@@ -375,6 +363,10 @@ class _Walker:
                 ),
             )
         )
+
+    def _mark_read(self, node: SyntaxTreeNode) -> None:
+        first, end = _span(node)
+        self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
 
     def _line_of(self, node: SyntaxTreeNode) -> int:
         first_line, _ = _span(node)

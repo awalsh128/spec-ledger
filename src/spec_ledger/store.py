@@ -1,6 +1,7 @@
 """Change a file the tool writes without losing what another writer put there."""
 
 import fcntl
+import json
 import os
 import tempfile
 from collections.abc import Iterator
@@ -27,6 +28,26 @@ def locked(directory: Path) -> Iterator[None]:
         yield
     finally:
         os.close(handle)
+
+
+def read_state(root: Path, name: str) -> dict:
+    """What a JSON file in the state directory holds. Empty when it is missing or cannot be read."""
+    try:
+        found = json.loads((root / STATE_DIR / name).read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return {}
+    return found if isinstance(found, dict) else {}
+
+
+@contextmanager
+def changing_state(root: Path, name: str) -> Iterator[dict]:
+    """What `read_state` gives, written back when the block ends without an error. No other writer gets in
+    between."""
+    directory = state_dir(root)
+    with locked(directory):
+        found = read_state(root, name)
+        yield found
+        replace_file(directory / name, json.dumps(found, indent=1, default=str))
 
 
 def replace_file(path: Path, content: str) -> None:

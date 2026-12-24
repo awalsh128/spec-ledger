@@ -31,15 +31,20 @@ def test_run_doctor_healthy_machine_passes_everything(tmp_path):
     assert not has_blocking_failure(checks)
 
 
-def test_run_doctor_old_python_blocks_with_install_command(tmp_path):
-    checks = by_name(run_doctor(tmp_path, FakeMachine(), (3, 11)))
+@pytest.mark.parametrize(
+    ("version", "status", "fix"),
+    [
+        ((3, 11), "failed", "uv run --python 3.12 spec-ledger doctor"),
+        ((3, 12), "ok", ""),
+        ((3, 13), "ok", ""),
+    ],
+    ids=["below", "at", "above"],
+)
+def test_run_doctor_python_below_the_minimum_blocks_with_install_command(tmp_path, version, status, fix):
+    python = by_name(run_doctor(tmp_path, FakeMachine(), version))["python"]
 
-    assert checks["python"].status == "failed" and checks["python"].blocking
-    assert checks["python"].fix == "uv run --python 3.12 spec-ledger doctor"
-
-
-def test_run_doctor_python_exactly_at_minimum_passes(tmp_path):
-    assert by_name(run_doctor(tmp_path, FakeMachine(), (3, 12)))["python"].status == "ok"
+    assert (python.status, python.fix) == (status, fix)
+    assert python.blocking
 
 
 def test_run_doctor_outside_git_repo_fails_without_blocking(tmp_path):

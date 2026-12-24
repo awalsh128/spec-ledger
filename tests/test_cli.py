@@ -17,6 +17,7 @@ from support import (
     BINDING,
     DEMO_EXAMPLE,
     INVARIANT,
+    ClosedPage,
     FunctionRunner,
     Project,
     double,
@@ -307,18 +308,6 @@ def after_the_setup_page(shop, monkeypatch):
     def fake_run(command, **options):
         commands.append(command)
         return subprocess.CompletedProcess(command, 0, b"", b"")
-
-    class ClosedPage:
-        url = "http://127.0.0.1/?token=t"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_):
-            return None
-
-        def serve_forever(self):
-            raise KeyboardInterrupt
 
     answers = iter(["y", "n"])
     monkeypatch.setattr("spec_ledger.cli.run_doctor", lambda *_: [])

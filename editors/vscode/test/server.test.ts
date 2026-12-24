@@ -113,28 +113,26 @@ describe("serverVersion", () => {
     expect(calls).toEqual([[COMMAND, "--version"]]);
   });
 
-  it("accepts a pre-release version", async () => {
-    const { run } = ran("1.3.0rc1\n");
+  it.each([
+    ["a pre-release version", "1.3.0rc1"],
+    ["a version with a local label", "1.3.0+local"],
+  ])("accepts %s", async (_case, printed) => {
+    const { run } = ran(`${printed}\n`);
 
     const reported = await serverVersion(COMMAND, run);
 
-    expect(reported).toEqual({ version: "1.3.0rc1" });
+    expect(reported).toEqual({ version: printed });
   });
 
-  it("accepts a version with a local label", async () => {
-    const { run } = ran("1.3.0+local\n");
+  it.each([
+    ["a version with two numbers", "1.3"],
+    ["output that is not a version, as from a release without --version", "usage: spec-ledger [-h] {read,check}"],
+  ])("rejects %s", async (_case, printed) => {
+    const { run } = ran(`${printed}\n`);
 
     const reported = await serverVersion(COMMAND, run);
 
-    expect(reported).toEqual({ version: "1.3.0+local" });
-  });
-
-  it("rejects a version with two numbers", async () => {
-    const { run } = ran("1.3\n");
-
-    const reported = await serverVersion(COMMAND, run);
-
-    expect(reported).toEqual({ problem: 'it printed "1.3" instead of a version' });
+    expect(reported).toEqual({ problem: `it printed "${printed}" instead of a version` });
   });
 
   it("reports a command that could not run", async () => {
@@ -143,16 +141,6 @@ describe("serverVersion", () => {
     const reported = await serverVersion(COMMAND, run);
 
     expect(reported).toEqual({ problem: "spawn /usr/local/bin/spec-ledger ENOENT" });
-  });
-
-  it("reports output that is not a version, as from a release without --version", async () => {
-    const { run } = ran("usage: spec-ledger [-h] {read,check}\n");
-
-    const reported = await serverVersion(COMMAND, run);
-
-    expect(reported).toEqual({
-      problem: 'it printed "usage: spec-ledger [-h] {read,check}" instead of a version',
-    });
   });
 });
 

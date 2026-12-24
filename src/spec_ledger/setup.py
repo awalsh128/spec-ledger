@@ -57,10 +57,11 @@ def draft_binding(root: Path, call: str) -> str:
     """A binding read from the function's signature, to paste under a clause and complete."""
     parsed = parse_call(call)
     module, name = parsed.module, parsed.name
+    source_roots = load_config(root).source_roots
     candidates = (
         (files_of_module(kit, root / source_root, module), kit)
         for kit in shipped_kits()
-        for source_root in load_config(root).source_roots
+        for source_root in source_roots
     )
     found = next(((files, kit) for files, kit in candidates if files), None)
     if found is None:

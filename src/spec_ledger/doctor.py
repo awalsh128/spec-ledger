@@ -86,7 +86,8 @@ def run_doctor(
     docker = _docker(probe)
     image = _image("image", BASE_IMAGE, probe, docker)
     network = _network(probe) if image.status == "failed" else _network_not_needed(image)
-    kit_images = [_kit_image(name, probe, docker) for name in kits_used(project) if name != "python"]
+    kits = kits_used(project)
+    kit_images = [_kit_image(name, probe, docker) for name in kits if name != "python"]
     return [
         _python(python_version),
         _git(project, probe),
@@ -95,7 +96,7 @@ def run_doctor(
         network,
         *kit_images,
         *_build_system(project),
-        *_go_mod(project),
+        *_go_mod(project, kits),
         *_sampling_agent(project, probe, docker),
     ]
 
@@ -129,9 +130,9 @@ def _build_system(project: Path) -> list[Check]:
     ]
 
 
-def _go_mod(project: Path) -> list[Check]:
+def _go_mod(project: Path, kits: list[str]) -> list[Check]:
     """Go code is built as a module. Listed only for a project with Go code and no go.mod at its top."""
-    if "go" not in kits_used(project) or (project / GO_MODULE_FILE).is_file():
+    if "go" not in kits or (project / GO_MODULE_FILE).is_file():
         return []
     return [
         Check(

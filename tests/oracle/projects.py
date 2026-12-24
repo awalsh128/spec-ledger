@@ -4,7 +4,12 @@ The fake stands where the container stands, as in conftest. It also states the h
 runs and of its environment, which the real runner takes from its run copy and its image.
 """
 
+import contextlib
 import subprocess
+import threading
+import urllib.error
+import urllib.parse
+import urllib.request
 
 from conftest import DEMO_BINDING, DEMO_EXAMPLE, RIGHT_REPLY, FakeRunner, decimal, record, value_reply
 from ruamel.yaml import YAML
@@ -13,6 +18,7 @@ from spec_ledger.judging.checks import binding_hash, check_project
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.reader import read_spec
 from spec_ledger.judging.report import report_project
+from spec_ledger.review.server import make_server
 from spec_ledger.runners.runner import CannotStart
 
 SPEC_TEXT = "# Pricing\n\nGold members get 10% off.\n"
@@ -104,3 +110,40 @@ class Project:
         git += ["-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"]
         for command in (["init", "-q"], ["add", "-A"], ["commit", "-qm", "records"]):
             subprocess.run([*git, *command], check=True, capture_output=True)
+
+
+@contextlib.contextmanager
+def serving(root, **options):
+    """The review server for `root`, answering on a thread of its own until the block ends."""
+    found = make_server(root, **options)
+    threading.Thread(target=found.serve_forever, daemon=True).start()
+    try:
+        yield found
+    finally:
+        found.shutdown()
+        found.server_close()
+
+
+def post(server, path, fields, token=None, headers=()):
+    host, port = server.server_address[:2]
+    body = urllib.parse.urlencode({**fields, **({"token": token} if token else {})}).encode()
+    request = urllib.request.Request(f"http://{host}:{port}{path}", data=body, headers=dict(headers))
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status
+    except urllib.error.HTTPError as error:
+        return error.code
+
+
+def write_confirmed_ledger(path, text):
+    """Write a ledger, with each clause's `confirmed` digest beneath the outputs of its binding."""
+    path.write_text(text, encoding="utf-8")
+    confirmed = {clause.id: binding_hash(clause.binding) for clause in load_ledger(path).clauses}
+    out, current = [], None
+    for line in text.splitlines():
+        if line.startswith("  - id: "):
+            current = line.removeprefix("  - id: ")
+        out.append(line)
+        if line.startswith("      outputs: ") and current is not None:
+            out.append(f"      confirmed: {confirmed[current]}")
+    path.write_text("\n".join(out) + "\n", encoding="utf-8")

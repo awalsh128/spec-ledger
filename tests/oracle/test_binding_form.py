@@ -14,8 +14,7 @@ import json
 
 import pytest
 from conftest import DEMO_EXAMPLE
-from projects import SPEC_TEXT, right
-from test_confirmations import post, server  # noqa: F401  (the page fixture and form helper)
+from projects import SPEC_TEXT, post, right
 
 from spec_ledger.judging.checks import binding_hash
 from spec_ledger.review.bindings import save_binding, suggest_functions
@@ -105,7 +104,7 @@ def test_accept_proposal_for_text_that_changed_since_it_was_shown_is_refused(pro
     assert not project.ledger.exists()
 
 
-def test_page_accept_without_the_token_writes_nothing(project, server):  # noqa: F811
+def test_page_accept_without_the_token_writes_nothing(project, server):
     with_ledger_missing(project)
     digest = proposed(project.root, "pricing.md")[0].hash
 
@@ -262,7 +261,7 @@ def page_form(binding):
     return {"spec": "pricing.md", "clause": "c1", "binding": json.dumps(binding)}
 
 
-def test_page_save_without_the_token_writes_nothing(project, server):  # noqa: F811
+def test_page_save_without_the_token_writes_nothing(project, server):
     unbound(project)
     before = project.ledger.read_bytes()
 
@@ -272,7 +271,7 @@ def test_page_save_without_the_token_writes_nothing(project, server):  # noqa: F
     assert project.ledger.read_bytes() == before
 
 
-def test_page_save_with_the_token_writes_the_binding_unconfirmed(project, server):  # noqa: F811
+def test_page_save_with_the_token_writes_the_binding_unconfirmed(project, server):
     unbound(project)
 
     status = post(server, "/binding/save", page_form(FORM), token=server.token)
@@ -281,7 +280,7 @@ def test_page_save_with_the_token_writes_the_binding_unconfirmed(project, server
     assert load_ledger(project.ledger).clauses[0].binding.confirmed is None
 
 
-def test_page_save_cannot_smuggle_in_a_confirmation(project, server):  # noqa: F811
+def test_page_save_cannot_smuggle_in_a_confirmation(project, server):
     unbound(project)
     fields = {**page_form(FORM), "confirmed": "a" * 64}
 
@@ -290,7 +289,7 @@ def test_page_save_cannot_smuggle_in_a_confirmation(project, server):  # noqa: F
     assert load_ledger(project.ledger).clauses[0].binding.confirmed is None
 
 
-def test_page_save_for_a_spec_that_is_not_configured_is_refused(project, server):  # noqa: F811
+def test_page_save_for_a_spec_that_is_not_configured_is_refused(project, server):
     unbound(project)
     before = project.ledger.read_bytes()
 

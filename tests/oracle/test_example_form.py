@@ -13,18 +13,15 @@ New public surface these tests pin (module `spec_ledger.review.examples`):
 """
 
 import re
-import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 
 import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE
-from projects import CODE_1, SPEC_TEXT, HashedRunner, right, wrong
-from test_confirmations import post
+from projects import CODE_1, SPEC_TEXT, HashedRunner, post, right, serving, wrong
 
 from spec_ledger.review.examples import add_example, example_form
-from spec_ledger.review.server import make_server
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.reader import read_spec
 
@@ -226,12 +223,8 @@ def test_add_example_ledger_keeps_the_rest_of_what_the_person_wrote(project):
 
 @pytest.fixture
 def server(bare):
-    found = make_server(bare.root, runner=right())
-    thread = threading.Thread(target=found.serve_forever, daemon=True)
-    thread.start()
-    yield found
-    found.shutdown()
-    found.server_close()
+    with serving(bare.root, runner=right()) as found:
+        yield found
 
 
 def fields(**more):

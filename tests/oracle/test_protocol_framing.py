@@ -1,8 +1,7 @@
-"""D-214 PR 1, proposed: one framing for every kit. One request line per case, one reply line per case, and a
+"""D-214 PR 1: one framing for every kit. One request line per case, one reply line per case, and a
 process that dies takes its whole batch with it.
 
-The wire form of values does not change in PR 1, so the approved oracle tests keep passing unedited. Not yet
-approved: written for owner approval before code.
+The wire form of values does not change in PR 1, so the approved oracle tests keep passing unedited.
 """
 
 import json

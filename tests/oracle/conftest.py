@@ -87,6 +87,16 @@ def project(tmp_path):
 
 
 @pytest.fixture
+def server(project):
+    """The project's review server, whose runner doubles. A file may define its own `server`."""
+    from functions import FunctionRunner, double  # here because both files import this one
+    from projects import serving
+
+    with serving(project.root, runner=FunctionRunner(double)) as found:
+        yield found
+
+
+@pytest.fixture
 def make_ledger(tmp_path):
     """Build a ledger through the real loader, with the binding confirmed unless told otherwise."""
 

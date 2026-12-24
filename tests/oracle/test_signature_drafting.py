@@ -1,8 +1,8 @@
-"""D-214 PR 2, proposed: function signatures are read with a tree-sitter query that lives in the kit.
+"""D-214 PR 2: function signatures are read with a tree-sitter query that lives in the kit.
 
 Users see the same drafts for Python as before. Two things change and are pinned here: a module that does not
 parse is refused with a ValueError naming it, and the query is read from the kit, so a kit's own query decides
-what is drafted. Not yet approved: written for owner approval before code.
+what is drafted.
 
 New public surface these tests pin (module `spec_ledger.signatures`):
   functions_in(source: bytes, kit: Kit) -> list[Signature]   # functions and methods, in source order

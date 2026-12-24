@@ -15,18 +15,16 @@ New public surface these tests pin:
 
 import hashlib
 import json
-import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 
 import pytest
 from conftest import DEMO_EXAMPLE
-from projects import SPEC_TEXT, Project, right
+from projects import SPEC_TEXT, Project, right, serving
 
 from spec_ledger.cli import main
 from spec_ledger.doctor import CommandResult
-from spec_ledger.review.server import make_server
 from spec_ledger.spec.ledger import load_ledger
 
 SECRET_TEXT = "Zebra-quartz-7731 members get 10% off."
@@ -172,12 +170,8 @@ def test_start_logs_steps_without_spec_text_or_values(tmp_path):
 
 @pytest.fixture
 def server(project):
-    found = make_server(project.root, runner=right())
-    thread = threading.Thread(target=found.serve_forever, daemon=True)
-    thread.start()
-    yield found
-    found.shutdown()
-    found.server_close()
+    with serving(project.root, runner=right()) as found:
+        yield found
 
 
 def request(server, path, form=None, token=True):

@@ -1,10 +1,10 @@
-"""D-214 PR 3, proposed: a TypeScript kit that checks bindings to exported TypeScript functions through the same
+"""D-214 PR 3: a TypeScript kit that checks bindings to exported TypeScript functions through the same
 protocol as the Python kit, and drafts bindings from .ts files.
 
 Adapter tests run the kit's adapter.ts with Node (skipped when Node is not installed). They pin the wire codec
 for the tagged values the Python kit already uses: unknown request fields and unknown value tags are refused
 as crashes, a thrown error is named, a value TypeScript cannot encode is unserializable, a case past its limit
-is a timeout, and a missing function is cannot_start. Not yet approved: written for owner approval before code.
+is a timeout, and a missing function is cannot_start.
 
 New names these tests expect:
   kits/typescript/kit.toml with grammar "tree_sitter_typescript:language_typescript"

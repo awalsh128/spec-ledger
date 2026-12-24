@@ -238,7 +238,10 @@ export class ActionRunner {
     try {
       return await uploader.upload(files);
     } catch (error) {
-      logger.warn(`Could not upload the report as an artifact: ${errorMessage(error)}`);
+      // On GitHub Enterprise Server the client also logs its own warning; only this one says where the report is.
+      logger.warn(
+        `Could not upload the report as an artifact; the job summary still has it: ${errorMessage(error)}`,
+      );
       return "";
     }
   }

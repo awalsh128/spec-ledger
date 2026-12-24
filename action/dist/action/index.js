@@ -1,9 +1,6 @@
 import { createRequire as __createRequire } from 'node:module';
 const require = __createRequire(import.meta.url);
-import { createHmac, createHash, randomUUID as randomUUID$2 } from 'node:crypto';
-import require$$4, { mkdtemp, writeFile as writeFile$1 } from 'node:fs/promises';
 import os$1, { EOL as EOL$2, tmpdir } from 'node:os';
-import path$2, { resolve as resolve$1, relative, sep as sep$2, posix, join } from 'node:path';
 import require$$1$4, { fileURLToPath } from 'node:url';
 import * as os from 'os';
 import os__default, { EOL as EOL$1 } from 'os';
@@ -47,11 +44,14 @@ import require$$0__default, { Readable } from 'stream';
 import require$$0$e, { Buffer as Buffer$1 } from 'buffer';
 import process$2 from 'node:process';
 import https from 'node:https';
+import { createHmac, randomUUID as randomUUID$2, createHash } from 'node:crypto';
 import require$$0$b from 'tty';
 import require$$5$5 from 'url';
 import fs$1, { existsSync as existsSync$1, readFileSync as readFileSync$1 } from 'node:fs';
 import fs$2, { realpath } from 'fs/promises';
 import require$$0$d from 'constants';
+import path$2, { resolve as resolve$1, relative, sep as sep$2, posix, join } from 'node:path';
+import require$$4, { mkdtemp, writeFile as writeFile$1 } from 'node:fs/promises';
 import require$$0$f from 'zlib';
 
 // We use any as a valid input type
@@ -150335,7 +150335,8 @@ class ActionRunner {
             return await uploader.upload(files);
         }
         catch (error) {
-            logger.warn(`Could not upload the report as an artifact: ${errorMessage(error)}`);
+            // On GitHub Enterprise Server the client also logs its own warning; only this one says where the report is.
+            logger.warn(`Could not upload the report as an artifact; the job summary still has it: ${errorMessage(error)}`);
             return "";
         }
     }
@@ -150392,6 +150393,67 @@ function annotationMessage(clause) {
 /** Returns the message of a thrown value. */
 function errorMessage(error) {
     return error instanceof Error ? error.message : String(error);
+}
+
+/** Uploads the report as an artifact of the workflow run, and builds its name and URL. */
+/** How long the upload may take, in milliseconds, before it fails. */
+const UPLOAD_TIMEOUT_MS = 120_000;
+/** The most characters an artifact's name has. */
+const MAX_NAME_LENGTH = 120;
+/**
+ * Returns an uploader that writes the files to a new folder under `tempDirectory` and uploads them from there.
+ * Its upload fails when GitHub returns no artifact id, or takes longer than {@link UPLOAD_TIMEOUT_MS}.
+ */
+function createReportUploader(client, step, tempDirectory) {
+    return {
+        async upload(files) {
+            const folder = await mkdtemp(join(tempDirectory, "spec-ledger-report-"));
+            const paths = [];
+            for (const [name, text] of files) {
+                const path = join(folder, name);
+                await writeFile$1(path, text);
+                paths.push(path);
+            }
+            const { id } = await withTimeout(client.uploadArtifact(artifactName(step), paths, folder));
+            if (id === undefined) {
+                throw new Error("GitHub returned no artifact id.");
+            }
+            return artifactUrl(step, id);
+        },
+    };
+}
+/**
+ * Names the artifact after the job, step and attempt. The random end keeps matrix legs, which share all three,
+ * from taking each other's name.
+ */
+function artifactName(step) {
+    const end = `-attempt-${String(step.runAttempt)}-${randomUUID$2().slice(0, 8)}`;
+    const start = `spec-ledger-report-${step.job}-${step.action}`.replaceAll(/[^\w.-]/g, "-");
+    return start.slice(0, MAX_NAME_LENGTH - end.length) + end;
+}
+/** Returns the page GitHub serves the artifact from. */
+function artifactUrl(step, id) {
+    const path = `/${step.repository}/actions/runs/${String(step.runId)}/artifacts/${String(id)}`;
+    return new URL(path, step.serverUrl).href;
+}
+/**
+ * Returns what `upload` resolves to. The client cannot be cancelled, so a late upload goes on unwatched.
+ *
+ * @throws Error when it takes longer than {@link UPLOAD_TIMEOUT_MS}, or the upload's own error.
+ */
+async function withTimeout(upload) {
+    let timer;
+    const timeout = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+            reject(new Error(`The upload timed out after ${String(UPLOAD_TIMEOUT_MS / 1000)} s.`));
+        }, UPLOAD_TIMEOUT_MS);
+    });
+    try {
+        return await Promise.race([upload, timeout]);
+    }
+    finally {
+        clearTimeout(timer);
+    }
 }
 
 /** Finds uv on the runner, or installs a pinned release of it with its checksum verified. */
@@ -150525,31 +150587,6 @@ const tools = {
     cacheDir: (directory, tool, version) => cacheDir(directory, tool, version),
 };
 const tempDirectory = process.env.RUNNER_TEMP || tmpdir();
-/**
- * Names the artifact after the job, step and attempt. The random end keeps matrix legs, which share all three,
- * from taking each other's name.
- */
-function artifactName() {
-    const random = randomUUID$2().slice(0, 8);
-    return `spec-ledger-report-${context.job}-${context.action}-attempt-${String(context.runAttempt)}-${random}`;
-}
-const uploader = {
-    async upload(files) {
-        const folder = await mkdtemp(join(tempDirectory, "spec-ledger-report-"));
-        const paths = [];
-        for (const [name, text] of files) {
-            const path = join(folder, name);
-            await writeFile$1(path, text);
-            paths.push(path);
-        }
-        const { id } = await new DefaultArtifactClient().uploadArtifact(artifactName(), paths, folder);
-        if (id === undefined) {
-            throw new Error("GitHub returned no artifact id.");
-        }
-        const { owner, repo } = context.repo;
-        return `${context.serverUrl}/${owner}/${repo}/actions/runs/${String(context.runId)}/artifacts/${String(id)}`;
-    },
-};
 /** Entrypoint: read inputs, run, set the outputs, write the job summary, fail when `check` failed or the run broke. */
 async function main() {
     const logger = new ActionsLogger();
@@ -150564,6 +150601,15 @@ async function main() {
                 octokit: getOctokit(token, { request: { signal: AbortSignal.timeout(CHECK_RUN_TIMEOUT_MS) } }),
                 name: "spec-ledger",
             });
+        const { owner, repo } = context.repo;
+        const uploader = createReportUploader(new DefaultArtifactClient(), {
+            serverUrl: context.serverUrl,
+            repository: `${owner}/${repo}`,
+            runId: context.runId,
+            runAttempt: context.runAttempt,
+            job: context.job,
+            action: context.action,
+        }, tempDirectory);
         const runner = new ActionRunner(getContext(), {
             logger,
             commands,
@@ -150588,4 +150634,6 @@ async function main() {
     }
 }
 await main();
+// An upload that timed out keeps its connection open, which would keep the step running.
+process.exit();
 //# sourceMappingURL=index.js.map

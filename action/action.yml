@@ -27,7 +27,7 @@ outputs:
   failing-clauses:
     description: "The number of clauses whose status is failing, as a number. Set whether check passes or fails; unset only when spec-ledger could not be installed or its report could not be read."
   report-artifact-url:
-    description: "The URL the report's artifact is downloaded from, by someone signed in to GitHub. Empty when nothing was uploaded."
+    description: "The URL the report's artifact is downloaded from, by someone signed in to GitHub who can read the repository. Empty when nothing was uploaded."
 
 runs:
   using: "node24"

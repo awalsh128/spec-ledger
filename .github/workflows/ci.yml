@@ -643,10 +643,15 @@ jobs:
         run: |
           set -euo pipefail
           artifact_id=${ARTIFACT_URL##*/}
-          name=$(gh api "repos/$REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+          name=$(gh api "repos/$REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --paginate \
             --jq ".artifacts[] | select(.id == ${artifact_id:-0}) | .name")
           if [[ "$name" != spec-ledger-report-* ]]; then
             echo "::error::This run has no report artifact at '$ARTIFACT_URL' (found: ${name:-none})."
+            exit 1
+          fi
+          expected="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts/$artifact_id"
+          if [ "$ARTIFACT_URL" != "$expected" ]; then
+            echo "::error::report-artifact-url is '$ARTIFACT_URL', not '$expected'."
             exit 1
           fi
           gh api "repos/$REPOSITORY/actions/artifacts/$artifact_id/zip" > "$RUNNER_TEMP/report.zip"
@@ -765,13 +770,25 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          notices=$(gh api --paginate "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID/annotations" \
-            --jq '.[] | select(.annotation_level == "notice") | .message')
-          expected="spec-ledger report: 1 failing of 3 clauses. Full report: $ARTIFACT_URL"
-          if [ -z "$ARTIFACT_URL" ] || ! grep -qxF -- "$expected" <<< "$notices"; then
-            echo "::error::No notice reads '$expected' (found: ${notices:-none})."
+          if [ -z "$ARTIFACT_URL" ]; then
+            echo "::error::The failing project's step set no report-artifact-url."
             exit 1
           fi
+          expected="spec-ledger report: 1 failing of 3 clauses. Full report: $ARTIFACT_URL"
+          notices=""
+          for attempt in {1..5}; do
+            # A request that fails counts as a try, like one that finds no notice.
+            notices=$(gh api --paginate "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID/annotations" \
+              --jq '.[] | select(.annotation_level == "notice") | .message') || true
+            if grep -qxF -- "$expected" <<< "$notices"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              sleep 5
+            fi
+          done
+          echo "::error::No notice reads '$expected' (found: ${notices:-none})."
+          exit 1
 
   # Scans the TypeScript of the action and the VS Code client; findings go to code scanning.
   codeql:

@@ -467,7 +467,7 @@ describe("ActionRunner.run, the report artifact", () => {
 
     expect(calls).toContainEqual({
       kind: "warning",
-      message: "Could not upload the report as an artifact: storage is full",
+      message: "Could not upload the report as an artifact; the job summary still has it: storage is full",
       properties: undefined,
     });
     expect(calls.filter((call) => call.kind === "notice")).toEqual([]);

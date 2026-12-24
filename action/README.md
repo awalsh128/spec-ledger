@@ -60,9 +60,13 @@ The artifact is a zip file of two files:
 - `report.json`: everything `spec-ledger report --fresh --json` printed, including the verified clauses.
 
 Open it from the notice, from the end of the job summary, or under **Artifacts** on the run's page, where its
-name starts with `spec-ledger-report-` and the job. You must be signed in to GitHub. The upload needs no
-permission in the workflow. GitHub Enterprise Server
-[does not support it](https://github.com/actions/toolkit/tree/main/packages/artifact#readme), so there the action only warns.
+name starts with `spec-ledger-report-` and the job. Downloading it needs a GitHub sign-in and
+read access to the repository. The upload needs no permission in the workflow. GitHub Enterprise Server
+[does not support it](https://github.com/actions/toolkit/tree/main/packages/artifact#readme), so there the
+action only warns.
+
+GitHub masks secrets in the log but not in an artifact's files. `report.json` holds the report as written,
+including the reasons for verified clauses, which the log and the summary leave out.
 
 GitHub [keeps artifacts for 90 days by default](https://github.com/actions/upload-artifact#retention-period).
 Change that for the repository under **Settings > Actions > General > Artifact and log retention**.

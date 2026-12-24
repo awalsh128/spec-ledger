@@ -98,9 +98,7 @@ class ValueType(DataClassJsonMixin):
                 return [self.items.parse(item) for item in raw]
             case "record" if self.fields:
                 if not isinstance(raw, dict) or raw.keys() != self.fields.keys():
-                    raise ValueError(
-                        f"not a record with fields {', '.join(self.fields)}: {raw!r}",
-                    )
+                    raise ValueError(f"not a record with fields {', '.join(self.fields)}: {raw!r}")
                 return {name: part.parse(raw[name]) for name, part in self.fields.items()}
             case name if name in SCALAR_NAMES:
                 if not isinstance(raw, str):

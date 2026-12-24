@@ -145,10 +145,7 @@ def ensure_readable(root: Path, spec: str, allow_missing: bool = False) -> None:
 
 def match_reading(clauses: Sequence[Clause], reading: Reading) -> list:
     """`anchor_matches` for these clauses' anchors."""
-    return anchor_matches(
-        [(c.anchor.headings, c.anchor.hash) for c in clauses],
-        reading,
-    )
+    return anchor_matches([(c.anchor.headings, c.anchor.hash) for c in clauses], reading)
 
 
 def match_clauses(root: Path, spec: str, clauses: Sequence[Clause]) -> list:
@@ -170,8 +167,7 @@ def edit_changes(clauses: Sequence[Clause], saved: str, edited: str) -> tuple[Cl
 
 
 def anchor_matches(
-    anchors: list[tuple[tuple[str, ...], str]],
-    reading: Reading,
+    anchors: list[tuple[tuple[str, ...], str]], reading: Reading
 ) -> list[tuple[str, ProposedClause | None]]:
     """For each anchor, its state and the block of the spec it now stands for."""
     unmatched = list(reading.clauses)
@@ -223,10 +219,7 @@ def read_spec(markdown: str) -> Reading:
     tokens = MarkdownIt("commonmark").enable("table").parse(body)
     walker.walk(SyntaxTreeNode(tokens))
     # Anything the parser consumed without a node, such as a link definition, is still listed.
-    for number, line in enumerate(
-        lines[front_matter_lines:],
-        start=front_matter_lines + 1,
-    ):
+    for number, line in enumerate(lines[front_matter_lines:], start=front_matter_lines + 1):
         if line.strip() and number not in walker.read_lines:
             walker.skipped.append(SkippedBlock("unread line", number))
     skipped = sorted(walker.skipped, key=lambda block: block.line)
@@ -285,9 +278,7 @@ class _Walker:
         elif node.type == "list_item":
             self._visit_list_item(node, context)
         elif node.type in SKIPPED_KINDS:
-            self.skipped.append(
-                SkippedBlock(SKIPPED_KINDS[node.type], self._line_of(node)),
-            )
+            self.skipped.append(SkippedBlock(SKIPPED_KINDS[node.type], self._line_of(node)))
         else:
             self.walk(node, context)
 

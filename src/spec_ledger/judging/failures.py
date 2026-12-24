@@ -41,9 +41,7 @@ class Failure(DataClassJsonMixin):
     env_hash: str
     oracle_version: str
     recorded_at: str
-    passes: dict[str, int] = field(
-        default_factory=dict,
-    )  # passing runs in a row, for flaky names
+    passes: dict[str, int] = field(default_factory=dict)  # passing runs in a row, for flaky names
     # Property failures: for each name, the case sequences that must pass again (Q-40).
     replay: dict[str, list] = field(default_factory=dict)
 
@@ -88,10 +86,7 @@ class ClauseRun:
     clause: str
     started: datetime
     accepted: tuple[str, ...]  # ids of the checks of this kind the clause uses now
-    verdicts: dict[
-        str,
-        str,
-    ]  # check id to pass | fail | flaky | error, for those that ran to an end
+    verdicts: dict[str, str]  # check id to pass | fail | flaky | error, for those that ran to an end
     result: str | None
     detail: str
     binding_hash: str
@@ -101,13 +96,8 @@ class ClauseRun:
     oracle_version: str
     anchor_matched: bool
     kind: str = EXAMPLES
-    sequences: dict[str, dict] = field(
-        default_factory=dict,
-    )  # a new failing sequence for each name
-    replay_failed: tuple[
-        str,
-        ...,
-    ] = ()  # names whose stored sequences did not pass again
+    sequences: dict[str, dict] = field(default_factory=dict)  # a new failing sequence for each name
+    replay_failed: tuple[str, ...] = ()  # names whose stored sequences did not pass again
     stale: tuple[str, ...] = ()  # examples of stale picks: unused, but not gone (Q-184)
     build_hash: str = ""  # of the compiled output that ran; kept in the evidence only
 
@@ -121,14 +111,8 @@ def after_run(entry: Failure | None, run: ClauseRun, now: datetime) -> Failure |
         return entry if entry and entry.failed else None
 
     failed = _joined(entry.failed if entry else (), newly_failed)
-    flaky = _joined(
-        entry.flaky if entry else (),
-        [n for n in newly_failed if run.verdicts[n] == "flaky"],
-    )
-    passes = {
-        **(entry.passes if entry else {}),
-        **{name: 0 for name in newly_failed if name in flaky},
-    }
+    flaky = _joined(entry.flaky if entry else (), [n for n in newly_failed if run.verdicts[n] == "flaky"])
+    passes = {**(entry.passes if entry else {}), **{name: 0 for name in newly_failed if name in flaky}}
     replay = dict(entry.replay) if entry else {}
     for name, sequence in run.sequences.items():
         stored = replay.get(name, [])
@@ -183,14 +167,7 @@ def load_failures(path: Path) -> tuple[Failure, ...]:
         if len({(entry.clause, entry.kind) for entry in entries}) != len(entries):
             raise ValueError("two entries for one clause; merge them by hand")
         return entries
-    except (
-        OSError,
-        UnicodeDecodeError,
-        YAMLError,
-        ValueError,
-        TypeError,
-        AttributeError,
-    ) as error:
+    except (OSError, UnicodeDecodeError, YAMLError, ValueError, TypeError, AttributeError) as error:
         raise FailuresError(f"{path}: not a failures file: {error}") from error
 
 
@@ -228,10 +205,7 @@ def _is_sequence(value: object) -> bool:
     return isinstance(cases, list) and bool(cases) and all(isinstance(case, dict) for case in cases)
 
 
-def update_failures(
-    path: Path,
-    change: Callable[[tuple[Failure, ...]], tuple[Failure, ...]],
-) -> None:
+def update_failures(path: Path, change: Callable[[tuple[Failure, ...]], tuple[Failure, ...]]) -> None:
     """Apply `change` to what the file holds now. A damaged file raises and is left as it is."""
     with locked(path.parent):
         before = load_failures(path)

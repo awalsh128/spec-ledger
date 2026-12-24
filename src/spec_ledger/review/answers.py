@@ -55,9 +55,7 @@ def answer_question(
     if binding is None or search is None or not 0 <= number < len(search.questions):
         raise ValueError("no such question; search again")
     if search.records_hash != records_hash(ledger, binding):
-        raise ValueError(
-            "the records changed since this question was found; search again",
-        )
+        raise ValueError("the records changed since this question was found; search again")
     question = search.questions[number]
     if seen is not None and seen != question.digest():
         raise ValueError("the question shown is no longer there; look again")
@@ -96,11 +94,7 @@ def answer_question(
         decision["witness"] = {"given": question.inputs}
     else:
         raise ValueError(f"unknown answer: {answer.outcome}")
-    decision |= {
-        "readings": shown,
-        "by": "user",
-        "at": (today or date.today()).isoformat(),
-    }
+    decision |= {"readings": shown, "by": "user", "at": (today or date.today()).isoformat()}
 
     def write(document: dict) -> None:
         if example:
@@ -154,37 +148,20 @@ def _expected(question: Question, answer: Answer) -> tuple[dict, str | None]:
     return chosen, name
 
 
-def _refuse_conflicts(
-    ledger: Ledger,
-    binding,
-    decision_id: str,
-    written: dict,
-    shown: dict,
-) -> None:
+def _refuse_conflicts(ledger: Ledger, binding, decision_id: str, written: dict, shown: dict) -> None:
     """Check the new example against the binding, the examples and the invariants before writing."""
     example = Example(
-        written["id"],
-        written["clause"],
-        written["given"],
-        written["expect"],
-        written["source"],
+        written["id"], written["clause"], written["given"], written["expect"], written["source"]
     )
     decision = Decision(decision_id, written["clause"], PICKED, {})
-    with_it = replace(
-        ledger,
-        examples=(*ledger.examples, example),
-        decisions=(*ledger.decisions, decision),
-    )
+    with_it = replace(ledger, examples=(*ledger.examples, example), decisions=(*ledger.decisions, decision))
     errors = record_errors(with_it)
     if errors:
         raise ValueError("; ".join(errors))
     if RAISES in written["expect"]:
         return
     # Fields the readings agree on are judged as they were shown.
-    whole = {
-        **{k: v for k, v in shown.items() if k in binding.outputs},
-        **written["expect"],
-    }
+    whole = {**{k: v for k, v in shown.items() if k in binding.outputs}, **written["expect"]}
     if whole.keys() != binding.outputs.keys():
         return
     inputs = binding.parse_inputs(written["given"])
@@ -196,10 +173,6 @@ def _refuse_conflicts(
         try:
             holds = parse_invariant(record.text, binding).evaluate(inputs, outputs)
         except (InvariantError, ArithmeticError, TypeError) as error:
-            raise ValueError(
-                f"invariant {record.id} cannot be evaluated on it: {error}",
-            ) from error
+            raise ValueError(f"invariant {record.id} cannot be evaluated on it: {error}") from error
         if not holds:
-            raise ValueError(
-                f"the example would contradict invariant {record.id}: {record.text}",
-            )
+            raise ValueError(f"the example would contradict invariant {record.id}: {record.text}")

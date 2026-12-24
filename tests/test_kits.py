@@ -4,14 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from spec_ledger.kits import (
-    files_of_module,
-    kit_directory,
-    kit_for_module,
-    load_kit,
-    module_files,
-    module_of,
-)
+from spec_ledger.kits import files_of_module, kit_directory, kit_for_module, load_kit, module_files, module_of
 
 
 def test_java_kit_reads_its_compile_fields():

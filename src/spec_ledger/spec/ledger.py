@@ -223,10 +223,7 @@ def _parse_ledger(document: object, problems: list[str]) -> Ledger:
 
 
 def _records[Record](
-    top: dict,
-    section: str,
-    parse: Callable[[dict, str, list[str]], Record],
-    problems: list[str],
+    top: dict, section: str, parse: Callable[[dict, str, list[str]], Record], problems: list[str]
 ) -> tuple[Record, ...]:
     items = top.get(section, [])
     if not isinstance(items, list):
@@ -255,11 +252,7 @@ def _parse_clause(record: dict, where: str, problems: list[str]) -> Clause:
         text=_text(record, "text", where, problems),
         anchor=Anchor(
             file=_text(anchor, "file", anchor_where, problems),
-            headings=_texts(
-                anchor.get("headings", []),
-                f"{anchor_where}.headings",
-                problems,
-            ),
+            headings=_texts(anchor.get("headings", []), f"{anchor_where}.headings", problems),
             hash=_text(anchor, "hash", anchor_where, problems),
         ),
         binding=binding,
@@ -270,12 +263,7 @@ def _parse_binding(record: dict, where: str, problems: list[str]) -> Binding:
     confirmed = None
     if "confirmed" in record:
         confirmed = _text(record, "confirmed", where, problems)
-    _reject_unknown_keys(
-        record,
-        ("call", "inputs", "outputs", "errors", "confirmed"),
-        where,
-        problems,
-    )
+    _reject_unknown_keys(record, ("call", "inputs", "outputs", "errors", "confirmed"), where, problems)
     return Binding(
         call=_text(record, "call", where, problems),
         inputs=_parse_types(record.get("inputs"), f"{where}.inputs", problems),
@@ -285,11 +273,7 @@ def _parse_binding(record: dict, where: str, problems: list[str]) -> Binding:
     )
 
 
-def _parse_types(
-    value: object,
-    where: str,
-    problems: list[str],
-) -> dict[str, ValueType]:
+def _parse_types(value: object, where: str, problems: list[str]) -> dict[str, ValueType]:
     declared = _mapping(value, where, problems)
     return {name: _parse_type(part, f"{where}.{name}", problems) for name, part in declared.items()}
 
@@ -320,16 +304,9 @@ def _parse_type(value: object, where: str, problems: list[str]) -> ValueType:
 
 
 def _parse_example(record: dict, where: str, problems: list[str]) -> Example:
-    _reject_unknown_keys(
-        record,
-        ("id", "clause", "given", "expect", "source"),
-        where,
-        problems,
-    )
+    _reject_unknown_keys(record, ("id", "clause", "given", "expect", "source"), where, problems)
     source = _text(record, "source", where, problems)
-    known_source = source in ("human", "generated") or source.startswith(
-        DECISION_SOURCE_PREFIX,
-    )
+    known_source = source in ("human", "generated") or source.startswith(DECISION_SOURCE_PREFIX)
     if source not in EMPTY_SPELLINGS and not known_source:
         problems.append(f"{where}.source: expected human, generated or decision:<id>")
     return Example(
@@ -368,12 +345,7 @@ def _parse_decision(record: dict, where: str, problems: list[str]) -> Decision:
     )
 
 
-def _reject_unknown_keys(
-    record: dict,
-    known: tuple[str, ...],
-    where: str,
-    problems: list[str],
-) -> None:
+def _reject_unknown_keys(record: dict, known: tuple[str, ...], where: str, problems: list[str]) -> None:
     """A misspelled key would otherwise vanish, and with it what the person meant to say."""
     for key in record:
         if key not in known:

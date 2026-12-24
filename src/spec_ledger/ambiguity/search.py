@@ -137,11 +137,7 @@ def _functions_of(root: Path, spec: str) -> list[Function]:
     ]
 
 
-def search_project(
-    root: Path,
-    sampler: Sampler,
-    count: int = CANDIDATES,
-) -> list[SearchResult]:
+def search_project(root: Path, sampler: Sampler, count: int = CANDIDATES) -> list[SearchResult]:
     """Search each searchable function with `count` sampled candidates, storing the open questions. Raises
     CannotStart when no session or container can be run.
     """
@@ -149,22 +145,13 @@ def search_project(
     results = []
     for function in searchable(root):
         if function.problem:
-            results.append(
-                SearchResult(function.spec, "-", NOT_COMPLETED, reason=function.problem),
-            )
+            results.append(SearchResult(function.spec, "-", NOT_COMPLETED, reason=function.problem))
             continue
         try:
             results.append(_search_function(root, function, sampler, count, limits))
         except (ArithmeticError, ValueError) as error:
             reason = f"no probes can be made: {error}"
-            results.append(
-                SearchResult(
-                    function.spec,
-                    function.clause,
-                    NOT_COMPLETED,
-                    reason=reason,
-                ),
-            )
+            results.append(SearchResult(function.spec, function.clause, NOT_COMPLETED, reason=reason))
     return results
 
 
@@ -196,18 +183,12 @@ def source_problem(source: str, binding: Binding) -> str | None:
 
 
 def _search_function(
-    root: Path,
-    function: Function,
-    sampler: Sampler,
-    count: int,
-    limits: Limits,
+    root: Path, function: Function, sampler: Sampler, count: int, limits: Limits
 ) -> SearchResult:
     ledger, clause_id = function.ledger, function.clause
     if ledger is None:
         raise ValueError(f"{function.spec}: no ledger to search")
-    binding = ledger.required_binding_of(
-        next(c for c in ledger.clauses if c.id == clause_id),
-    )
+    binding = ledger.required_binding_of(next(c for c in ledger.clauses if c.id == clause_id))
     ids = [c.id for c in ledger.sharing(binding)]
     probes = make_probes(ledger, clause_id, seed=0)
     runnable, candidate = _bound_to_candidate(ledger, binding)
@@ -219,12 +200,7 @@ def _search_function(
     failed_sessions = 0
     for number in range(count):
         try:
-            sample = _cached_sample(
-                root,
-                sampler,
-                build_prompt(ledger, clause_id, number),
-                number,
-            )
+            sample = _cached_sample(root, sampler, build_prompt(ledger, clause_id, number), number)
         except CannotStart as error:
             first_failure = first_failure or error
             failed_sessions += 1
@@ -292,12 +268,7 @@ class _Found:
 
 
 def _found(
-    ledger: Ledger,
-    binding: Binding,
-    ids: list[str],
-    splits: list[Split],
-    sources: list[str],
-    limits: Limits,
+    ledger: Ledger, binding: Binding, ids: list[str], splits: list[Split], sources: list[str], limits: Limits
 ) -> _Found:
     """The disagreements and questions to keep: open ones shrunk, merged and ranked, then settled ones."""
     compared = sum(sum(s is not None for s in split.shown) >= 2 for split in splits)
@@ -335,9 +306,7 @@ def _found(
         # A smaller input the records already settle would hide the question, so keep the original.
         if is_settled(ledger, binding, question.inputs, question.readings):
             small, question = merged.witness, original
-        disagreements.append(
-            Disagreement(question.inputs, tuple(small.readings()), merged.probes),
-        )
+        disagreements.append(Disagreement(question.inputs, tuple(small.readings()), merged.probes))
         questions.append(question)
     # Every settled input is kept, so that removing the record behind one reopens it.
     questions += settled
@@ -346,11 +315,7 @@ def _found(
 
 def _split(inputs: dict, answers: list[Run]) -> Split:
     behaviours = [_behaviour(answer) for answer in answers]
-    return Split(
-        inputs,
-        tuple(shown for shown, _ in behaviours),
-        tuple(output for _, output in behaviours),
-    )
+    return Split(inputs, tuple(shown for shown, _ in behaviours), tuple(output for _, output in behaviours))
 
 
 def _question(split: Split) -> Question:
@@ -378,12 +343,7 @@ def _behaviour(answer: Run) -> tuple[str | None, dict | None]:
 
 
 def _candidate(
-    sample: Sample,
-    binding: Binding,
-    ledger: Ledger,
-    ids: list[str],
-    probes: list[Probe],
-    limits: Limits,
+    sample: Sample, binding: Binding, ledger: Ledger, ids: list[str], probes: list[Probe], limits: Limits
 ) -> tuple[list[Run], str]:
     """The candidate's outcome on each probe, or no outcomes and why it is set aside."""
     if sample.tool_calls:
@@ -415,12 +375,7 @@ def _candidate(
     return ([], f"failed {broken}") if broken else (first, "")
 
 
-def _run_source(
-    source: str,
-    binding: Binding,
-    probes: list[Probe],
-    limits: Limits,
-) -> list[Run]:
+def _run_source(source: str, binding: Binding, probes: list[Probe], limits: Limits) -> list[Run]:
     """The candidate's outcome on each input tried while shrinking. An outcome that differs between the two
     runs counts as none, so a candidate that answers unsteadily cannot make the witness of a question.
     """
@@ -432,11 +387,7 @@ def _run_source(
     ]
 
 
-def _run_twice(
-    runner: Runner,
-    binding: Binding,
-    probes: list[Probe],
-) -> tuple[list[Run], list[Run]]:
+def _run_twice(runner: Runner, binding: Binding, probes: list[Probe]) -> tuple[list[Run], list[Run]]:
     """Each probe's outcome in two runs, with different seeds, the second in reverse order so that a
     result depending on earlier calls shows.
     """
@@ -467,12 +418,7 @@ def _breaks_examples(ledger: Ledger, clause_id: str, runner: Runner) -> str:
     return f"failed {names}"
 
 
-def _answers(
-    runner: Runner,
-    binding: Binding,
-    probes: list[Probe],
-    seeds: Seeds,
-) -> list[Run]:
+def _answers(runner: Runner, binding: Binding, probes: list[Probe], seeds: Seeds) -> list[Run]:
     requests = [
         request_line(
             str(number),
@@ -488,11 +434,7 @@ def _answers(
 
 
 def _broken_invariant(
-    ledger: Ledger,
-    ids: list[str],
-    binding: Binding,
-    probes: list[Probe],
-    answers: list[Run],
+    ledger: Ledger, ids: list[str], binding: Binding, probes: list[Probe], answers: list[Run]
 ) -> str:
     """The id of the first invariant of these clauses that a passing answer breaks, or ""."""
     for record in ledger.invariants:

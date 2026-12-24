@@ -79,7 +79,12 @@ To run it from inside another project, install it as a tool, which puts `spec-le
 
 ```sh
 uv tool install --from /path/to/spec-ledger spec-ledger
-uv tool install --from /path/to/spec-ledger 'spec-ledger[lsp]' # instead, to use it in your editor too
+```
+
+To use it [in your editor](#in-your-editor) too, install it with the language server instead:
+
+```sh
+uv tool install --from /path/to/spec-ledger 'spec-ledger[lsp]'
 ```
 
 The rest of this guide writes `spec-ledger`. From a clone without installing, write
@@ -117,8 +122,8 @@ spec-ledger start
 > runs `check` and prints `{"ok": ..., "steps": [{"name", "status"}], "results": {...}}`, plus `doctor_checks`
 > with each fix when `doctor` blocks. Like `check`, it exits 1 when a clause failed or a failure is
 > outstanding; `ok` means the steps ran and nothing failed, not that every clause is verified (read `results`,
-> or run `report`). No flag makes it do what `start` leaves to you. Without `--yes`, `--json` refuses to write
-> a configuration.
+> or run `report`). It never accepts a clause, binds, confirms, adds an example or answers, and no flag makes
+> it. Without `--yes`, `--json` refuses to write a configuration.
 
 > [!TIP] 🤖 To have your coding agent do the setup, tell it: _Read
 > https://github.com/awalsh128/spec-ledger/blob/main/docs/agent-setup.md and set up spec-ledger in this
@@ -318,11 +323,11 @@ the clause and complete it. It looks for `module.path` under each source root, a
 with no hint, or a type outside the table below, is drafted as `{ type: TODO }`; replace it.
 
 On the review page you can skip the pasting. A clause with no binding shows, in the Clauses view, up to five
-functions whose names or docstrings share words with the clause (found by reading the source as text). Each
-opens as a form drafted from the signature, for any of the six languages, with every input's type, range,
-values and places, every output's name and type, and the errors raised, all editable. **Save binding
-(unconfirmed)** writes it into the ledger and refuses a type left as `TODO`. You can replace it until you
-press **Confirm binding**; the page never replaces a confirmed one.
+functions whose names or docstrings share words with the clause (found by reading the source as text, nothing
+is run). Each opens as a form drafted from the signature, for any of the six languages, with every input's
+type, range, values and places, every output's name and type, and the errors raised, all editable. **Save
+binding (unconfirmed)** writes it into the ledger and refuses a type left as `TODO`. You can replace it until
+you press **Confirm binding**; the page never replaces a confirmed one. Saving never confirms anything.
 
 You complete three things the hints do not give: the **input domain** (`min`, `max`, `values`), which stops
 probes using inputs the spec never meant; a **name for each output field** (the draft says `result`); and the
@@ -375,7 +380,9 @@ an error the binding does not list are refused and nothing is written. If the bi
 Docker is not running, the example is saved and the page says it was not run.
 
 > [!NOTE] That `pass` is not a status: `report` and the Ledger view still give the clause's status, with its
-> evidence and code hash. A wrong expectation stays in the ledger until you edit the file.
+> evidence and code hash.
+
+> [!WARNING] A wrong expectation stays wrong in the ledger: you fix it by editing the file.
 
 ### 6. Check, and commit
 
@@ -675,11 +682,12 @@ git mv docs/a.ledger.yaml docs/b.ledger.yaml
 git mv docs/a.failures.yaml docs/b.failures.yaml   # when there is one
 ```
 
-A ledger or failures file that belongs to no configured spec is an error: `report` and `check` exit 1, and the
-review page and the editor show it too. When its clauses are found in a spec that has no ledger of its own,
-the error names that spec and the `git mv` to run. A configuration entry naming the old file fails to load,
-and the error names the new file. The page refuses to confirm away the failures in a file left behind, and
-names where the file goes. The `file` in each clause's anchor keeps the old name; nothing reads it.
+A ledger or failures file that belongs to no configured spec is an error, so if you move only the spec,
+`report` and `check` exit 1, and the review page and the editor show it too. When its clauses are found in a
+spec that has no ledger of its own, the error names that spec and the `git mv` to run. A configuration entry
+naming the old file fails to load, and the error names the new file. The page refuses to confirm away the
+failures in a file left behind, and names where the file goes. The `file` in each clause's anchor keeps the
+old name; nothing reads it.
 
 > [!IMPORTANT] To remove a spec, remove its configuration entry first, confirm any failure still listed on the
 > page's **Ledger** view, then delete its ledger and failures file.
@@ -749,7 +757,7 @@ In any other CI, run `spec-ledger check`.
 
 What to know before you gate on it:
 
-- 🐳 **A run that could not check fails.** With the Docker daemon unreachable, `check` and `report` print one
+- 🐳 **Docker down fails the run.** With the Docker daemon unreachable, `check` and `report` print one
   `cannot run checks: ...` line, show each clause as `unchecked`, and exit 1. `check` and `report --fresh`
   also exit 1 when, for a language with something to check, the image or the project's own code cannot be
   built (a compile error in Go, C++, Java or Kotlin, or a Go project with no `go.mod`), even when another
@@ -782,9 +790,9 @@ What to know before you gate on it:
 - 🔍 **A search finds only what the sampled candidates disagree on.** When they all agree, no question is
   raised, and the clause can still read verified. The [trial results](history/side-by-side-results.md) show
   such agreement.
-- 👤 **Authorship is not established.** An agent with a shell can write a decision, a `confirmed` hash or a
-  ledger edit, and the tool cannot tell. Read the diff of every ledger change; the `[records not committed]`
-  flag is the only mark.
+- 👤 **Authorship is not established.** A decision, a `confirmed` hash and a ledger edit can be written by a
+  person or an agent with a shell, and the tool cannot tell which. Read the diff of every ledger change; the
+  `[records not committed]` flag is the only mark.
 
 ### The live search
 
@@ -813,7 +821,7 @@ For Copilot or Codex, name the agent, and a model that your account or key can u
 
 ```sh
 spec-ledger sign-in --agent copilot # or codex
-spec-ledger search --agent copilot --model MODEL
+spec-ledger search --agent copilot --model MODEL # or codex
 ```
 
 - **Copilot:** the sign-in shows a code to enter on GitHub, then asks whether to save the token as plain text,
@@ -834,4 +842,5 @@ exist. Neither blocks, and it cannot tell whether the sign-in still works.
 > have not been run. An earlier throwaway test signed in and got answers once. Until someone runs it end to
 > end, treat this part as unconfirmed.
 
-To see the rest of the loop without a sign-in, use the [walkthrough's](../demo/README.md) scripted sampler.
+If `search` stops at the sign-in message, run the command it prints. To see the rest of the loop without it,
+use the [walkthrough's](../demo/README.md) scripted sampler.

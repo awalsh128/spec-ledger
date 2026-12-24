@@ -180,9 +180,12 @@ def only_images_of(monkeypatch, *languages, daemon=True, daemon_answers=None):
 
 def add_second_python_clause(project):
     """The same clause and binding again, in the spec `rates.md`."""
-    add_go_clause(project)
+    (project.root / "rates.md").write_text(project.spec.read_text(encoding="utf-8"), encoding="utf-8")
     ledger = project.ledger.read_text(encoding="utf-8").replace("file: pricing.md", "file: rates.md")
     (project.root / "rates.ledger.yaml").write_text(ledger, encoding="utf-8")
+    (project.root / "spec-ledger.yaml").write_text(
+        "specs: [pricing.md, rates.md]\nsource_roots: [src]\n", encoding="utf-8"
+    )
 
 
 def keep_only_the_go_spec(project):
@@ -388,7 +391,7 @@ if arguments[0] == "run":
         print(start_failure, file=sys.stderr)
         sys.exit(start_status)
     if other_starts == HANG:
-        time.sleep(60)
+        time.sleep(5)  # longer than the time limit that stops it
     if other_starts:
         sys.exit(other_starts)
     print(json.dumps({{"started": True}}))
@@ -610,18 +613,21 @@ def test_main_docker_refuses_the_first_container_and_a_later_one_crashes_before_
     assert "cannot run checks" not in printed
 
 
-def test_main_docker_refuses_the_first_container_and_a_later_one_times_out_is_no_refusal(
-    project, use_docker, capsys
+@pytest.mark.parametrize("command", GATES)
+def test_main_docker_refuses_the_first_container_and_a_later_one_times_out_is_an_error_of_its_clause(
+    project, use_docker, capsys, command
 ):
     add_second_python_clause(project)
     with (project.root / "spec-ledger.yaml").open("a", encoding="utf-8") as config:
         config.write("limits: { process_seconds: 1 }\n")
     use_docker(start_failure=START_ERROR, failed_starts=range(1), other_starts=HANG)
 
-    main(["check", str(project.root)])
+    exit_code = main([*command, str(project.root)])
 
     printed = capsys.readouterr().out
-    assert re.search(r"^rates.md c1: error", printed, re.MULTILINE)
+    assert exit_code == 1
+    assert re.search(r"^pricing.md c1: .*not checked", printed, re.MULTILINE)
+    assert re.search(r"^rates.md c1: (error|failing: recorded error)", printed, re.MULTILINE)
     assert "cannot run checks" not in printed
 
 

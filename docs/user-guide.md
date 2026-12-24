@@ -762,11 +762,13 @@ What to know before you gate on it:
   also exit 1 when, for a language with something to check, the image or the project's own code cannot be
   built (a compile error in Go, C++, Java or Kotlin, or a Go project with no `go.mod`), or Docker refuses to
   start every container of that language, even when another language passes. They print one line for each such
-  language, and name it unless Python is the only one with something to check. When only some containers do
-  not start, or one stops before it reports that it started (which the project's own code can cause), its
-  clause reads `not checked` and only `check --strict` fails for it. The image of a language that no clause
-  needs is not asked for, and a project where no clause has a confirmed, runnable binding and something to run
-  needs no Docker.
+  language, and name it unless Python is the only one with something to check. Only exit status 125 from
+  `docker run`, together with a line from Docker that starts with `docker: `, counts as a refusal. Docker
+  reports some failed starts, such as "permission denied" or "executable file not found", as 126 or 127. For
+  those, when only some containers do not start, or when one exits before it reports that it started (which
+  the project's own code can cause), the clause reads `not checked` and only `check --strict` fails for it.
+  The image of a language that no clause needs is not asked for, and a project where no clause has a
+  confirmed, runnable binding and something to run needs no Docker.
 - 📄 **Gate on `check` or `report --fresh`, not on a plain `report`**, which only asks the daemon and never
   builds an image. When `check` has built none for the current dependency files, a clause with stored evidence
   says to run `check`, and the exit code is still 0 unless a failure is recorded.

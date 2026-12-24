@@ -755,7 +755,9 @@ def _raise_if_cannot_start(line: str) -> None:
 
 def _refusal(finished: _Finished) -> str | None:
     """Why Docker refused to start the container, in its own words, or None when it did not. The status alone
-    does not say so: `docker run` passes on the container's own, and the project's code can exit with 125."""
+    does not say so: `docker run` passes on the container's own, and the project's code can exit with 125.
+    The container's stderr is passed on too, so code that does that and also prints a line that starts as
+    Docker's does would still read as a refusal."""
     if finished.status != DOCKER_REFUSED:
         return None
     lines = finished.stderr.decode(errors="replace").splitlines()

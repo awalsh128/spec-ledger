@@ -968,10 +968,11 @@ Docker daemon cannot be reached (a plain `report` asks only the daemon and never
 the image it builds by the base image and dependency files, and a plain `report` only looks that image up,
 saying "run check" when there is none (D-183); `check` and `report --fresh` decide by what a check needs, so
 any language they need fails them too when its image or the project's code in it cannot be built, or when
-Docker itself refuses to start every container that would run its checks), so a gate on the exit code does not
-pass with nothing checked (Q-311). A recorded failure also stays visible, and keeps the exit code non-zero,
-when the clause's Markdown has changed and its headline reads "source changed" (Q-37). Treating other statuses
-as failures is a CI gate and belongs to later work.
+Docker itself refuses to start every container that would run its checks, which only status 125 with Docker's
+own `docker: ` line shows), so a gate on the exit code does not pass with nothing checked (Q-311). A recorded
+failure also stays visible, and keeps the exit code non-zero, when the clause's Markdown has changed and its
+headline reads "source changed" (Q-37). Treating other statuses as failures is a CI gate and belongs to later
+work.
 
 The review page is served on the loopback address with a one-time token and loads nothing from outside the
 machine. It has four views:
@@ -1363,9 +1364,9 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
   under that id.
 - Which records a finishing run is judged against: those it started with or the current ones. It could clear a
   name marked deleted, or attach an old pass to new records.
-- `check` and `report --fresh` can exit zero when a container stops before it reports that it started: its
-  clause is only not checked, because the project's own code can cause that. They also can when Docker refuses
-  only some of a language's containers.
+- `check` and `report --fresh` can exit zero when a container exits before it reports that it started: its
+  clause is only not checked, because the project's own code can cause that. Docker reports some failed starts
+  of its own that way, as 126 or 127. They also can when Docker refuses only some of a language's containers.
 - A flaky example failure can clear after twenty runs with new seeds without rerunning the seeds that failed.
 - The anchor hash joins all runs of whitespace, so a change to spacing inside a code span leaves it unchanged,
   and so does a change to a link definition a clause cites.

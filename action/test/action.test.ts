@@ -13,6 +13,7 @@ import {
   type CommandResult,
   type CommandRunner,
   errorMessage,
+  type ReportUploader,
   type RunContext,
 } from "../src/action.js";
 import type { Report } from "../src/report.js";
@@ -31,7 +32,7 @@ const OK: CommandResult = { exitCode: 0, stdout: "", stderr: "" };
 
 /** One logged workflow command, as the fake `@actions/core` saw it. */
 interface CoreCall {
-  readonly kind: "info" | "debug" | "warning" | "error" | "startGroup" | "endGroup";
+  readonly kind: "info" | "debug" | "notice" | "warning" | "error" | "startGroup" | "endGroup";
   readonly message: string;
   readonly properties?: AnnotationProperties;
 }
@@ -43,6 +44,7 @@ function fakeCore(): Core & { calls: CoreCall[] } {
     calls,
     info: (message) => calls.push({ kind: "info", message }),
     debug: (message) => calls.push({ kind: "debug", message }),
+    notice: (message, properties) => calls.push({ kind: "notice", message: String(message), properties }),
     warning: (message, properties) => calls.push({ kind: "warning", message: String(message), properties }),
     error: (message, properties) => calls.push({ kind: "error", message: String(message), properties }),
     isDebug: () => false,
@@ -71,6 +73,23 @@ function commandsWith(answers: Record<string, CommandResult> = {}): FakeCommands
     "spec-ledger report --fresh --json": { exitCode: 1, stdout: REPORT, stderr: "" },
     ...answers,
   });
+}
+
+const ARTIFACT_URL = "https://github.com/owner/repo/actions/runs/1/artifacts/2";
+
+/** Records the files of each upload, or rejects them all with `failure`. */
+class FakeUploader implements ReportUploader {
+  readonly uploads: ReadonlyMap<string, string>[] = [];
+
+  constructor(private readonly failure?: Error) {}
+
+  upload(files: ReadonlyMap<string, string>): Promise<string> {
+    if (this.failure) {
+      return Promise.reject(this.failure);
+    }
+    this.uploads.push(files);
+    return Promise.resolve(ARTIFACT_URL);
+  }
 }
 
 /** A Checks API that records each request, or rejects them all with `failure`. */
@@ -117,7 +136,12 @@ function reportWith(
 
 async function run(
   commands: FakeCommands,
-  options: { inputs?: Partial<ActionInputs>; context?: Partial<RunContext>; octokit?: ChecksOctokit } = {},
+  options: {
+    inputs?: Partial<ActionInputs>;
+    context?: Partial<RunContext>;
+    octokit?: ChecksOctokit;
+    uploader?: ReportUploader;
+  } = {},
 ) {
   const core = fakeCore();
   const logger = new ActionsLogger({ core, env: {} });
@@ -132,6 +156,7 @@ async function run(
       commands,
       setupUv: () => Promise.resolve(UV),
       openCheckRun,
+      uploader: options.uploader ?? new FakeUploader(),
     },
   );
   const result = await runner.run({ ...INPUTS, ...options.inputs });
@@ -196,7 +221,13 @@ describe("ActionRunner.run", () => {
     const { calls } = await run(commandsWith());
 
     const groups = calls.filter((call) => call.kind === "startGroup").map((call) => call.message);
-    expect(groups).toEqual(["Set up uv", "Install spec-ledger", "spec-ledger check", "spec-ledger report"]);
+    expect(groups).toEqual([
+      "Set up uv",
+      "Install spec-ledger",
+      "spec-ledger check",
+      "spec-ledger report",
+      "Upload the report",
+    ]);
   });
 
   it.each([
@@ -385,6 +416,64 @@ describe("ActionRunner.run", () => {
     const { calls } = await run(commands);
 
     expect(calls.filter((call) => call.kind === "error" && call.properties !== undefined)).toHaveLength(11);
+  });
+});
+
+describe("ActionRunner.run, the report artifact", () => {
+  it.each([
+    { name: "passes", exitCode: 0 },
+    { name: "fails", exitCode: 1 },
+  ])("uploads the report as printed and as Markdown when check $name", async ({ exitCode }) => {
+    const uploader = new FakeUploader();
+    const commands = commandsWith({ "spec-ledger check .": { ...OK, exitCode } });
+
+    const { result } = await run(commands, { uploader });
+
+    const [files] = uploader.uploads;
+    expect(uploader.uploads).toHaveLength(1);
+    expect([...(files?.keys() ?? [])]).toEqual(["report.json", "report.md"]);
+    expect(files?.get("report.json")).toBe(REPORT);
+    expect(files?.get("report.md")).toContain("| pricing.md | 3 | c1 | failing |");
+    expect(result.outputs.reportArtifactUrl).toBe(ARTIFACT_URL);
+  });
+
+  it("links the artifact from one notice that counts the failing clauses", async () => {
+    const { calls } = await run(commandsWith());
+
+    const notices = calls.filter((call) => call.kind === "notice");
+    expect(notices).toEqual([
+      {
+        kind: "notice",
+        message: `spec-ledger report: 1 failing of 4 clauses. Full report: ${ARTIFACT_URL}`,
+        properties: undefined,
+      },
+    ]);
+  });
+
+  it("links the artifact from the job summary", async () => {
+    const { result } = await run(commandsWith());
+
+    expect(result.summary).toContain(`\n\n[Download the full report](${ARTIFACT_URL})\n`);
+  });
+
+  it.each([
+    { name: "passes", exitCode: 0, failure: undefined },
+    { name: "fails", exitCode: 1, failure: "spec-ledger check exited with 1." },
+  ])("only warns when the upload fails and check $name", async ({ exitCode, failure }) => {
+    const uploader = new FakeUploader(new Error("storage is full"));
+    const commands = commandsWith({ "spec-ledger check .": { ...OK, exitCode } });
+
+    const { result, calls } = await run(commands, { uploader });
+
+    expect(calls).toContainEqual({
+      kind: "warning",
+      message: "Could not upload the report as an artifact; the job summary still has it: storage is full",
+      properties: undefined,
+    });
+    expect(calls.filter((call) => call.kind === "notice")).toEqual([]);
+    expect(result.failure).toBe(failure);
+    expect(result.outputs).toEqual({ failingClauses: 1, reportArtifactUrl: "" });
+    expect(result.summary).not.toContain("Download the full report");
   });
 });
 

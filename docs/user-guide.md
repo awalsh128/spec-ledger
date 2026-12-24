@@ -752,8 +752,8 @@ oracle can produce them; the model never marks a clause verified.
 ## 🤖 Using it in CI
 
 The [GitHub Action](../action/README.md) runs `check` and `report` on a pull request, marks the spec line of
-each failing clause and writes a job summary. Its page lists the inputs and outputs, with a workflow to copy.
-In any other CI, run `spec-ledger check`.
+each failing clause, writes a job summary and uploads the report as an artifact of the run. Its page lists the
+inputs and outputs, with a workflow to copy. In any other CI, run `spec-ledger check`.
 
 What to know before you gate on it:
 

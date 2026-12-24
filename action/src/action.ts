@@ -45,6 +45,17 @@ export interface CommandRunner {
   ): Promise<CommandResult>;
 }
 
+/** Keeps the report's files as an artifact of the workflow run. */
+export interface ReportUploader {
+  /**
+   * Uploads the files as one artifact and returns the URL it is downloaded from.
+   *
+   * @param files - The text of each file, by file name.
+   * @throws Error when the artifact cannot be uploaded.
+   */
+  upload(files: ReadonlyMap<string, string>): Promise<string>;
+}
+
 /** What the action depends on, passed in so tests can stand in for the runner and the network. */
 export interface ActionDependencies {
   readonly logger: ActionsLogger;
@@ -53,12 +64,15 @@ export interface ActionDependencies {
   readonly setupUv: () => Promise<string>;
   /** Returns a transport that reports annotations as a check run; undefined when there is no token. */
   readonly openCheckRun: (() => CheckRunTransport) | undefined;
+  readonly uploader: ReportUploader;
 }
 
 /** Outputs of the action. Field names are camelCase versions of the `action.yml` outputs. */
 export interface ActionOutputs {
   /** The number of clauses whose status is `failing` in the fresh report. */
   readonly failingClauses: number;
+  /** Where the report's artifact is downloaded from; empty when it was not uploaded. */
+  readonly reportArtifactUrl: string;
 }
 
 /** What the run found. The entrypoint writes the summary and fails the step when `failure` is set. */
@@ -94,7 +108,8 @@ export class ActionRunner {
 
   /**
    * Installs spec-ledger, runs `check` and then `report --fresh --json`, annotates the spec lines of failing and
-   * changed or orphaned clauses, and builds the job summary.
+   * changed or orphaned clauses, builds the job summary, and uploads the report as an artifact that a notice and
+   * the summary link to.
    *
    * @throws Error when spec-ledger cannot be installed or its report cannot be read.
    */
@@ -107,7 +122,7 @@ export class ActionRunner {
     const check = await this.inGroup("spec-ledger check", () =>
       this.dependencies.commands.run(specLedger, checkArgs, { cwd: project }),
     );
-    const { report, problems } = await this.inGroup("spec-ledger report", () =>
+    const { report, json, problems } = await this.inGroup("spec-ledger report", () =>
       this.readReport(specLedger, project),
     );
 
@@ -118,7 +133,23 @@ export class ActionRunner {
     const failure =
       check.exitCode === 0 ? undefined : `spec-ledger check exited with ${String(check.exitCode)}.`;
     const failingClauses = report.clauses.filter((clause) => clause.status === FAILING).length;
-    return { summary: summarize(report, problems), failure, outputs: { failingClauses } };
+    const summary = summarize(report, problems);
+    const files = new Map([
+      ["report.json", json],
+      ["report.md", summary],
+    ]);
+    const reportArtifactUrl = await this.inGroup("Upload the report", () => this.upload(files));
+    const outputs = { failingClauses, reportArtifactUrl };
+    if (reportArtifactUrl === "") {
+      return { summary, failure, outputs };
+    }
+    const count = `${String(failingClauses)} failing of ${String(report.clauses.length)} clauses`;
+    this.dependencies.logger.info(`spec-ledger report: ${count}. Full report: ${reportArtifactUrl}`, {
+      notice: true,
+    });
+    // GitHub does not document whether an annotation's URL is a link; one in the summary always is.
+    const link = `[Download the full report](${reportArtifactUrl})`;
+    return { summary: `${summary}\n${link}\n`, failure, outputs };
   }
 
   private async inGroup<T>(title: string, work: () => Promise<T>): Promise<T> {
@@ -169,15 +200,15 @@ export class ActionRunner {
 
   /**
    * Reads `report --fresh --json`, which counts only what its own run of the checks found, so evidence
-   * committed to the branch cannot read as a pass (design Q-56). `problems` are the reasons besides a
-   * failing clause that the report exits non-zero.
+   * committed to the branch cannot read as a pass (design Q-56). `json` is the report as printed, and
+   * `problems` are the reasons besides a failing clause that the report exits non-zero.
    *
    * @throws Error when the report prints no JSON, or JSON that is not a report.
    */
   private async readReport(
     specLedger: string,
     project: string,
-  ): Promise<{ report: Report; problems: string[] }> {
+  ): Promise<{ report: Report; json: string; problems: string[] }> {
     const { commands, logger } = this.dependencies;
     const result = await commands.run(specLedger, ["report", "--fresh", "--json"], {
       cwd: project,
@@ -198,7 +229,21 @@ export class ActionRunner {
     if (result.exitCode !== 0 && !failing && problems.length === 0) {
       problems.push(`spec-ledger report exited with ${String(result.exitCode)} without a failing clause.`);
     }
-    return { report, problems };
+    return { report, json: result.stdout, problems };
+  }
+
+  /** Returns the artifact's URL, or an empty string after a warning when the upload fails. */
+  private async upload(files: ReadonlyMap<string, string>): Promise<string> {
+    const { logger, uploader } = this.dependencies;
+    try {
+      return await uploader.upload(files);
+    } catch (error) {
+      // On GitHub Enterprise Server the client also logs its own warning; only this one says where the report is.
+      logger.warn(
+        `Could not upload the report as an artifact; the job summary still has it: ${errorMessage(error)}`,
+      );
+      return "";
+    }
   }
 
   /** An error for each failing clause and a warning for each clause whose spec text changed or is gone. */

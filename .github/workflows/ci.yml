@@ -581,13 +581,18 @@ jobs:
         run: test "$RESULT" = success
 
   # Runs the action on fixture projects for each input and failure mode, and checks its outputs, job
-  # summary and check run. Each run that must fail continues, and a later step asserts the outcome.
+  # summary, report artifact and check run. Each run that must fail continues, and a later step asserts the
+  # outcome.
   action-on-a-failing-project:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read # Checkout only
       checks: write # The action reports more than 10 annotations as a check run
+      actions: read # A step lists and downloads the run's artifacts; the upload itself needs no permission
+    outputs:
+      check-run-id: ${{ job.check_run_id }}
+      report-artifact-url: ${{ steps.failing.outputs.report-artifact-url }}
 
     steps:
       - name: Checkout code
@@ -628,6 +633,34 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Check the failing project's report artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          ARTIFACT_URL: ${{ steps.failing.outputs.report-artifact-url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact_id=${ARTIFACT_URL##*/}
+          name=$(gh api "repos/$REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts" --paginate \
+            --jq ".artifacts[] | select(.id == ${artifact_id:-0}) | .name")
+          if [[ "$name" != spec-ledger-report-* ]]; then
+            echo "::error::This run has no report artifact at '$ARTIFACT_URL' (found: ${name:-none})."
+            exit 1
+          fi
+          expected="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts/$artifact_id"
+          if [ "$ARTIFACT_URL" != "$expected" ]; then
+            echo "::error::report-artifact-url is '$ARTIFACT_URL', not '$expected'."
+            exit 1
+          fi
+          gh api "repos/$REPOSITORY/actions/artifacts/$artifact_id/zip" > "$RUNNER_TEMP/report.zip"
+          failing=$(unzip -p "$RUNNER_TEMP/report.zip" report.json | jq '.counts.failing')
+          if [ "$failing" != "1" ]; then
+            echo "::error::The artifact's report.json counts '$failing' failing clauses, not 1."
+            exit 1
+          fi
+          unzip -p "$RUNNER_TEMP/report.zip" report.md | grep -F "| shipping.md | 5 | c2 | failing |"
 
       - name: Run the action on a project with 11 failing clauses
         id: many
@@ -718,6 +751,44 @@ jobs:
             echo "::error::failing-clauses is $FAILING_CLAUSES, and $FROM_REF_FAILING_CLAUSES from a ref, not 0."
             exit 1
           fi
+
+  # GitHub publishes a job's annotations only when the job ends, so the notice needs a job of its own.
+  action-notice:
+    needs: action-on-a-failing-project
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: read # Reads the other job's annotations
+
+    steps:
+      - name: Check the notice that links the failing project's report artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_RUN_ID: ${{ needs.action-on-a-failing-project.outputs.check-run-id }}
+          ARTIFACT_URL: ${{ needs.action-on-a-failing-project.outputs.report-artifact-url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$ARTIFACT_URL" ]; then
+            echo "::error::The failing project's step set no report-artifact-url."
+            exit 1
+          fi
+          expected="spec-ledger report: 1 failing of 3 clauses. Full report: $ARTIFACT_URL"
+          notices=""
+          for attempt in {1..5}; do
+            # A request that fails counts as a try, like one that finds no notice.
+            notices=$(gh api --paginate "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID/annotations" \
+              --jq '.[] | select(.annotation_level == "notice") | .message') || true
+            if grep -qxF -- "$expected" <<< "$notices"; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 5 ]; then
+              sleep 5
+            fi
+          done
+          echo "::error::No notice reads '$expected' (found: ${notices:-none})."
+          exit 1
 
   # Scans the TypeScript of the action and the VS Code client; findings go to code scanning.
   codeql:

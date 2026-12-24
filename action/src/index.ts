@@ -1,8 +1,9 @@
 import { tmpdir } from "node:os";
 import { fileURLToPath } from "node:url";
+import { DefaultArtifactClient } from "@actions/artifact";
 import * as core from "@actions/core";
 import { getExecOutput } from "@actions/exec";
-import { getOctokit } from "@actions/github";
+import { context, getOctokit } from "@actions/github";
 import { which } from "@actions/io";
 import * as toolCache from "@actions/tool-cache";
 import { ActionsLogger, CheckRunTransport } from "@awalsh128/winston-github-actions";
@@ -13,6 +14,7 @@ import {
   errorMessage,
   type RunContext,
 } from "./action.js";
+import { createReportUploader } from "./artifact.js";
 import { ensureUv, type ToolCache } from "./uv.js";
 
 /** Reads and validates the action inputs. */
@@ -54,6 +56,8 @@ const tools: ToolCache = {
   cacheDir: (directory, tool, version) => toolCache.cacheDir(directory, tool, version),
 };
 
+const tempDirectory = process.env.RUNNER_TEMP || tmpdir();
+
 /** Entrypoint: read inputs, run, set the outputs, write the job summary, fail when `check` failed or the run broke. */
 async function main(): Promise<void> {
   const logger = new ActionsLogger();
@@ -70,6 +74,19 @@ async function main(): Promise<void> {
               octokit: getOctokit(token, { request: { signal: AbortSignal.timeout(CHECK_RUN_TIMEOUT_MS) } }),
               name: "spec-ledger",
             });
+    const { owner, repo } = context.repo;
+    const uploader = createReportUploader(
+      new DefaultArtifactClient(),
+      {
+        serverUrl: context.serverUrl,
+        repository: `${owner}/${repo}`,
+        runId: context.runId,
+        runAttempt: context.runAttempt,
+        job: context.job,
+        action: context.action,
+      },
+      tempDirectory,
+    );
     const runner = new ActionRunner(getContext(), {
       logger,
       commands,
@@ -77,12 +94,14 @@ async function main(): Promise<void> {
         ensureUv(tools, {
           platform: process.platform,
           arch: process.arch,
-          tempDirectory: process.env.RUNNER_TEMP || tmpdir(),
+          tempDirectory,
         }),
       openCheckRun,
+      uploader,
     });
     const result = await runner.run(getInputs());
     core.setOutput("failing-clauses", result.outputs.failingClauses);
+    core.setOutput("report-artifact-url", result.outputs.reportArtifactUrl);
     await core.summary.addRaw(result.summary).write();
     if (result.failure !== undefined) {
       core.setFailed(result.failure);
@@ -93,3 +112,5 @@ async function main(): Promise<void> {
 }
 
 await main();
+// An upload that timed out keeps its connection open, which would keep the step running.
+process.exit();

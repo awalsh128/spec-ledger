@@ -5,10 +5,8 @@ No session with a real account has been run, so other kinds of event may still t
 reader discard its candidate.
 """
 
-import json
-
 from spec_ledger.ambiguity.sampler import Sample
-from spec_ledger.ambiguity.sampling_container import UNTRIED, AgentCli, login_folder, script_lines
+from spec_ledger.ambiguity.sampling_container import UNTRIED, AgentCli, log_reader, login_folder, script_lines
 from spec_ledger.runners.runner import CannotStart
 
 # Copilot saves every chat beside its login and has no option against it. A session therefore mounts the login
@@ -36,28 +34,25 @@ HARMLESS_EVENTS = frozenset({
 })  # fmt: skip
 
 
-def read_events(output: str) -> Sample:
+@log_reader
+def read_events(events: list[dict]) -> Sample:
     """The last message, with every tool the session offered or used.
 
     A session that did not finish, or has a model call whose tools were not counted, cannot show that no tool
     was used.
     """
-    try:
-        events = [json.loads(line) for line in output.splitlines() if line.strip()]
-        ends = [event["exitCode"] for event in events if event["type"] == "result"]
-        if ends != [0]:
-            raise CannotStart("the session reported an error or did not finish")
-        messages = [event["data"] for event in events if event["type"] == "assistant.message"]
-        usages = [_usage(event) for event in events if event["type"] in USAGE_EVENTS]
-        if not usages:
-            raise CannotStart("the session did not say how many tools it offered")
-        offered = max(int(usage["availableToolCount"]) for usage in usages)
-        calls = [f"available: {offered} tools"] if offered else []
-        calls += [_tool_name(event) for event in events if event["type"] not in HARMLESS_EVENTS]
-        calls += [request["name"] for message in messages for request in message.get("toolRequests") or ()]
-        return Sample(messages[-1]["content"], tuple(dict.fromkeys(calls)), str(usages[-1]["model"]))
-    except (ValueError, LookupError, TypeError, AttributeError) as error:
-        raise CannotStart(f"the session log cannot be read: {type(error).__name__}") from error
+    ends = [event["exitCode"] for event in events if event["type"] == "result"]
+    if ends != [0]:
+        raise CannotStart("the session reported an error or did not finish")
+    messages = [event["data"] for event in events if event["type"] == "assistant.message"]
+    usages = [_usage(event) for event in events if event["type"] in USAGE_EVENTS]
+    if not usages:
+        raise CannotStart("the session did not say how many tools it offered")
+    offered = max(int(usage["availableToolCount"]) for usage in usages)
+    calls = [f"available: {offered} tools"] if offered else []
+    calls += [_tool_name(event) for event in events if event["type"] not in HARMLESS_EVENTS]
+    calls += [request["name"] for message in messages for request in message.get("toolRequests") or ()]
+    return Sample(messages[-1]["content"], tuple(dict.fromkeys(calls)), str(usages[-1]["model"]))
 
 
 # The published event, and the saved one that wraps the same fields.

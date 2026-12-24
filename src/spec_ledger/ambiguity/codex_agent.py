@@ -5,10 +5,8 @@ that made one is discarded. The options and the events are checked against a fak
 (tests/ambiguity/test_isolation_checks.py). No session with a real account has been run.
 """
 
-import json
-
 from spec_ledger.ambiguity.sampler import Sample
-from spec_ledger.ambiguity.sampling_container import UNTRIED, AgentCli, login_folder, script_lines
+from spec_ledger.ambiguity.sampling_container import UNTRIED, AgentCli, log_reader, login_folder, script_lines
 from spec_ledger.runners.runner import CannotStart
 
 # Codex writes databases beside its login and reads instruction files there. A session therefore mounts the
@@ -32,25 +30,22 @@ HARMLESS_EVENTS = frozenset({"thread.started", "turn.started", "turn.completed",
 HARMLESS_ITEMS = frozenset({"agent_message", "reasoning", "error"})
 
 
-def read_events(output: str) -> Sample:
+@log_reader
+def read_events(events: list[dict]) -> Sample:
     """The last message, with every tool the session used. Codex does not say which model answered.
 
     A session whose turn did not complete cannot show that no tool was used.
     """
-    try:
-        events = [json.loads(line) for line in output.splitlines() if line.strip()]
-        kinds = {event["type"] for event in events}
-        if "turn.completed" not in kinds or "turn.failed" in kinds:
-            raise CannotStart("the session reported an error or did not finish")
-        unknown = [event for event in events if event["type"] not in HARMLESS_EVENTS]
-        items = [event["item"] for event in unknown if "item" in event]
-        calls = [event["type"] for event in unknown if "item" not in event]
-        calls += [item.get("tool") or item["type"] for item in items if item["type"] not in HARMLESS_ITEMS]
-        finished = [event["item"] for event in events if event["type"] == "item.completed"]
-        messages = [item["text"] for item in finished if item["type"] == "agent_message"]
-        return Sample(messages[-1], tuple(dict.fromkeys(calls)))
-    except (ValueError, LookupError, TypeError, AttributeError) as error:
-        raise CannotStart(f"the session log cannot be read: {type(error).__name__}") from error
+    kinds = {event["type"] for event in events}
+    if "turn.completed" not in kinds or "turn.failed" in kinds:
+        raise CannotStart("the session reported an error or did not finish")
+    unknown = [event for event in events if event["type"] not in HARMLESS_EVENTS]
+    items = [event["item"] for event in unknown if "item" in event]
+    calls = [event["type"] for event in unknown if "item" not in event]
+    calls += [item.get("tool") or item["type"] for item in items if item["type"] not in HARMLESS_ITEMS]
+    finished = [event["item"] for event in events if event["type"] == "item.completed"]
+    messages = [item["text"] for item in finished if item["type"] == "agent_message"]
+    return Sample(messages[-1], tuple(dict.fromkeys(calls)))
 
 
 CODEX = AgentCli(

@@ -15,15 +15,15 @@ ROOT = Path("/work/project")
 SPEC_PATH = ROOT / SPEC
 URI = SPEC_PATH.as_uri()
 CODE_HASH = "a" * 64
-# A verified line names the hash it was checked at, which is the current code hash.
-VERIFIED_LINE = f"example-verified: 2 of 2 examples at {CODE_HASH[:12]}; search: not searched"
-UNCHECKED_LINE = "unchecked: not checked: no binding; search: not searched"
+# Verified evidence names the hash it was checked at, which is the current code hash.
+VERIFIED = f"example-verified: 2 of 2 examples at {CODE_HASH[:12]}"
+UNCHECKED = "unchecked: not checked: no binding"
 
 
 def status(
-    headline="unchecked", line=UNCHECKED_LINE, clause="c1", spec_line: int | None = 3, questions=(), flags=()
+    headline="unchecked", evidence=UNCHECKED, clause="c1", spec_line: int | None = 3, questions=(), flags=()
 ):
-    return ClauseStatus(SPEC, clause, headline, line, flags, questions, spec_line)
+    return ClauseStatus(SPEC, clause, headline, evidence, flags, questions, spec_line, "not searched")
 
 
 def report(*statuses, errors=()):
@@ -45,7 +45,7 @@ def test_report_diagnostics_status_needing_attention_is_shown_on_the_clause_line
 
     assert diagnostic.severity == severity
     assert diagnostic.range.start.line == 2
-    assert diagnostic.message == f"c1: {headline}: something"
+    assert diagnostic.message == f"c1: {headline}: something; search: not searched"
 
 
 @pytest.mark.parametrize("headline", ["unchecked", "example_verified", "property_checked", "human_confirmed"])
@@ -98,7 +98,7 @@ def test_report_diagnostics_no_report_yet_shows_nothing():
 def test_edit_diagnostics_clause_edit_warns_and_names_what_it_holds_now():
     changes = (ClauseEdit("c1", MATCHED, SOURCE_CHANGED, 3),)
 
-    (diagnostic,) = view.edit_diagnostics(changes, report(status("example_verified", VERIFIED_LINE)), SPEC)
+    (diagnostic,) = view.edit_diagnostics(changes, report(status("example_verified", VERIFIED)), SPEC)
 
     assert diagnostic.severity == types.DiagnosticSeverity.Warning
     assert diagnostic.range.start.line == 2
@@ -144,7 +144,7 @@ def test_edit_diagnostics_edit_restoring_the_accepted_text_shows_nothing():
 
 
 def test_code_lenses_verified_clause_names_its_tier_and_hash_once_and_opens_the_review_page():
-    found = report(status("example_verified", VERIFIED_LINE))
+    found = report(status("example_verified", VERIFIED))
 
     (lens,) = view.code_lenses(found, SPEC)
 
@@ -184,7 +184,7 @@ def test_hover_text_lists_flags_and_open_questions_but_not_settled_ones():
     text = view.hover_text(found, SPEC, 2)
 
     assert text == (
-        f"**c1**: {UNCHECKED_LINE}\n\n- records not committed\n\n"
+        f"**c1**: {UNCHECKED}; search: not searched\n\n- records not committed\n\n"
         "- open question for {'n': 1}: {'out': 1} / {'out': 2}"
     )
 
@@ -196,7 +196,7 @@ def test_hover_text_line_without_a_clause_is_none():
 
 
 def test_spec_statuses_gives_each_clause_line_headline_and_summary_with_the_code_hash():
-    found = report(status("example_verified", VERIFIED_LINE), status(clause="c2", spec_line=None))
+    found = report(status("example_verified", VERIFIED), status(clause="c2", spec_line=None))
 
     params = view.spec_statuses(found, SPEC, URI)
 

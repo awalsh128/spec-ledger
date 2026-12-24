@@ -2,14 +2,7 @@
 
 import { posix, relative, resolve, sep } from "node:path";
 import type { ActionsLogger, CheckRunTransport } from "@awalsh128/winston-github-actions";
-import {
-  FAILING,
-  type ClauseEntry,
-  parseReport,
-  problemLines,
-  type Report,
-  SOURCE_CHANGED,
-} from "./report.js";
+import { FAILING, type ClauseEntry, parseReport, type Report, SOURCE_CHANGED } from "./report.js";
 import { summarize } from "./summary.js";
 
 /** Workflow commands show at most this many error and warning annotations per step. */
@@ -175,9 +168,8 @@ export class ActionRunner {
 
   /**
    * Reads `report --fresh --json`, which counts only what its own run of the checks found, so evidence
-   * committed to the branch cannot read as a pass (design Q-56). When the report exits non-zero with no
-   * failing clause, the reason is not in the JSON (unreadable records, removed clauses), so the text
-   * report's lines that say it are read too.
+   * committed to the branch cannot read as a pass (design Q-56). `problems` are the reasons besides a
+   * failing clause that the report exits non-zero.
    *
    * @throws Error when the report prints no JSON, or JSON that is not a report.
    */
@@ -197,13 +189,12 @@ export class ActionRunner {
     for (const [status, count] of report.counts) {
       logger.info(`${status}: ${String(count)}`);
     }
+    const problems = [
+      ...report.removed.map((clause) => `removed clause ${clause}`),
+      ...report.errors.map((error) => `error: ${error}`),
+    ];
     const failing = report.clauses.some((clause) => clause.status === FAILING);
-    if (result.exitCode === 0 || failing) {
-      return { report, problems: [] };
-    }
-    const text = await commands.run(specLedger, ["report", "--fresh"], { cwd: project, silent: true });
-    const problems = problemLines(text.stdout);
-    if (problems.length === 0) {
+    if (result.exitCode !== 0 && !failing && problems.length === 0) {
       problems.push(`spec-ledger report exited with ${String(result.exitCode)} without a failing clause.`);
     }
     return { report, problems };

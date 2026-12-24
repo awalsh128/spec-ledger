@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { parseReport, problemLines } from "../src/report.js";
+import { parseReport } from "../src/report.js";
 
 const REPORT = readFileSync(new URL("fixtures/report.json", import.meta.url), "utf8");
 
@@ -24,6 +24,8 @@ describe("parseReport", () => {
       code_hash: null,
       counts: { unchecked: 1 },
       clauses: [{ spec: "a.md", clause: "-", line: null, status: "unchecked", reason: "no ledger" }],
+      removed: [],
+      errors: [],
     });
 
     const report = parseReport(text);
@@ -57,26 +59,15 @@ describe("parseReport", () => {
     },
     {
       name: "a code hash that is a number",
-      text: '{"code_hash": 1, "counts": {}, "clauses": []}',
+      text: '{"code_hash": 1, "counts": {}, "clauses": [], "removed": [], "errors": []}',
       error: '"code_hash"',
+    },
+    {
+      name: "an error that is not text",
+      text: '{"code_hash": null, "counts": {}, "clauses": [], "removed": [], "errors": [1]}',
+      error: '"errors"',
     },
   ])("throws when the report has $name", ({ text, error }) => {
     expect(() => parseReport(text)).toThrow(error);
-  });
-});
-
-describe("problemLines", () => {
-  it("keeps the error and removed-clause lines and drops the status lines", () => {
-    const text = [
-      "a.md c1: unchecked: not checked",
-      "removed clause c9: recorded fail (e1), awaiting your confirmation",
-      "error: a.ledger.yaml: cannot be read",
-      "",
-    ].join("\n");
-
-    expect(problemLines(text)).toEqual([
-      "removed clause c9: recorded fail (e1), awaiting your confirmation",
-      "error: a.ledger.yaml: cannot be read",
-    ]);
   });
 });

@@ -37,7 +37,7 @@ from spec_ledger.doctor import (
 from spec_ledger.events import command_origin, log_event
 from spec_ledger.judging.checks import check_project, checked_count
 from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
-from spec_ledger.judging.report import Report, report_as_json, report_project
+from spec_ledger.judging.report import Report, removed_line, report_as_json, report_project
 from spec_ledger.review.links import REVIEW_URL_PREFIX
 from spec_ledger.review.server import make_server
 from spec_ledger.runners.runner import CannotStart, Runner
@@ -410,11 +410,7 @@ def _report(project: Path, fresh: bool, as_json: bool, runner: Runner | None) ->
         flags = f" [{', '.join(status.flags)}]" if status.flags else ""
         print(f"{status.spec} {status.clause}: {status.line}{flags}")
     for failure in report.removed:
-        names = ", ".join(failure.failed)
-        print(
-            f"removed clause {failure.clause}: recorded {failure.result} ({names}),"
-            " awaiting your confirmation"
-        )
+        print(f"removed clause {removed_line(failure)}")
     for error in report.errors:
         print(f"error: {error}")
     return report.exit_code

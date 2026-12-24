@@ -4,6 +4,7 @@ import datetime
 
 import pytest
 
+from spec_ledger.judging.report import report_as_json
 from spec_ledger.review.pages import Page
 from spec_ledger.runners.runner import CannotStart
 from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, right, wrong
@@ -26,6 +27,17 @@ def test_report_record_error_under_another_headline_still_exits_non_zero(project
 
     assert report.errors
     assert report.exit_code != 0
+
+
+def test_report_as_json_lists_errors_and_removed_clauses(project):
+    project.check(wrong())
+    project.ledger.write_text("version: 1\nclauses: []\n", encoding="utf-8")
+    (project.root / "stray.ledger.yaml").write_text("version: 1\n", encoding="utf-8")
+
+    document = report_as_json(project.report())
+
+    assert document["removed"] == ["c1: recorded fail (e1), awaiting your confirmation"]
+    assert any("stray.ledger.yaml" in error for error in document["errors"])
 
 
 # Later than any real run, so a record dated by the real clock would be older than it.

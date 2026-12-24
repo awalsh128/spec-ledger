@@ -13,6 +13,8 @@ function makeReport(overrides: Partial<Report> = {}): Report {
       { spec: "a.md", clause: "c1", line: 3, status: "failing", reason: "recorded fail | e1" },
       { spec: "a.md", clause: "c2", line: 5, status: "example_verified", reason: "1 of 1 examples" },
     ],
+    removed: [],
+    errors: [],
     ...overrides,
   };
 }

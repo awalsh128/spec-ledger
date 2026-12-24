@@ -1,9 +1,8 @@
 """M8: items of design.md "Tests that could show this design wrong" that no earlier oracle test covers."""
 
-import pytest
 from conftest import DEMO_EXAMPLE
 from functions import BINDING, INVARIANT, FunctionRunner, double
-from projects import SECOND_EXAMPLE, Project, right, wrong
+from projects import SECOND_EXAMPLE, right, wrong
 
 from spec_ledger.review.answers import Answer, answer_question
 from spec_ledger.review.confirm import confirm_removed_check
@@ -15,11 +14,6 @@ WITNESS = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "21"}
 OTHER_WITNESS = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "22"}
 LOWER = {"total": "142.00", "discount": "58.00"}
 HIGHER = {"total": "143.00", "discount": "57.00"}
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def search(project, *questions):

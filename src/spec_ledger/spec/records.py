@@ -1,25 +1,15 @@
 """Record errors: a ledger that is invalid or contradicts itself. Nothing in such a ledger passes."""
 
 from collections import Counter
+from collections.abc import Iterator
 from decimal import Decimal
 from itertools import combinations
 from typing import Any
 
 from spec_ledger.judging.compare import Mismatch, canonical
 from spec_ledger.spec.invariants import InvariantError, parse_invariant
-from spec_ledger.spec.ledger import (
-    GENERATED,
-    Binding,
-    Clause,
-    Example,
-    Invariant,
-    Ledger,
-)
-from spec_ledger.spec.values import (
-    UnsupportedTypeError,
-    ValueType,
-    decimal_places,
-)
+from spec_ledger.spec.ledger import GENERATED, Binding, Clause, Example, Invariant, Ledger
+from spec_ledger.spec.values import UnsupportedTypeError, ValueType, decimal_places
 
 RAISES = "raises"
 
@@ -49,9 +39,7 @@ def _reference_errors(ledger: Ledger) -> list[str]:
         if record.clause not in clauses:
             errors.append(f"{record.id}: no clause {record.clause}")
     for invariant in ledger.invariants:
-        errors.extend(
-            _invariant_errors(ledger, clauses.get(invariant.clause), invariant),
-        )
+        errors.extend(_invariant_errors(ledger, clauses.get(invariant.clause), invariant))
     decisions = {f"decision:{decision.id}" for decision in ledger.decisions}
     for example in ledger.examples:
         if example.source.startswith("decision:") and example.source not in decisions:
@@ -100,11 +88,7 @@ def _binding_errors(ledger: Ledger, clause: Clause) -> list[str]:
     return errors
 
 
-def _invariant_errors(
-    ledger: Ledger,
-    clause: Clause | None,
-    invariant: Invariant,
-) -> list[str]:
+def _invariant_errors(ledger: Ledger, clause: Clause | None, invariant: Invariant) -> list[str]:
     binding = ledger.binding_of(clause) if clause else None
     if binding is None:
         return []
@@ -135,11 +119,7 @@ def _bound_errors(value_type: ValueType) -> list[str]:
     return errors
 
 
-def _parse_example(
-    example: Example,
-    binding: Binding,
-    errors: list[str],
-) -> tuple[dict, dict | str] | None:
+def _parse_example(example: Example, binding: Binding, errors: list[str]) -> tuple[dict, dict | str] | None:
     """The example's inputs and expectation by declared type, or None after noting what is wrong."""
     found = len(errors)
     given = {}
@@ -148,12 +128,7 @@ def _parse_example(
         errors.append(f"{example.id}: {problem} {name}")
     for name, raw in example.given.items():
         if name in binding.inputs:
-            given[name] = read_input(
-                binding.inputs[name],
-                raw,
-                f"{example.id}: given {name}",
-                errors,
-            )
+            given[name] = read_input(binding.inputs[name], raw, f"{example.id}: given {name}", errors)
     expect = _parse_expect(example, binding, errors)
 
     return (given, expect) if len(errors) == found else None
@@ -177,12 +152,7 @@ def _parse_expect(example: Example, binding: Binding, errors: list[str]) -> dict
         if name not in binding.outputs:
             errors.append(f"{example.id}: unknown output {name}")
             continue
-        value = _read(
-            binding.outputs[name],
-            raw,
-            f"{example.id}: expect {name}",
-            errors,
-        )
+        value = _read(binding.outputs[name], raw, f"{example.id}: expect {name}", errors)
         expect[name] = _compared(binding.outputs[name], value)
     return expect
 
@@ -208,64 +178,56 @@ def _read(value_type: ValueType, raw: object, where: str, errors: list[str]) -> 
     return value
 
 
-def check_places(
-    value_type: ValueType,
-    value: object,
-    where: str,
-    errors: list[str],
-) -> None:
+def check_places(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
     """Declared places apply at every depth of a list, record or optional, as bounds do (Q-191)."""
+    for part, held, place in _values_within(value_type, value, where):
+        if part.name != "decimal" or part.places is None or not isinstance(held, Decimal):
+            continue
+        if decimal_places(held) > part.places:
+            errors.append(f"{place}: more than {part.places} places")
+
+
+def _values_within(
+    value_type: ValueType, value: object, where: str
+) -> Iterator[tuple[ValueType, object, str]]:
+    """What a list, record or optional holds at every depth, each with its type and place, then the value
+    itself. A missing value is left out."""
     if value is None:
         return
     if value_type.name == "optional" and value_type.of:
-        check_places(value_type.of, value, where, errors)
+        yield from _values_within(value_type.of, value, where)
     if value_type.items and isinstance(value, list):
         for item in value:
-            check_places(value_type.items, item, where, errors)
+            yield from _values_within(value_type.items, item, where)
     if value_type.fields and isinstance(value, dict):
         for name, part in value_type.fields.items():
-            check_places(part, value.get(name), f"{where}.{name}", errors)
-    if (
-        value_type.name == "decimal"
-        and isinstance(value, Decimal)
-        and value_type.places is not None
-        and decimal_places(value) > value_type.places
-    ):
-        errors.append(f"{where}: more than {value_type.places} places")
+            yield from _values_within(part, value.get(name), f"{where}.{name}")
+    yield value_type, value, where
 
 
-def read_input(
-    value_type: ValueType,
-    raw: object,
-    where: str,
-    errors: list[str],
-) -> object:
+def read_input(value_type: ValueType, raw: object, where: str, errors: list[str]) -> object:
     """An input by its type, noting what keeps it outside the binding."""
     value = _read(value_type, raw, where, errors)
     # Of an unsupported type the value is as written, with nothing to compare bounds against.
     if not any(value_type.unsupported_names()):
-        _check_domain(value_type, value, where, errors)
+        # Bounds apply at every depth of a list, record or optional.
+        for part in _values_within(value_type, value, where):
+            _check_bounds(*part, errors)
     return value
 
 
-def _check_domain(
-    value_type: ValueType,
-    value: object,
-    where: str,
-    errors: list[str],
-) -> None:
-    """Bounds apply at every depth of a list, record or optional."""
-    if value is None:
-        return
-    if value_type.name == "optional" and value_type.of:
-        _check_domain(value_type.of, value, where, errors)
-    if value_type.items and isinstance(value, list):
-        for item in value:
-            _check_domain(value_type.items, item, where, errors)
-    if value_type.fields and isinstance(value, dict):
-        for name, part in value_type.fields.items():
-            _check_domain(part, value.get(name), f"{where}.{name}", errors)
+def input_errors(value_type: ValueType, raw: object, where: str) -> list[str]:
+    """Why an example cannot be written with this value. Unlike `read_input`, it also refuses an unsupported
+    type and a limit that cannot be read, because the example could not be checked."""
+    errors = [f"{where}: unsupported type: {name}" for name in value_type.unsupported_names()]
+    errors.extend(
+        f"{where}: the binding's limit cannot be read: {error}" for error in _bound_errors(value_type)
+    )
+    read_input(value_type, raw, where, errors)
+    return errors
 
+
+def _check_bounds(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
     for bound, is_minimum in ((value_type.min, True), (value_type.max, False)):
         if bound is None:
             continue
@@ -283,11 +245,9 @@ def _check_domain(
 
 def _contradictions(examples: list[tuple[Example, dict, dict | str]]) -> list[str]:
     errors = []
-    for (first, first_given, first_expect), (
-        second,
-        second_given,
-        second_expect,
-    ) in combinations(examples, 2):
+    for (first, first_given, first_expect), (second, second_given, second_expect) in combinations(
+        examples, 2
+    ):
         if first.clause != second.clause or first_given != second_given:
             continue
         if isinstance(first_expect, str) or isinstance(second_expect, str):
@@ -296,7 +256,5 @@ def _contradictions(examples: list[tuple[Example, dict, dict | str]]) -> list[st
             shared = first_expect.keys() & second_expect.keys()
             conflict = any(first_expect[name] != second_expect[name] for name in shared)
         if conflict:
-            errors.append(
-                f"{first.id} and {second.id}: same inputs, incompatible expectations",
-            )
+            errors.append(f"{first.id} and {second.id}: same inputs, incompatible expectations")
     return errors

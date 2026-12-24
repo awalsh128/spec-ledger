@@ -3,7 +3,6 @@ ledger exactly as typed, and only then does the code run. Nothing here reads an 
 and the result it reports is not a status: the judge's report alone says what the clause is."""
 
 import secrets
-import tempfile
 import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -11,14 +10,12 @@ from pathlib import Path
 from typing import NamedTuple
 
 from spec_ledger.judging.checks import check_project
-from spec_ledger.judging.failures import FailuresError, failures_path, load_failures
 from spec_ledger.judging.judge import FAIL, PASS
 from spec_ledger.runners.runner import Runner
-from spec_ledger.spec.ledger import Binding, Ledger, LedgerError, ledger_path, load_ledger
-from spec_ledger.spec.ledger_writer import append, edit_ledger
+from spec_ledger.spec.ledger import Binding, Ledger, ledger_path, load_ledger
+from spec_ledger.spec.ledger_writer import append, edit_ledger, errors_after, ledger_copy, next_id
 from spec_ledger.spec.reader import ensure_readable
-from spec_ledger.spec.records import RAISES, record_errors
-from spec_ledger.spec.values import ValueType
+from spec_ledger.spec.records import RAISES, input_errors, record_errors
 
 NOT_RUN = "not_run"
 ERROR = "error"
@@ -78,7 +75,7 @@ def add_example(
     _check_expect(binding, expect)
     path = ledger_path(root, spec)
     read = path.read_text(encoding="utf-8")
-    example_id = _new_id(root, spec, ledger)
+    example_id = next_id("e", root, spec, ledger)
     record = {
         "id": example_id,
         "clause": clause,
@@ -90,7 +87,11 @@ def add_example(
     def write(document: dict) -> None:
         append(document, "examples", record)
 
-    _refuse_new_record_errors(path, read, write)
+    with ledger_copy(path, read) as tried:
+        before = record_errors(load_ledger(tried))
+        new = [error for error in errors_after(tried, write) if error not in before]
+    if new:
+        raise ValueError("; ".join(new))
     edit_ledger(path, write, read)
     return _run(root, spec, clause, example_id, runner)
 
@@ -124,18 +125,9 @@ def _check_given(binding: Binding, given: Mapping[str, str]) -> None:
     if given.keys() != binding.inputs.keys():
         raise ValueError(f"give exactly these inputs: {', '.join(binding.inputs)}")
     for name, value_type in binding.inputs.items():
-        _check_in_domain(f"input {name}", value_type, given[name])
-
-
-def _check_in_domain(where: str, value_type: ValueType, text: str) -> None:
-    try:
-        value = value_type.parse(text)
-        low, high = value_type.bounds()
-        outside = (low is not None and value < low) or (high is not None and value > high)  # type: ignore[operator]
-    except (ValueError, TypeError) as error:
-        raise ValueError(f"{where}: {error}") from error
-    if outside:
-        raise ValueError(f"{where}: {text} is outside {value_type.described()}")
+        errors = input_errors(value_type, given[name], f"input {name}")
+        if errors:
+            raise ValueError("; ".join(errors))
 
 
 def _check_expect(binding: Binding, expect: Mapping[str, str]) -> None:
@@ -159,37 +151,6 @@ def _check_expect(binding: Binding, expect: Mapping[str, str]) -> None:
             value_type.parse(expect[name])
         except ValueError as error:
             raise ValueError(f"expected {name}: {error}") from error
-
-
-def _new_id(root: Path, spec: str, ledger: Ledger) -> str:
-    """Never an id a record has, or a recorded failure has named."""
-    used = {
-        record.id for record in (*ledger.clauses, *ledger.examples, *ledger.invariants, *ledger.decisions)
-    }
-    try:
-        for entry in load_failures(failures_path(root, spec)):
-            used |= {entry.clause, *entry.failed, *entry.deleted}
-    except FailuresError:
-        pass
-    number = 1
-    while f"e{number}" in used:
-        number += 1
-    return f"e{number}"
-
-
-def _refuse_new_record_errors(path: Path, read: str, write) -> None:
-    """Load what the write would produce, so an example that contradicts another never reaches the ledger."""
-    with tempfile.TemporaryDirectory() as folder:
-        copy = Path(folder) / path.name
-        copy.write_text(read, encoding="utf-8")
-        before = set(record_errors(load_ledger(copy)))
-        try:
-            edit_ledger(copy, write)
-            new = [error for error in record_errors(load_ledger(copy)) if error not in before]
-        except LedgerError as error:
-            raise ValueError(str(error)) from error
-    if new:
-        raise ValueError("; ".join(new))
 
 
 def _run(root: Path, spec: str, clause: str, example_id: str, runner: Runner | None) -> ExampleOutcome:

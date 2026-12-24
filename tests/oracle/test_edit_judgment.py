@@ -1,4 +1,4 @@
-"""D-183 (the IDE plan's live warning), proposed for the oracle: what an unsaved edit would do to each clause.
+"""The IDE plan's live warning: what an unsaved edit would do to each clause.
 
 An editor shows "this edit will need re-accepting" while the person types, before the spec is saved. The
 judgment must be the one `report` makes after the save, so it reuses the reader's anchor matching on the

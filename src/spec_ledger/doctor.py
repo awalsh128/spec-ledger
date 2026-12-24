@@ -84,9 +84,10 @@ def run_doctor(
     skipped.
     """
     docker = _docker(probe)
-    image = _image(probe) if docker.status == "ok" else _skipped("image", "Docker is not reachable")
+    image = _image("image", BASE_IMAGE, probe, docker)
     network = _network(probe) if image.status == "failed" else _network_not_needed(image)
-    kit_images = [_kit_image(name, probe, docker) for name in kits_used(project) if name != "python"]
+    kits = kits_used(project)
+    kit_images = [_kit_image(name, probe, docker) for name in kits if name != "python"]
     return [
         _python(python_version),
         _git(project, probe),
@@ -95,7 +96,7 @@ def run_doctor(
         network,
         *kit_images,
         *_build_system(project),
-        *_go_mod(project),
+        *_go_mod(project, kits),
         *_sampling_agent(project, probe, docker),
     ]
 
@@ -129,9 +130,9 @@ def _build_system(project: Path) -> list[Check]:
     ]
 
 
-def _go_mod(project: Path) -> list[Check]:
+def _go_mod(project: Path, kits: list[str]) -> list[Check]:
     """Go code is built as a module. Listed only for a project with Go code and no go.mod at its top."""
-    if "go" not in kits_used(project) or (project / GO_MODULE_FILE).is_file():
+    if "go" not in kits or (project / GO_MODULE_FILE).is_file():
         return []
     return [
         Check(
@@ -163,10 +164,7 @@ def _sampling_agent(project: Path, probe: Probe, docker: Check) -> list[Check]:
     image = _exists(f"{cli.label} image", "image", cli.image, fix, probe, docker)
     if cli.caveat:
         image = replace(image, detail=f"{image.detail}; this agent is {cli.caveat}")
-    return [
-        image,
-        _exists(f"{cli.label} login volume", "volume", cli.login_volume, fix, probe, docker),
-    ]
+    return [image, _exists(f"{cli.label} login volume", "volume", cli.login_volume, fix, probe, docker)]
 
 
 def _exists(
@@ -244,22 +242,17 @@ def _docker(probe: Probe) -> Check:
     )
 
 
-def _image(probe: Probe) -> Check:
-    found = probe.run(["docker", "image", "inspect", "--format", "{{.Id}}", BASE_IMAGE])
-    if found is not None and found.returncode == 0:
-        return Check("image", "ok", False, f"{BASE_IMAGE} is present")
-    # Blocking: a project with no dependency files runs on this image with `--pull never`, so nothing else
-    # fetches it.
-    return Check("image", "failed", True, f"{BASE_IMAGE} is not present", f"docker pull {BASE_IMAGE}")
-
-
 def _kit_image(name: str, probe: Probe, docker: Check) -> Check:
-    """Whether a kit's pinned image is present. The kit runs with `--pull never`: a missing image blocks."""
     kit = load_kit(kit_directory(name))
-    label = f"{kit.label} image"
+    # The image as the kit's runner starts it.
+    return _image(f"{kit.label} image", kit.image or BASE_IMAGE, probe, docker)
+
+
+def _image(label: str, image: str, probe: Probe, docker: Check) -> Check:
+    """Whether an image that checks start from is present. A missing one blocks: a project with no dependency
+    files runs on it with `--pull never`, so nothing else fetches it."""
     if docker.status != "ok":
         return _skipped(label, "Docker is not reachable")
-    image = kit.image or BASE_IMAGE  # as the kit's runner starts it
     found = probe.run(["docker", "image", "inspect", "--format", "{{.Id}}", image])
     if found is not None and found.returncode == 0:
         return Check(label, "ok", False, f"{image} is present")

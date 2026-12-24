@@ -19,17 +19,9 @@ from spec_ledger.spec.records import RAISES, record_errors
 from spec_ledger.spec.values import ValueType
 
 if TYPE_CHECKING:
-    from spec_ledger.judging.properties import (
-        PropertyCheck,
-    )  # it is built on this module
+    from spec_ledger.judging.properties import PropertyCheck  # it is built on this module
 
-PASS, FAIL, FLAKY, ERROR, RECORD_ERROR = (
-    "pass",
-    "fail",
-    "flaky",
-    "error",
-    "record_error",
-)
+PASS, FAIL, FLAKY, ERROR, RECORD_ERROR = ("pass", "fail", "flaky", "error", "record_error")
 REPEATS = 2
 NO_EXAMPLE = "no checks: the clause has no accepted example"
 
@@ -85,10 +77,7 @@ def binding_hash(binding: Binding) -> str:
 
 
 def check_clause(
-    ledger: Ledger,
-    clause_id: str,
-    runner: Runner,
-    rng: random.Random | None = None,
+    ledger: Ledger, clause_id: str, runner: Runner, rng: random.Random | None = None
 ) -> ClauseCheck:
     """Judge the clause's accepted examples. Only a confirmed binding in a ledger without record errors is
     run; anything else gives a result of None or RECORD_ERROR.
@@ -106,13 +95,7 @@ def check_clause(
 
     seeds: list[Seeds] = []
     try:
-        results = _run_examples(
-            examples,
-            binding,
-            runner,
-            seeds,
-            rng or random.SystemRandom(),
-        )
+        results = _run_examples(examples, binding, runner, seeds, rng or random.SystemRandom())
     except CannotStart as error:
         return ClauseCheck(clause_id, None, str(error))
 
@@ -125,30 +108,14 @@ def check_clause(
         reasons = [f"{example_id}: {run.reason}" for example_id, run in results if run.verdict == verdict]
         if reasons:
             return ClauseCheck(
-                clause_id,
-                verdict,
-                "; ".join(reasons),
-                unchecked,
-                tuple(seeds),
-                verdicts=verdicts,
+                clause_id, verdict, "; ".join(reasons), unchecked, tuple(seeds), verdicts=verdicts
             )
     summary = f"{len(results)} of {len(results)} examples"
-    return ClauseCheck(
-        clause_id,
-        PASS,
-        summary,
-        unchecked,
-        tuple(seeds),
-        verdicts=verdicts,
-    )
+    return ClauseCheck(clause_id, PASS, summary, unchecked, tuple(seeds), verdicts=verdicts)
 
 
 def _run_examples(
-    examples: list[Example],
-    binding: Binding,
-    runner: Runner,
-    used: list[Seeds],
-    rng: random.Random,
+    examples: list[Example], binding: Binding, runner: Runner, used: list[Seeds], rng: random.Random
 ) -> list[tuple[str, Run]]:
     """Each example's id and run, stopping where the runner no longer starts.
 
@@ -183,11 +150,7 @@ def checkable_binding(ledger: Ledger, clause_id: str) -> tuple[Binding | None, s
 
 
 def _check_example(
-    example: Example,
-    binding: Binding,
-    runner: Runner,
-    used: list[Seeds],
-    rng: random.Random,
+    example: Example, binding: Binding, runner: Runner, used: list[Seeds], rng: random.Random
 ) -> Run:
     """Run the example in fresh processes with different seeds (Q-57), noting the seeds in `used`.
 
@@ -220,25 +183,14 @@ def _check_example(
     return runs[0]
 
 
-def _run_once(
-    request: str,
-    seeds: Seeds,
-    example: Example,
-    binding: Binding,
-    runner: Runner,
-) -> Run:
+def _run_once(request: str, seeds: Seeds, example: Example, binding: Binding, runner: Runner) -> Run:
     output = runner.run([request], seeds)
     if output.failure is not None:
         return Run(ERROR, None, output.failure)
     return _judge_reply(output.lines, example, binding, runner)
 
 
-def _judge_reply(
-    lines: tuple[str, ...],
-    example: Example,
-    binding: Binding,
-    runner: Runner,
-) -> Run:
+def _judge_reply(lines: tuple[str, ...], example: Example, binding: Binding, runner: Runner) -> Run:
     if len(lines) != 1:
         return Run(ERROR, None, f"expected one reply, got {len(lines)}")
     outcome = read_reply(lines[0], "1", binding, runner)
@@ -278,27 +230,15 @@ def read_reply(line: str, case_id: str, binding: Binding, runner: Runner) -> Run
                 returned = _read_outputs(encoded, binding.outputs)
                 outputs = {name: canonical(t, returned[name]) for name, t in binding.outputs.items()}
             except Mismatch as mismatch:
-                return Run(
-                    FAIL,
-                    Outcome("invalid", json.dumps(encoded, sort_keys=True)),
-                    str(mismatch),
-                )
+                return Run(FAIL, Outcome("invalid", json.dumps(encoded, sort_keys=True)), str(mismatch))
             return Run(PASS, Outcome("value", outputs), returned=returned)
         case "error":
             name = reply.get("error")
             if name not in binding.errors:
-                return Run(
-                    ERROR,
-                    None,
-                    f"raised {name}, which the binding does not list",
-                )
+                return Run(ERROR, None, f"raised {name}, which the binding does not list")
             return Run(PASS, Outcome("raised", name))
         case other:
-            return Run(
-                ERROR,
-                None,
-                f"no outcome to judge: {other} {reply.get('detail', '')}".rstrip(),
-            )
+            return Run(ERROR, None, f"no outcome to judge: {other} {reply.get('detail', '')}".rstrip())
 
 
 def _loaded_from_elsewhere(modules: object, binding: Binding, runner: Runner) -> str:
@@ -308,9 +248,7 @@ def _loaded_from_elsewhere(modules: object, binding: Binding, runner: Runner) ->
         return f"the reply does not say where {entry} was loaded from"
     for name, path in modules.items():
         belongs = name == entry or name.partition(".")[0] in runner.source_modules
-        inside = isinstance(path, str) and posixpath.normpath(path).startswith(
-            f"{runner.run_root}/",
-        )
+        inside = isinstance(path, str) and posixpath.normpath(path).startswith(f"{runner.run_root}/")
         if belongs and not inside:
             return f"{name} was loaded from {path}, outside the run copy"
     return ""
@@ -322,28 +260,15 @@ def _judge_raised(name: str, example: Example, outcome: Run) -> Run:
     return Run(FAIL, outcome.outcome, f"raised {name}")
 
 
-def _judge_value(
-    outputs: dict,
-    example: Example,
-    binding: Binding,
-    outcome: Run,
-) -> Run:
+def _judge_value(outputs: dict, example: Example, binding: Binding, outcome: Run) -> Run:
     """Every declared output was valid; the listed ones must also match."""
     if RAISES in example.expect:
-        return Run(
-            FAIL,
-            outcome.outcome,
-            f"returned a value instead of raising {example.expect[RAISES]}",
-        )
+        return Run(FAIL, outcome.outcome, f"returned a value instead of raising {example.expect[RAISES]}")
     for name, raw in example.expect.items():
         value_type = binding.outputs[name]
         expected = canonical(value_type, value_type.parse(raw))
         if outputs[name] != expected:
-            return Run(
-                FAIL,
-                outcome.outcome,
-                f"{name} is {outputs[name]}, expected {raw}",
-            )
+            return Run(FAIL, outcome.outcome, f"{name} is {outputs[name]}, expected {raw}")
     return outcome
 
 

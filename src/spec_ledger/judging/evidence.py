@@ -1,4 +1,4 @@
-"""Evidence: what a check found, and the four keys that say what it was checked against (Q-11).
+"""Evidence: what a check found, and the keys that say what it was checked against (Q-11).
 
 Evidence sits in the ignored state directory and is disposable.
 """
@@ -25,9 +25,7 @@ STRICT = config(undefined=Undefined.RAISE)["dataclasses_json"]
 
 @dataclass(frozen=True)
 class Keys(DataClassJsonMixin):
-    """The four things a result was checked against. It is current only while all four are unchanged
-    (Q-11).
-    """
+    """What a result was checked against. It is current only while every key is unchanged (Q-11)."""
 
     dataclass_json_config = STRICT
 
@@ -45,9 +43,9 @@ class Keys(DataClassJsonMixin):
             "code_hash": "code",
             "check_hash": "records",
             "env_hash": "environment",
+            "oracle_version": "oracle version",
+            "build_hash": "build",
         }
-        names["oracle_version"] = "oracle version"
-        names["build_hash"] = "build"
         return tuple(label for key, label in names.items() if getattr(self, key) != getattr(earlier, key))
 
 
@@ -76,12 +74,7 @@ def check_hash(ledger: Ledger, clause_id: str) -> str:
     content = {
         "text": clause.text,
         "anchor": clause.anchor.to_dict(),
-        "binding": {
-            **binding.to_dict(),
-            "errors": sorted(binding.errors),
-        }
-        if binding
-        else None,
+        "binding": {**binding.to_dict(), "errors": sorted(binding.errors)} if binding else None,
         "examples": sorted(
             (e.id, json.dumps([e.given, e.expect], sort_keys=True))
             for e in ledger.accepted_examples({clause_id})
@@ -117,9 +110,7 @@ def store_evidence(root: Path, new: list[Evidence]) -> None:
     state = state_dir(root)
     with locked(state):
         records = load_evidence(root)
-        records.update(
-            {(record.spec, record.clause, record.kind): record for record in new},
-        )
+        records.update({(record.spec, record.clause, record.kind): record for record in new})
         output = io.StringIO()
         yaml = YAML(typ="safe", pure=True)
         yaml.default_flow_style = False

@@ -67,6 +67,13 @@ def test_simpler_values_stay_in_the_domain_and_never_return_the_value(value):
     assert all(0 <= each <= 1000 and each != value for each in found)
 
 
+def test_simpler_values_of_a_whole_number_are_round_ones_first_unless_only_halves_are_asked_for():
+    value_type = BINDING.inputs["n"]
+
+    assert simpler_values(value_type, 873, []) == [0, 1, 10, 100, 1000, 436, 872]
+    assert simpler_values(value_type, 873, [], halve_ints=True) == [0, 436]
+
+
 @pytest.mark.parametrize(
     "smaller",
     [pytest.param((0, 5, None), id="a-crash-in-place-of-a-reading"), pytest.param((0, 5, 5), id="merged")],

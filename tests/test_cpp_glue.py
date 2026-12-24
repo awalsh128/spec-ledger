@@ -6,8 +6,7 @@ import pytest
 from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.runners.glue import generate
 from spec_ledger.runners.runner import CannotStart
-from spec_ledger.spec.ledger import Binding
-from spec_ledger.spec.values import ValueType
+from support import make_binding
 
 HEADER = """\
 #ifndef PRICING_H
@@ -24,16 +23,6 @@ std::string reach();
 """
 
 
-def binding(call, inputs, outputs):
-    return Binding(
-        call=call,
-        inputs={name: ValueType(kind) for name, kind in inputs.items()},
-        outputs={name: ValueType(kind) for name, kind in outputs.items()},
-        errors=(),
-        confirmed=None,
-    )
-
-
 @pytest.fixture
 def project(tmp_path):
     (tmp_path / "src").mkdir()
@@ -41,18 +30,20 @@ def project(tmp_path):
     return tmp_path
 
 
+def glue_for(project, *bindings):
+    glue = generate(load_kit(kit_directory("cpp")), project, ["src"], bindings)
+    assert glue is not None
+    return glue
+
+
 def entry_lines(glue):
     return [line for line in glue.source.splitlines() if line.startswith("    {")]
 
 
 def test_a_call_is_written_with_its_inputs_in_parameter_order_and_its_header_included(project):
-    glue = generate(
-        load_kit(kit_directory("cpp")),
-        project,
-        ["src"],
-        (binding("pricing:price", {"coupon": "int", "subtotal": "int"}, {"out": "int"}),),
+    glue = glue_for(
+        project, make_binding("pricing:price", {"coupon": "int", "subtotal": "int"}, {"out": "int"})
     )
-    assert glue is not None
 
     assert '#include "pricing.h"' in glue.source
     assert (
@@ -62,13 +53,9 @@ def test_a_call_is_written_with_its_inputs_in_parameter_order_and_its_header_inc
 
 
 def test_a_namespaced_function_is_called_by_its_qualified_name(project):
-    glue = generate(
-        load_kit(kit_directory("cpp")),
-        project,
-        ["src"],
-        (binding("pricing:shop::discount", {"days": "int", "member": "bool"}, {"out": "int"}),),
+    glue = glue_for(
+        project, make_binding("pricing:shop::discount", {"days": "int", "member": "bool"}, {"out": "int"})
     )
-    assert glue is not None
 
     assert 'shop::discount(as_int(inputs, "days"), as_bool(inputs, "member"))' in glue.source
 
@@ -91,8 +78,7 @@ def test_a_namespaced_function_is_called_by_its_qualified_name(project):
     ],
 )
 def test_a_binding_the_glue_cannot_call_is_refused_with_its_reason(project, call, inputs, outputs, reason):
-    glue = generate(load_kit(kit_directory("cpp")), project, ["src"], (binding(call, inputs, outputs),))
-    assert glue is not None
+    glue = glue_for(project, make_binding(call, inputs, outputs))
 
     (entry,) = [line for line in entry_lines(glue) if line.startswith(f'    {{"{call}"')]
     assert 'nullptr, "' in entry and reason in entry  # the row has no handler and says why
@@ -112,8 +98,7 @@ def test_generate_with_a_cmake_file_in_the_top_folder_writes_the_glue(project):
     (project / "CMakeLists.txt").write_text("project(pricing)\n", encoding="utf-8")
     (project / "src" / "CMakeLists.txt").write_text("add_library(pricing pricing.cpp)\n", encoding="utf-8")
 
-    glue = generate(load_kit(kit_directory("cpp")), project, ["src"], ())
-    assert glue is not None
+    glue = glue_for(project)
 
     assert glue.roots == "src\n"
 
@@ -123,8 +108,7 @@ def test_a_kit_without_a_glue_writes_none(project):
 
 
 def test_the_table_ends_with_a_sentinel_row_and_the_count(project):
-    glue = generate(load_kit(kit_directory("cpp")), project, ["src"], ())
-    assert glue is not None
+    glue = glue_for(project)
 
     assert glue.source.rstrip().endswith(
         "const std::size_t ENTRY_COUNT = sizeof ENTRIES / sizeof ENTRIES[0];"
@@ -133,16 +117,11 @@ def test_the_table_ends_with_a_sentinel_row_and_the_count(project):
 
 
 def test_two_bindings_of_one_function_each_get_a_row_with_their_own_inputs(project):
-    glue = generate(
-        load_kit(kit_directory("cpp")),
+    glue = glue_for(
         project,
-        ["src"],
-        (
-            binding("pricing:price", {"total": "int", "coupon": "int"}, {"out": "int"}),
-            binding("pricing:price", {"subtotal": "int", "coupon": "int"}, {"out": "int"}),
-        ),
+        make_binding("pricing:price", {"total": "int", "coupon": "int"}, {"out": "int"}),
+        make_binding("pricing:price", {"subtotal": "int", "coupon": "int"}, {"out": "int"}),
     )
-    assert glue is not None
 
     refused, called = [line for line in entry_lines(glue) if line.startswith('    {"pricing:price"')]
     assert refused.endswith('"coupon:int,total:int", "out:int"},') and "nullptr, " in refused

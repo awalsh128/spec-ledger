@@ -13,17 +13,15 @@ New public surface these tests pin:
 """
 
 import hashlib
-import threading
 import urllib.error
 import urllib.parse
 import urllib.request
 
 import pytest
-from projects import SPEC_TEXT, right
+from projects import SPEC_TEXT, right, serving
 
 from spec_ledger.cli import main
 from spec_ledger.doctor import CommandResult
-from spec_ledger.review.server import make_server
 
 CONFIG_NAME = "spec-ledger.yaml"
 SECRET_TEXT = "Zebra-quartz-7731 members get 10% off."
@@ -79,12 +77,8 @@ def root(tmp_path):
 
 @pytest.fixture
 def server(root, machine):
-    found = make_server(root, runner=right(), probe=machine)
-    thread = threading.Thread(target=found.serve_forever, daemon=True)
-    thread.start()
-    yield found
-    found.shutdown()
-    found.server_close()
+    with serving(root, runner=right(), probe=machine) as found:
+        yield found
 
 
 def get(server, path, query=None):
@@ -234,14 +228,8 @@ def test_a_second_write_does_not_replace_the_first(root, server):
 
 def test_write_logs_an_event_without_spec_text(tmp_path, machine):
     root = bare_project(tmp_path / "secret", spec_text=f"# Pricing\n\n{SECRET_TEXT}\n")
-    found = make_server(root, runner=right(), probe=machine)
-    thread = threading.Thread(target=found.serve_forever, daemon=True)
-    thread.start()
-    try:
+    with serving(root, runner=right(), probe=machine) as found:
         assert write_config(found, ["specs/*/spec.md"], ["src"])[0] == 200
-    finally:
-        found.shutdown()
-        found.server_close()
 
     log = (root / ".spec-ledger" / "events.jsonl").read_text(encoding="utf-8")
     assert '"page"' in log and "init" in log and "Zebra" not in log

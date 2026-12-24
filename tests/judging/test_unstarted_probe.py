@@ -7,7 +7,7 @@ import pytest
 from spec_ledger.cli import main
 from spec_ledger.judging.report import report_project
 from spec_ledger.runners.runner import CannotStart
-from support import Project, right
+from support import right
 
 
 class DockerDown:
@@ -39,11 +39,6 @@ class AsksTheDaemonOnly(DockerDown):
 
     def environment_hash(self):
         raise AssertionError("report asked for the environment, which builds an image")
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def test_report_ledger_with_no_accepted_clause_shows_one_unchecked_line_and_exits_zero(project):

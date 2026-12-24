@@ -13,7 +13,7 @@ New public surface these tests pin:
 import json
 
 import pytest
-from projects import CODE_1, SPEC_TEXT, Project, right, wrong
+from projects import CODE_1, SPEC_TEXT, right, wrong
 
 from spec_ledger.cli import main
 
@@ -21,11 +21,6 @@ from spec_ledger.cli import main
 TEXT_LABELS = {"source_changed": "source changed"}
 CLAUSE_LINE = 3  # "Gold members get 10% off." in SPEC_TEXT
 PARAGRAPH_BEFORE = "# Pricing\n\nPrices are in dollars.\n\nGold members get 10% off.\n"
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def run_report(project, capsys, runner, *flags):

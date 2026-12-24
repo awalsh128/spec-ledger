@@ -1,4 +1,4 @@
-"""PR 5 (proposed): the JVM kits, Java and Kotlin, for drafting, suggestions and the adapter.
+"""PR 5: the JVM kits, Java and Kotlin, for drafting, suggestions and the adapter.
 
 Two kits, `java` and `kotlin`, share one adapter: kits/kotlin/adapter.java links to kits/java/adapter.java.
 A binding names the JVM class that holds the function and the method: `com.example.Pricing:price`. A Kotlin
@@ -7,8 +7,6 @@ top-level function is in the class of its file, `com.example.DiscountKt:discount
 Drafting tests read sources only. Adapter tests run the shared adapter in the pinned `eclipse-temurin:21-jdk`
 image with no network, as `check` does: the test compiles the fixture sources in the container first, the way
 the build step would. Adapter tests are skipped without Docker; a skipped run is reported as not run.
-
-Not yet approved: written for owner approval before code.
 """
 
 import json

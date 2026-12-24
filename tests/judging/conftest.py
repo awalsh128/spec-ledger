@@ -2,7 +2,12 @@
 
 import pytest
 
-from support import DEMO_BINDING, DEMO_EXAMPLE, write_confirmed
+from support import DEMO_BINDING, DEMO_EXAMPLE, Project, write_confirmed
+
+
+@pytest.fixture
+def project(tmp_path):
+    return Project(tmp_path / "project")
 
 
 @pytest.fixture

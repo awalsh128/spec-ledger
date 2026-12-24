@@ -1,6 +1,5 @@
 # The Python kit. The core reads these fields; the adapter (adapter.py, next to this file) runs in the container.
 #
-# source_roots: empty means "use the source_roots of the project's spec-ledger.yaml".
 # build: the dependency install the core runs in the build container. PR 1 still runs it from Python code;
 #        the field records the command for the kit format.
 # run: the command inside the check container. The core appends one argument: the settings as JSON.
@@ -10,10 +9,8 @@ label = "Python"
 # project_files: files that mark the kit as used before the project has sources.
 project_files = ["pyproject.toml"]
 extensions = [".py"]
-source_roots = []
 build = "pip install --target /out/deps -r requirements.txt"
 run = "python -I /run/spec-ledger/kit/adapter.py"
-artefact = "/run/spec-ledger/source"
 # signatures: the tree-sitter query that finds functions and their parameters (drafting and suggestions).
 # grammar: the Python package whose language() the query runs against; bundled by packaging/.
 signatures = "signatures.scm"

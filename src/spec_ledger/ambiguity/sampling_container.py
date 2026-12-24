@@ -6,12 +6,14 @@ sees the credential.
 """
 
 import hashlib
+import json
 import shlex
 import subprocess
 import tempfile
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
+from functools import wraps
 from pathlib import Path
 
 from spec_ledger.ambiguity.sampler import Sample
@@ -76,6 +78,20 @@ WORKDIR /work
         return f"docker run --rm -it --volume {volume} {self.image} {shlex.join(self.sign_in)}"
 
 
+def log_reader(read: Callable[[list[dict]], Sample]) -> Callable[[str], Sample]:
+    """Lets a CLI's reader of session events take the log as text, one JSON event on each line. Raises
+    CannotStart for a log that is not in the form the reader expects."""
+
+    @wraps(read)
+    def read_log(output: str) -> Sample:
+        try:
+            return read([json.loads(line) for line in output.splitlines() if line.strip()])
+        except (ValueError, LookupError, TypeError, AttributeError, StopIteration) as error:
+            raise CannotStart(f"the session log cannot be read: {type(error).__name__}") from error
+
+    return read_log
+
+
 def script_lines(path: str, script: str) -> str:
     """The Dockerfile line that writes a script to `path` in the image. For `AgentCli.image_setup`."""
     lines = " ".join(shlex.quote(line) for line in script.splitlines())
@@ -98,7 +114,8 @@ def build_image(cli: AgentCli) -> str:
 
 def run_session(cli: AgentCli, image: str, model: str, prompt: str, output_limit: int = OUTPUT_LIMIT) -> str:
     """What the CLI printed in one session. An empty model leaves the choice to the CLI. Raises CannotStart
-    when the session fails or wrote more than `output_limit` bytes."""
+    when the session fails or wrote more than `output_limit` bytes. The limit is on what is read as a reply:
+    the whole output is held in memory first."""
     name = f"spec-ledger-sampling-{uuid.uuid4().hex}"
     command = [
         "docker", "run", "--rm", "-i", "--name", name,
@@ -113,7 +130,11 @@ def run_session(cli: AgentCli, image: str, model: str, prompt: str, output_limit
         output = _docker(command, input=prompt.encode(), timeout=SESSION_SECONDS)
     except CannotStart as error:
         _remove_container(name)
-        raise CannotStart(f"{error}\nSign in once with: {cli.sign_in_command}") from error
+        if isinstance(error.__cause__, (OSError, subprocess.TimeoutExpired)):
+            raise  # a session that ran out of time, or never ran, says nothing of the login
+        raise CannotStart(
+            f"{error}\nIf you have not signed in, do it once with: {cli.sign_in_command}"
+        ) from error
     except BaseException:
         _remove_container(name)
         raise

@@ -19,6 +19,8 @@ candidate implementations, finds the inputs where they disagree, and records you
 decisions. It runs on [uv](https://docs.astral.sh/uv/) and runs code under test in
 [Docker](https://docs.docker.com/).
 
+New here? Start with the [walkthrough](demo/README.md).
+
 ## Why Spec Ledger
 
 When a coding agent builds from a Markdown spec, three things can go wrong quietly:
@@ -31,7 +33,7 @@ When a coding agent builds from a Markdown spec, three things can go wrong quiet
 
 Spec Ledger runs several candidate implementations of a clause and shows you the exact input where they
 disagree, so you settle it by picking an output instead of rewriting prose. Your pick becomes an example that
-runs against your real code, and every clause gets a status (failing, unchecked, example-verified,
+runs against your real code, and every clause gets a status (ambiguous, failing, unchecked, example-verified,
 property-checked) naming the code it was checked against. Your editor, the review page and CI all show the
 same status.
 
@@ -44,7 +46,7 @@ files, so you can use it alongside them.
 - ✍️ Settle it with one click; the answer becomes an example run against your code.
 - 🔒 Every clause says how it is known to hold, and against which code; nothing is "verified" on a feeling.
 - ⚠️ Editing a clause warns you, in your editor, that its evidence will need re-accepting.
-- 🚦 Gate pull requests on it with the [GitHub Action](action/action.yml).
+- 🚦 Gate pull requests on it with the [GitHub Action](action/README.md).
 
 <p align="center">
   <a href="https://kiro.dev/docs/specs/"><img src="https://kiro.dev/icon.svg" alt="Kiro" height="22"></a>&nbsp;
@@ -74,15 +76,19 @@ files, so you can use it alongside them.
 </p>
 
 > [!IMPORTANT] Spec Ledger is early and pre-release, used by its owner. It is not published to any registry,
-> and Phase 1 has not been passed or approved. The case and roadmap are in the [proposal](docs/proposal.md),
-> the design in [docs/design.md](docs/design.md) and the milestones (M0 to M8, all built) in the
-> [build plan](docs/build-plan.md).
+> and Phase 1 has not been passed or approved. See the [design](docs/design.md), and the
+> [proposal and roadmap](docs/history/proposal.md).
 
 > [!NOTE] `check`, `search` and `report` need Docker running.
 
 ## Quick Start
 
-Install from source, then run the guided setup in your project:
+- **Try it**: the [walkthrough](demo/README.md) takes one small project from spec to answered question, with
+  no agent and no sign-in. It links to the other demos.
+- **Your own project**: the steps below, then the [user guide](docs/user-guide.md).
+- **Why this and not unit tests, fuzzing or another tool**: the [FAQ](docs/faq.md).
+
+To use it on your own project, install from source, then run the guided setup:
 
 ```sh
 git clone https://github.com/awalsh128/spec-ledger.git
@@ -95,27 +101,18 @@ spec-ledger start                      # doctor, detected config, then a guided 
 ```
 
 `start --yes --json` runs the same setup without questions, for agents and CI. In GitHub Actions, the
-[action](action/action.yml) runs `check` and `report` and annotates the spec line of each failing clause; see
+[action](action/README.md) runs `check` and `report` and annotates the spec line of each failing clause; see
 [Using it in CI](docs/user-guide.md#-using-it-in-ci).
 
 To have a coding agent do the setup, point it at the [agent setup guide](docs/agent-setup.md);
 [llms.txt](llms.txt) indexes the docs for agents.
 
-To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md). To see how
-it compares with unit tests, mutation testing, fuzzing and other tools, read the [FAQ](docs/faq.md).
-[demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a
-binding, check an example, search for disagreement, answer the question. The same loop runs on a
-[Kiro](demo/kiro/README.md), a [Spec Kit](demo/spec-kit/README.md) and an [OpenSpec](demo/openspec/README.md)
-demo. `uv run python demo/run.py shipping` runs the first one for you, with no agent and no sign-in, and
-[the life of a clause](demo/life/README.md) shows what happens when the code or the spec changes later.
-[The tour](demo/tour/README.md) does the same checks in all six languages.
-
 ## Requirements
 
-Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker for `check`, `search` and
-`report`, and a [Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for
-`search`. GitHub Copilot CLI or OpenAI Codex CLI can take its place, but neither is yet tried with a real
-account.
+Linux or macOS; on Windows, use [WSL](https://learn.microsoft.com/en-us/windows/wsl/). Python 3.12 or later,
+[uv](https://docs.astral.sh/uv/) and git for the tool. Docker for `check`, `search` and `report`, and a
+[Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for `search`. GitHub
+Copilot CLI or OpenAI Codex CLI can take its place, but neither is yet tried with a real account.
 
 | Language   | Project needs                                                                               | Limits                                                                                                                                                                                                                                                                       |
 | ---------- | ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -143,31 +140,14 @@ any command lists its options.
 | `init`         | Write the configuration file; `--detect` proposes it from the folder's layout                        |
 | `bind`         | Draft a binding from a function's signature                                                          |
 | `binding-hash` | Print the value that confirms each binding                                                           |
-| `check`        | Run the accepted examples against the code                                                           |
+| `check`        | Run the accepted examples and invariants against the code                                            |
 | `search`       | Sample candidates and show where they disagree                                                       |
+| `sign-in`      | Build the search agent's image and print the sign-in command for you to run                          |
 | `report`       | Print the trust status of every clause                                                               |
 | `review`       | Serve the review page on this machine                                                                |
 | `lsp`          | Serve the language server for editors (needs the `lsp` extra); it only reads                         |
 
-## Testing
+## Developing
 
-```sh
-uv run pytest
-```
-
-Container tests need Docker and are reported as not run without it.
-
-For how the code is laid out and how to change it, read the [developer guide](docs/dev-guide.md).
-
-Install the development tools once per clone; this also turns on the pre-commit check:
-
-```sh
-npm ci
-```
-
-The check is `npm run check`, and `npm run format` fixes what it can. It runs Ruff and Prettier over the repo,
-and formats and lints each language kit's sources. A kit's lint needs that kit's toolchain (Go, g++ or a JDK);
-the hook skips a kit whose toolchain is missing, and CI does not.
-
-Before contributing, read [AGENTS.md](AGENTS.md): only the deterministic oracle may mark a clause verified,
-and agents must not edit the approved tests in `tests/oracle/` while coding.
+The [developer guide](docs/dev-guide.md#6-tests) has the setup, the tests and how to change the code. Read
+[AGENTS.md](AGENTS.md) before contributing.

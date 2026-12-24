@@ -219,3 +219,22 @@ def test_page_setup_unloadable_configuration_is_shown_with_its_error(tmp_path):
         status, body = call("/setup")
 
     assert status == 200 and "no such file: missing.md" in body
+
+
+def test_page_post_without_a_field_names_the_missing_field(page):
+    status, body = page("/confirm/text", {"spec": "shipping.md"})
+
+    assert status == 400 and "Nothing was written: the form is missing clause" in body
+
+
+def test_page_setup_question_from_a_search_is_not_a_check_that_ran(page):
+    # The project's clause has a question waiting, so its status is no longer `unchecked`.
+    _, body = page("/setup")
+
+    assert "<strong>check</strong>: pending" in body
+
+
+def test_page_setup_lists_no_step_that_can_never_be_done(page):
+    _, body = page("/setup")
+
+    assert "<strong>finish</strong>" not in body and "When you are done" in body

@@ -67,9 +67,7 @@ class ParsedInvariant:
             RecursionError,
             MemoryError,
         ) as error:
-            raise InvariantError(
-                f"cannot be evaluated: {type(error).__name__}: {error}",
-            ) from error
+            raise InvariantError(f"cannot be evaluated: {type(error).__name__}: {error}") from error
         if not isinstance(result, bool):
             raise InvariantError("the result is not true or false")
         return result
@@ -172,21 +170,13 @@ def _value(node: ast.expr, source: str, scope: dict) -> object:
         case ast.Call(func=ast.Name(id=function), args=args):
             values = [_present(_value(arg, source, scope)) for arg in args]
             # min and max compare their arguments, so the rule for a written number applies here too.
-            floating = next(
-                (value for value in values if isinstance(value, float)),
-                None,
-            )
+            floating = next((value for value in values if isinstance(value, float)), None)
             values = [_beside(value, floating, arg) for value, arg in zip(values, args, strict=True)]
             result = FUNCTIONS[function](*values)
             return _exact(result)
 
 
-def _compare(
-    sides: list[ast.expr],
-    ops: list[ast.cmpop],
-    source: str,
-    scope: dict,
-) -> bool:
+def _compare(sides: list[ast.expr], ops: list[ast.cmpop], source: str, scope: dict) -> bool:
     """A chain such as `0 <= x <= 1`, stopping at the first part that does not hold."""
     first = _present(_value(sides[0], source, scope))
     for position, op in enumerate(ops):

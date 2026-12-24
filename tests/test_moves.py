@@ -105,6 +105,17 @@ def test_find_stray_records_failures_file_follows_a_ledger_that_moved(tmp_path):
     assert [(each.path.name, each.spec) for each in strays] == [("old.failures.yaml", "a.md")]
 
 
+@pytest.mark.parametrize("folder", ["", "a/"], ids=["project_folder", "folder_named_like_a_spec"])
+def test_find_stray_records_files_named_only_by_their_suffix_follow_the_spec_they_match(tmp_path, folder):
+    records = {f"{folder}.ledger.yaml": ledger_for(OTHER_TEXT), f"{folder}.failures.yaml": FAILURES}
+    write(tmp_path, {**records, "a.md": SPEC_TEXT, "moved.md": OTHER_TEXT})
+
+    strays = find_stray_records(tmp_path, ("a.md", "moved.md"))
+
+    found = [(each.path.relative_to(tmp_path).as_posix(), each.spec) for each in strays]
+    assert found == [(name, "moved.md") for name in records]
+
+
 def test_find_stray_records_unreadable_ledger_is_stray_without_a_spec(tmp_path):
     write(tmp_path, {"old.ledger.yaml": "clauses: [", "a.md": SPEC_TEXT})
 

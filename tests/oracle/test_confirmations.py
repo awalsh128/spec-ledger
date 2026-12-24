@@ -3,15 +3,9 @@
 An unticked decision gets `stale: true` (Q-166), and confirming moved text rewrites the clause text (Q-167).
 """
 
-import threading
-import urllib.error
-import urllib.parse
-import urllib.request
-
 import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE
-from functions import FunctionRunner
-from projects import SECOND_EXAMPLE, SPEC_TEXT, Project, right, wrong
+from projects import SECOND_EXAMPLE, SPEC_TEXT, post, right, wrong
 from test_property_status import BINDING, EXAMPLE, INVARIANT, check, double, property_entry, wrong_above
 
 from spec_ledger.cli import main
@@ -22,7 +16,6 @@ from spec_ledger.review.confirm import (
     confirm_text,
 )
 from spec_ledger.spec.ledger import load_ledger
-from spec_ledger.review.server import make_server
 
 NEW_TEXT = "Gold members get 15% off."
 DECISIONS = """\
@@ -30,11 +23,6 @@ decisions:
   - { id: d1, clause: c1, outcome: picked, witness: e1 }
 """
 ANSWERED = DEMO_EXAMPLE.replace("source: human", "source: decision:d1")
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def failed_names(project):
@@ -149,27 +137,6 @@ def test_confirm_overlapping_a_check_keeps_both_changes(project):
     project.check(confirming)
 
     assert failed_names(project) == [("c1", ["e2", "e3"])]  # O7.4
-
-
-@pytest.fixture
-def server(project):
-    found = make_server(project.root, runner=FunctionRunner(double))
-    thread = threading.Thread(target=found.serve_forever, daemon=True)
-    thread.start()
-    yield found
-    found.shutdown()
-    found.server_close()
-
-
-def post(server, path, fields, token=None, headers=()):
-    host, port = server.server_address[:2]
-    body = urllib.parse.urlencode({**fields, **({"token": token} if token else {})}).encode()
-    request = urllib.request.Request(f"http://{host}:{port}{path}", data=body, headers=dict(headers))
-    try:
-        with urllib.request.urlopen(request, timeout=10) as response:
-            return response.status
-    except urllib.error.HTTPError as error:
-        return error.code
 
 
 FIELDS = {"spec": "pricing.md", "clause": "c1", "name": "e1"}

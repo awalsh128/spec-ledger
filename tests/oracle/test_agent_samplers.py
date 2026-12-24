@@ -15,7 +15,6 @@ import subprocess
 from itertools import combinations
 
 import pytest
-from projects import Project
 
 from spec_ledger.ambiguity.agents import AGENTS, AgentSampler, choose_agent, sign_in_command
 from spec_ledger.ambiguity.sampler import Sample
@@ -76,11 +75,6 @@ def docker(monkeypatch):
 
     monkeypatch.setattr(subprocess, "run", fake_run)
     return started
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def configure(project, sampler):

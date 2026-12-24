@@ -186,7 +186,7 @@ class DockerRunner:
 
     def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
         """Run the requests in a new container. Raises CannotStart when Docker cannot be run,
-        the image cannot be built, the container does not start, or a lone reply says the function
+        the image cannot be built, the container does not start, or a reply says the function
         was not found; in that last case the module has already been imported.
         """
         image = self._built_image()
@@ -246,8 +246,8 @@ class DockerRunner:
                 replies,
                 f"the process exited with status {finished.status}",
             )
-        if len(replies) == 1:
-            _raise_if_cannot_start(replies[0])
+        for reply in replies:
+            _raise_if_cannot_start(reply)
         return RunnerOutput(replies, None)
 
     def _compiled_output(self, image: str) -> tuple[Path, str]:

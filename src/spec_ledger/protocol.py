@@ -2,6 +2,14 @@
 
 A process that dies takes its whole batch with it, so every case in that batch is a crash. A case that gets
 no reply at all is missing, which is never a pass.
+
+What every kit's adapter keeps to:
+
+- Only replies reach the reply channel. What the project's code prints is dropped.
+- A `cannot_start` reply, to any request, means the whole batch did not start. An adapter may stop there or
+  repeat it for the other requests.
+- An input whose type tag the adapter does not know is refused.
+- A returned text goes back under its declared type. The core judges whether it is a decimal or a date.
 """
 
 import json

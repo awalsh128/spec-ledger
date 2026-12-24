@@ -10,8 +10,8 @@ from spec_ledger.doctor import CommandResult
 from spec_ledger.judging.checks import binding_hash, check_project
 from spec_ledger.judging.report import report_project
 from spec_ledger.runners.container_runner import decode, encode
-from spec_ledger.runners.runner import CannotStart, RunnerOutput
-from spec_ledger.spec.ledger import Binding, load_ledger
+from spec_ledger.runners.runner import RunnerOutput
+from spec_ledger.spec.ledger import Binding, Ledger, load_ledger
 from spec_ledger.spec.reader import read_spec
 
 
@@ -19,6 +19,14 @@ def first_binding(path: Path) -> Binding:
     """The binding written under the first clause of the ledger at `path`."""
     ledger = load_ledger(path)
     return ledger.required_binding_of(ledger.clauses[0])
+
+
+def write_confirmed(path: Path, text: str) -> Ledger:
+    """Write and load a ledger. `CONFIRMED` in `text` marks where its first binding's confirmation goes."""
+    path.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
+    digest = binding_hash(first_binding(path))
+    path.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
+    return load_ledger(path)
 
 
 def _docker_answers() -> bool:
@@ -151,9 +159,7 @@ class Project:
             f"    anchor: {{ file: pricing.md, headings: [Pricing], hash: {anchor} }}\n    binding:\n"
         )
         tail = (f"examples:\n{examples}" if examples else "") + more
-        self.ledger.write_text(head + binding + tail, encoding="utf-8")
-        digest = binding_hash(first_binding(self.ledger))
-        self.ledger.write_text(head + binding + f"      confirmed: {digest}\n" + tail, encoding="utf-8")
+        write_confirmed(self.ledger, head + binding + "CONFIRMED" + tail)
 
     def check(self, runner, **options):
         return check_project(self.root, runner=runner, **options)
@@ -214,34 +220,37 @@ def double(n):
     return n * 2
 
 
-class NeverStartsFirst(FunctionRunner):
-    """The first run cannot start; every later one can."""
-
-    def __init__(self, function):
-        super().__init__(function)
-        self.refused = False
-
-    def run(self, requests, seeds):
-        if not self.refused:
-            self.refused = True
-            raise CannotStart("Docker was not ready")
-        return super().run(requests, seeds)
+# A doubling function in a project of its own, for the real runner.
 
 
-@pytest.fixture
-def make_ledger(tmp_path):
-    """Build a ledger through the real loader, with its binding confirmed."""
+def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):
+    """The maths function's ledger alone, with one example."""
+    text = (
+        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
+        "    anchor: { file: maths.md, headings: [], hash: abc }\n    binding:\n"
+        f"      call: maths:double\n      inputs: {{ n: {input_type} }}\n"
+        f"      outputs: {{ out: {output} }}\n      errors: [TypeError]\n"
+        "CONFIRMED"
+        "examples:\n"
+        f"  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
+        f"{more}"
+    )
+    return write_confirmed(root / "maths.ledger.yaml", text)
 
-    def make(binding=DEMO_BINDING, examples=DEMO_EXAMPLE):
-        head = (
-            "version: 1\nclauses:\n  - id: c1\n    text: Gold members get 10% off.\n"
-            "    anchor: { file: pricing.md, headings: [Pricing], hash: abc }\n    binding:\n"
-        )
-        tail = f"examples:\n{examples}" if examples else ""
-        path = tmp_path / "pricing.ledger.yaml"
-        path.write_text(head + binding + tail, encoding="utf-8")
-        digest = binding_hash(first_binding(path))
-        path.write_text(head + binding + f"      confirmed: {digest}\n" + tail, encoding="utf-8")
-        return load_ledger(path)
 
-    return make
+def write_project(root, source, records=INVARIANT, input_type="{ type: int, min: 0, max: 1000000 }"):
+    """A project of one function, `source`, whose ledger ends with `records`: its examples or invariants."""
+    (root / "src").mkdir(parents=True)
+    (root / "src" / "maths.py").write_text(source, encoding="utf-8")
+    (root / "spec-ledger.yaml").write_text("specs: [maths.md]\nsource_roots: [src]\n", encoding="utf-8")
+    (root / "maths.md").write_text("Doubling doubles.\n", encoding="utf-8")
+    anchor = read_spec("Doubling doubles.\n").clauses[0].hash
+    text = (
+        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
+        f"    anchor: {{ file: maths.md, headings: [], hash: {anchor} }}\n    binding:\n"
+        "      call: maths:double\n"
+        f"      inputs: {{ n: {input_type} }}\n      outputs: {{ out: {{ type: int }} }}\n"
+        f"CONFIRMED{records}"
+    )
+    write_confirmed(root / "maths.ledger.yaml", text)
+    return root

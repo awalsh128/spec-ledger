@@ -1,9 +1,8 @@
 """The shop project the search and command line tests start from: one confirmed clause with one example."""
 
 from spec_ledger.ambiguity.sampler import Sample
-from spec_ledger.judging.checks import binding_hash
 from spec_ledger.spec.reader import read_spec
-from support import first_binding
+from support import write_confirmed
 
 LEDGER = """\
 version: 1
@@ -43,12 +42,8 @@ def write_shop(tmp_path):
     root.mkdir()
     (root / "shipping.md").write_text("Orders of 100 or more ship free.\n", encoding="utf-8")
     (root / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
-    ledger = root / "shipping.ledger.yaml"
     anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
-    written = LEDGER.replace("HASH", anchor)
-    ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(ledger))
-    ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
+    write_confirmed(root / "shipping.ledger.yaml", LEDGER.replace("HASH", anchor))
     return root
 
 

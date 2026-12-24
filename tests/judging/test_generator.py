@@ -2,30 +2,8 @@
 
 import pytest
 
-from spec_ledger.judging.checks import binding_hash
 from spec_ledger.judging.generator import generate_cases, list_domain
-from spec_ledger.spec.reader import read_spec
-from support import first_binding
-
-
-def write_project(root, source, invariant="out == n * 2", input_type="{ type: int, min: 0, max: 1000000 }"):
-    (root / "src").mkdir(parents=True)
-    (root / "src" / "maths.py").write_text(source, encoding="utf-8")
-    (root / "spec-ledger.yaml").write_text("specs: [maths.md]\nsource_roots: [src]\n", encoding="utf-8")
-    (root / "maths.md").write_text("Doubling doubles.\n", encoding="utf-8")
-    anchor = read_spec("Doubling doubles.\n").clauses[0].hash
-    ledger = root / "maths.ledger.yaml"
-    text = (
-        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
-        f"    anchor: {{ file: maths.md, headings: [], hash: {anchor} }}\n    binding:\n"
-        "      call: maths:double\n"
-        f"      inputs: {{ n: {input_type} }}\n      outputs: {{ out: {{ type: int }} }}\n"
-        f"CONFIRMEDinvariants:\n  - {{ id: i1, clause: c1, text: '{invariant}' }}\n"
-    )
-    ledger.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(ledger))
-    ledger.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
-    return root
+from support import first_binding, write_project
 
 
 @pytest.mark.parametrize(
@@ -45,7 +23,7 @@ def write_project(root, source, invariant="out == n * 2", input_type="{ type: in
 def test_generate_cases_stay_in_the_domain_and_read_back_from_their_written_form(tmp_path, input_type):
     from spec_ledger.judging.generator import to_written
 
-    root = write_project(tmp_path / "p", "", invariant="True", input_type=input_type)
+    root = write_project(tmp_path / "p", "", input_type=input_type)
     binding = first_binding(root / "maths.ledger.yaml")
 
     cases = generate_cases(binding, seed=3, count=60)
@@ -69,7 +47,7 @@ def test_generate_cases_stay_in_the_domain_and_read_back_from_their_written_form
     ],
 )
 def test_list_domain_lists_only_domains_smaller_than_a_hundred(tmp_path, input_type, size):
-    root = write_project(tmp_path / "p", "", invariant="True", input_type=input_type)
+    root = write_project(tmp_path / "p", "", input_type=input_type)
 
     domain = list_domain(first_binding(root / "maths.ledger.yaml"))
 

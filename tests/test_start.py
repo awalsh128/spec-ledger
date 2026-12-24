@@ -133,7 +133,7 @@ def test_main_start_json_without_yes_and_without_configuration_refuses_to_write(
 def test_main_start_failed_first_check_is_a_failed_step(project, capsys, monkeypatch):
     from spec_ledger.runners.runner import CannotStart
 
-    def cannot(project, runner):
+    def cannot(project, runner, **options):
         raise CannotStart("Docker is not available")
 
     monkeypatch.setattr("spec_ledger.cli.check_project", cannot)

@@ -488,14 +488,15 @@ last commit. That is its git check, and it is why you commit these files.
     refuses addresses that ask too often, such as shared CI runners. The check then prints a line that says
     so, and later checks keep that image. It is built again, from Maven Central first, when a build file
     changes or when a new spec-ledger release changes how the image is built. Until that check has run,
-    `report` still reads the results against the old image. A project that declares `gradlePluginPortal()`
-    itself gets no help from the retry for plugin code: the portal redirects to Maven Central, and a refusal
-    there is a failure, not a missing file. To list the images built this way, and to remove them so that the
-    next check asks Maven Central first (until it runs, `report` says it cannot confirm the results):
+    `report` says to run check after a changed build file, and still reads the results against the old image
+    after a new release. A project that declares `gradlePluginPortal()` itself gets no help from the retry for
+    plugin code: the portal redirects to Maven Central, and a refusal there is a failure, not a missing file.
+    To list the images built this way, and to remove them so that the next check asks Maven Central first
+    (until it runs, `report` says it cannot confirm the results):
 
     ```sh
     docker image ls --filter label=spec-ledger.retry
-    docker image rm $(docker image ls --quiet --filter label=spec-ledger.retry)
+    docker image ls --quiet --filter label=spec-ledger.retry | xargs -r docker image rm
     ```
 
   - **C++:** a project with a `CMakeLists.txt` in its top folder is built by CMake 3.31, at its own C++

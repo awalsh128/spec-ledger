@@ -364,13 +364,14 @@ def test_main_image_build_that_fails_is_not_tried_again_for_the_report(project, 
 
 
 COMPILE_ERROR = "rates:1: error: broken"
-START_ERROR = "no such runtime"
+START_ERROR = "docker: no such runtime"  # Docker names itself on the line that says why it refused
+HANG = "hang"
 REFUSED = 125  # what `docker run` exits with when Docker itself cannot start the container
 EXIT_STATUS = 134  # of a process that aborted
 RUNS_OF_ONE_CLAUSE = 2  # its one example runs twice, each time in a new container
 # A `docker` whose images always build. Checked code gives the right answer.
 STAND_IN_DOCKER = f"""#!{sys.executable}
-import json, sys
+import json, sys, time
 
 SETTINGS
 arguments = sys.argv[1:]
@@ -386,6 +387,10 @@ if arguments[0] == "run":
     if start_failure and start in failed_starts and failed_module in requests[0]:
         print(start_failure, file=sys.stderr)
         sys.exit(start_status)
+    if other_starts == HANG:
+        time.sleep(60)
+    if other_starts:
+        sys.exit(other_starts)
     print(json.dumps({{"started": True}}))
     if exit_status:
         sys.exit(exit_status)
@@ -400,8 +405,11 @@ if arguments[0] == "run":
 @pytest.fixture
 def use_docker(tmp_path, monkeypatch):
     """Puts the stand-in first on the PATH. Its compile step fails with `compile_failure`. Its other
-    containers exit with `exit_status` once started. With `start_failure` they do not start: those numbered in
-    `failed_starts` that call `failed_module` (any, when empty) exit with `start_status` before that."""
+    containers exit with `exit_status` once started.
+
+    With `start_failure`, those numbered in `failed_starts` that call `failed_module` (any, when empty) print
+    it and exit with `start_status` instead of starting. The rest start, unless `other_starts` is the status
+    they exit with instead, or HANG."""
 
     def use(
         compile_failure=None,
@@ -409,13 +417,14 @@ def use_docker(tmp_path, monkeypatch):
         start_status=REFUSED,
         failed_starts=range(1000),
         failed_module="",
+        other_starts=0,
         exit_status=0,
     ):
         program = tmp_path / "bin" / "docker"
         program.parent.mkdir()
         settings = (
             f"{compile_failure=}\n{start_failure=}\n{start_status=}\n"
-            f"{failed_starts=}\n{failed_module=}\n{exit_status=}\n"
+            f"{failed_starts=}\n{failed_module=}\n{other_starts=}\n{HANG=}\n{exit_status=}\n"
         )
         program.write_text(STAND_IN_DOCKER.replace("SETTINGS\n", settings), encoding="utf-8")
         program.chmod(0o755)
@@ -586,12 +595,50 @@ def test_main_docker_refuses_some_containers_of_a_language_leaves_only_their_cla
 
 
 @ONLY_STRICT_FAILS
-@pytest.mark.parametrize("status", [126, 127, EXIT_STATUS, 137])
-def test_main_container_exits_before_its_start_line_with_another_status_leaves_the_clause_not_checked(
-    project, use_docker, capsys, command, expected, status
+def test_main_docker_refuses_the_first_container_and_a_later_one_crashes_before_its_start_line_is_no_refusal(
+    project, use_docker, capsys, command, expected
 ):
-    # It can be the project's own code: a C++ static initializer runs before the adapter's start line.
-    use_docker(start_failure="terminate called", start_status=status)
+    # Docker started the later container, so it does not refuse the language.
+    add_second_python_clause(project)
+    use_docker(start_failure=START_ERROR, failed_starts=range(1), other_starts=EXIT_STATUS)
+
+    exit_code = main([*command, str(project.root)])
+
+    printed = capsys.readouterr().out
+    assert exit_code == expected
+    assert len(re.findall(r"c1: .*not checked", printed)) == 2
+    assert "cannot run checks" not in printed
+
+
+def test_main_docker_refuses_the_first_container_and_a_later_one_times_out_is_no_refusal(
+    project, use_docker, capsys
+):
+    add_second_python_clause(project)
+    with (project.root / "spec-ledger.yaml").open("a", encoding="utf-8") as config:
+        config.write("limits: { process_seconds: 1 }\n")
+    use_docker(start_failure=START_ERROR, failed_starts=range(1), other_starts=HANG)
+
+    main(["check", str(project.root)])
+
+    printed = capsys.readouterr().out
+    assert re.search(r"^rates.md c1: error", printed, re.MULTILINE)
+    assert "cannot run checks" not in printed
+
+
+@ONLY_STRICT_FAILS
+@pytest.mark.parametrize(
+    ("status", "last_words"),
+    [
+        *((status, "terminate called") for status in (REFUSED, 126, 127, EXIT_STATUS, 137)),
+        pytest.param(127, START_ERROR, id="command-not-found"),
+    ],
+)
+def test_main_container_exits_before_its_start_line_with_no_refusal_leaves_the_clause_not_checked(
+    project, use_docker, capsys, command, expected, status, last_words
+):
+    # It can be the project's own code: a C++ static initializer runs before the adapter's start line, and
+    # `docker run` passes its status on, 125 included. Only 125 with Docker's own line is a refusal.
+    use_docker(start_failure=last_words, start_status=status)
 
     exit_code = main([*command, str(project.root)])
 

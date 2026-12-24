@@ -29,6 +29,7 @@ from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
 BASE_IMAGE = "python:3.12-slim"
 STARTED = '{"started": true}'  # the container script's first line
 DOCKER_REFUSED = 125  # what `docker run` exits with when Docker itself cannot start the container
+REFUSAL_LINE = "docker: "  # how Docker's own line about that starts
 OUTPUT_LIMIT = 8 * 1024 * 1024  # bytes of replies kept in memory
 # A compile is not a run of project code: a cold Gradle build on a slow machine takes far longer than a case.
 COMPILE_SECONDS = 600
@@ -91,7 +92,9 @@ class DockerRunner:
         # holds Docker's refusal to start any container that runs checks. Shared so that a report knows what
         # its check just tried and does not repeat it.
         self._failed_builds = failed_builds if failed_builds is not None else {}
-        self._every_start_refused = True  # no container that runs checks has got past Docker so far
+        # No container that runs checks has got past Docker so far. This runner's own starts are all of its
+        # language's, because a command opens one runner for each kit.
+        self._every_start_refused = True
         # Of the compiled output the last run used; empty when the kit has no build step or no run has built.
         self.build_hash = ""
         # The ledger's bindings for this kit, which a kit's glue is written from before it compiles.
@@ -241,15 +244,14 @@ class DockerRunner:
         lines = tuple(finished.stdout.decode(errors="replace").splitlines())
         started = lines[:1] == (STARTED,)
         replies = lines[1:] if started else lines
-        refused = not started and not finished.stopped and finished.status == DOCKER_REFUSED
-        if not refused:
+        refusal = None if started or finished.stopped else _refusal(finished)
+        if not refusal:
             self._note_not_refused()
         if finished.stopped:
             return RunnerOutput((), finished.stopped)
         if not started and finished.status != 0:
-            reason = _refusal(finished.stderr) if refused else _last_line(finished.stderr)
-            error = CannotStart(f"the container did not start: {reason}")
-            if refused and self._every_start_refused:
+            error = CannotStart(f"the container did not start: {refusal or _last_line(finished.stderr)}")
+            if refusal and self._every_start_refused:
                 self._failed_builds[self.kit.label] = error
             raise error
         if not started:
@@ -751,10 +753,13 @@ def _raise_if_cannot_start(line: str) -> None:
         raise CannotStart(str(reply["cannot_start"]))
 
 
-def _refusal(stderr: bytes) -> str:
-    """Why Docker refused to start a container. Its last line can be only a hint to read the help."""
-    lines = stderr.decode(errors="replace").splitlines()
-    return next((line.strip() for line in lines if line.startswith("docker: ")), _last_line(stderr))
+def _refusal(finished: _Finished) -> str | None:
+    """Why Docker refused to start the container, in its own words, or None when it did not. The status alone
+    does not say so: `docker run` passes on the container's own, and the project's code can exit with 125."""
+    if finished.status != DOCKER_REFUSED:
+        return None
+    lines = finished.stderr.decode(errors="replace").splitlines()
+    return next((line.strip() for line in lines if line.startswith(REFUSAL_LINE)), None)
 
 
 def _last_line(output: bytes) -> str:

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from ruamel.yaml import YAML
 
-from spec_ledger.config import NOT_SPECS, load_config
+from spec_ledger.config import load_config, walk_project
 from spec_ledger.kits import Kit, files_of_module, module_of, parse_call, shipped_kits
 from spec_ledger.setup import draft_binding
 from spec_ledger.signatures import DoesNotParse, functions_in
@@ -56,7 +56,7 @@ def suggest_functions(root: Path, clause_text: str) -> list[Candidate]:
     found = []
     for source_root in load_config(root).source_roots:
         base = (root / source_root).resolve()
-        for path in sorted(base.rglob("*")):
+        for path in sorted(walk_project(base)):
             if path.suffix in kits and path.is_file():
                 found.extend(_candidates_in(base, path, wanted, kits[path.suffix]))
     found.sort(key=lambda candidate: (-candidate.score, candidate.call))
@@ -66,7 +66,7 @@ def suggest_functions(root: Path, clause_text: str) -> list[Candidate]:
 def _candidates_in(base: Path, path: Path, wanted: set[str], kit: Kit) -> list[Candidate]:
     relative = path.relative_to(base)
     module = module_of(kit, relative)
-    if module is None or set(relative.parts) & {*NOT_SPECS, "__pycache__"}:
+    if module is None or "__pycache__" in relative.parts:
         return []
     try:
         if not path.resolve().is_relative_to(base) or path.stat().st_size > MAX_SOURCE_BYTES:

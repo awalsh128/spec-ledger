@@ -140,11 +140,11 @@ def search_for(
 
     Clauses that write out the same binding are searched apart, so their questions are put together.
     """
-    ids = clauses_of_function(ledger, binding)
+    keys = {f"{spec}::{clause}" for clause in clauses_of_function(ledger, binding)}
     found = []
-    for entry in read_state(root, SEARCHES_NAME).values():
-        stored = _stored_search(entry)
-        if stored is None or stored.spec != spec or stored.clause not in ids:
+    for key, entry in read_state(root, SEARCHES_NAME).items():
+        stored = _stored_search(entry) if key in keys else None
+        if stored is None or f"{stored.spec}::{stored.clause}" != key:
             continue
         try:
             questions = tuple(

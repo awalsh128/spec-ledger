@@ -6,12 +6,7 @@ import pytest
 
 from spec_ledger.review.pages import Page
 from spec_ledger.runners.runner import CannotStart
-from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, Project, right, wrong
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
+from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, right, wrong
 
 
 @pytest.mark.parametrize(

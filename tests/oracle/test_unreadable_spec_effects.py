@@ -7,7 +7,7 @@ spec agree with it, and no recorded failure is lost to it.
 import os
 
 import pytest
-from projects import Project, right, wrong
+from projects import right, wrong
 
 from spec_ledger.cli import main
 from spec_ledger.judging.evidence import load_evidence
@@ -16,11 +16,6 @@ from spec_ledger.review.confirm import confirm_removed_clause
 from spec_ledger.review.pages import Page
 
 NOT_UTF_8 = b"# Pricing\n\n\xff\xfe not UTF-8\n"
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def not_utf_8(project):

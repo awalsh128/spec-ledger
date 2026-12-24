@@ -14,7 +14,7 @@ import json
 
 import pytest
 from conftest import DEMO_EXAMPLE
-from projects import SPEC_TEXT, Project, right
+from projects import SPEC_TEXT, right
 from test_confirmations import post, server  # noqa: F401  (the page fixture and form helper)
 
 from spec_ledger.judging.checks import binding_hash
@@ -37,11 +37,6 @@ FORM = {
 WIDER = {**FORM, "inputs": {**FORM["inputs"], "coupon_pct": {"type": "int", "min": "0", "max": "50"}}}
 KEPT = "# Kept by hand.\n"
 CLAUSE = "    text: Gold members get 10% off.\n"
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def unbound(project, examples=""):

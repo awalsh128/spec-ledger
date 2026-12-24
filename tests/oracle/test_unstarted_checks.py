@@ -8,16 +8,10 @@ Two gaps, each found by running the tool on a project that already had specs and
    on the exit code passes without having checked anything.
 """
 
-import pytest
-from projects import Project, right
+from projects import right
 
 from spec_ledger.cli import main
 from spec_ledger.judging.report import report_project
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def test_report_spec_with_no_ledger_shows_one_unchecked_line_and_exits_zero(project):

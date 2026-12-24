@@ -6,7 +6,7 @@ Its decision and example stay in the ledger, and a failure already recorded for 
 
 import pytest
 from conftest import DEMO_EXAMPLE
-from projects import SECOND_EXAMPLE, Project, right
+from projects import SECOND_EXAMPLE, right
 
 from spec_ledger.review.answers import Answer, answer_question
 from spec_ledger.spec.ledger import load_ledger
@@ -25,11 +25,6 @@ PICKED_EXAMPLE = SECOND_EXAMPLE.replace(
 def decision(stale):
     mark = ", stale: 'true'" if stale else ""
     return f"decisions:\n  - {{ id: d1, clause: c1, outcome: picked, witness: e2{mark} }}\n"
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 @pytest.mark.parametrize(("stale", "settled"), [(False, True), (True, False)], ids=["standing", "stale"])

@@ -11,7 +11,7 @@ import urllib.request
 import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE
 from functions import FunctionRunner
-from projects import SECOND_EXAMPLE, SPEC_TEXT, Project, right, wrong
+from projects import SECOND_EXAMPLE, SPEC_TEXT, right, wrong
 from test_property_status import BINDING, EXAMPLE, INVARIANT, check, double, property_entry, wrong_above
 
 from spec_ledger.cli import main
@@ -30,11 +30,6 @@ decisions:
   - { id: d1, clause: c1, outcome: picked, witness: e1 }
 """
 ANSWERED = DEMO_EXAMPLE.replace("source: human", "source: decision:d1")
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def failed_names(project):

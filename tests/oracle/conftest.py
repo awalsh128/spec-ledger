@@ -79,6 +79,14 @@ class FakeRunner:
 
 
 @pytest.fixture
+def project(tmp_path):
+    """One spec, its confirmed ledger and one source file on disk. A file may define its own `project`."""
+    from projects import Project  # here because projects.py imports this file
+
+    return Project(tmp_path / "project")
+
+
+@pytest.fixture
 def make_ledger(tmp_path):
     """Build a ledger through the real loader, with the binding confirmed unless told otherwise."""
 

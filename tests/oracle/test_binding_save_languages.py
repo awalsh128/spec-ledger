@@ -10,7 +10,6 @@ Public surface these tests pin (module `spec_ledger.review.bindings`):
 """
 
 import pytest
-from projects import Project
 from test_binding_form import FORM, page_form, unbound
 from test_confirmations import post, server  # noqa: F401  (the page fixture and form helper)
 
@@ -19,11 +18,6 @@ from spec_ledger.spec.ledger import load_ledger
 
 GO_FILE = "src/internal/rates/rates.go"
 CPP_FILE = "src/lib/price.h"
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def with_source(project, *files, source_roots="[src]"):

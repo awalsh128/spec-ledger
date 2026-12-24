@@ -20,7 +20,7 @@ import urllib.request
 
 import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE
-from projects import CODE_1, SPEC_TEXT, HashedRunner, Project, right, wrong
+from projects import CODE_1, SPEC_TEXT, HashedRunner, right, wrong
 from test_confirmations import post
 
 from spec_ledger.review.examples import add_example, example_form
@@ -31,11 +31,6 @@ from spec_ledger.spec.reader import read_spec
 GIVEN = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "20"}
 EXPECT = {"total": "144.00", "discount": "56.00"}
 NEW_ID = "e2"  # e1 is taken by the ledger's own example
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 @pytest.fixture

@@ -63,7 +63,6 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     read.add_argument("specs", nargs="+", type=Path)
 
     check = commands.add_parser("check", help="run the accepted examples against the code")
-    check.add_argument("project", nargs="?", type=Path, default=Path("."))
     check.add_argument(
         "--strict",
         action="store_true",
@@ -71,7 +70,6 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     )
 
     report = commands.add_parser("report", help="print the trust status of every clause")
-    report.add_argument("project", nargs="?", type=Path, default=Path("."))
     report.add_argument(
         "--fresh", action="store_true", help="run the checks again instead of trusting stored evidence"
     )
@@ -80,7 +78,6 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     )
 
     search = commands.add_parser("search", help="sample candidates and show where they disagree")
-    search.add_argument("project", nargs="?", type=Path, default=Path("."))
     search.add_argument("--candidates", type=int, default=CANDIDATES)
     search.add_argument("--yes", action="store_true", help="start the sessions without asking")
     search.add_argument(
@@ -91,15 +88,12 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     sign_in = commands.add_parser(
         "sign-in", help="build the search's agent image and print the sign-in command for you to run"
     )
-    sign_in.add_argument("project", nargs="?", type=Path, default=Path("."))
     sign_in.add_argument("--agent", choices=AGENTS, default="", help="the agent CLI to sign in to")
 
     review = commands.add_parser("review", help="serve the review page on this machine")
-    review.add_argument("project", nargs="?", type=Path, default=Path("."))
     review.add_argument("--port", type=int, default=0)
 
     init = commands.add_parser("init", help="write the configuration file")
-    init.add_argument("project", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--spec", action="append", help="a spec file or pattern; with --detect, replaces the detected specs"
     )
@@ -119,13 +113,11 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     confirm.add_argument("ledger", type=Path)
 
     doctor = commands.add_parser("doctor", help="check this machine can run spec-ledger, and print each fix")
-    doctor.add_argument("project", nargs="?", type=Path, default=Path("."))
     doctor.add_argument("--json", action="store_true", help="print the results as JSON")
 
     start = commands.add_parser(
         "start", help="guided setup: check the machine, write the configuration, open the Set up page"
     )
-    start.add_argument("project", nargs="?", type=Path, default=Path("."))
     start.add_argument(
         "--yes",
         action="store_true",
@@ -137,6 +129,9 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
         help="print the steps as JSON (no page; needs --yes to write the configuration)",
     )
     start.add_argument("--port", type=int, default=0)
+
+    for command in (check, report, search, sign_in, review, init, doctor, start):
+        command.add_argument("project", nargs="?", type=Path, default=Path("."))
 
     commands.add_parser("lsp", help="serve the language server for editors, over stdin and stdout")
 
@@ -206,10 +201,7 @@ def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sample
             print("\n".join(detect(project).notes))
             print(f"No {CONFIG_NAME} yet: review the proposal and write it on the Set up page.")
             return _guided(project, arguments.port, runner, sampler, checks)
-        detected = argparse.Namespace(
-            command="init", project=project, spec=None, source=None, yes=quiet, detect=True
-        )
-        if _init_for_start(detected, silent=arguments.json):
+        if _init_for_start(project, silent=arguments.json):
             record("config", "failed")
             return finish(1)
     record("config", "done")
@@ -219,12 +211,12 @@ def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sample
     return _guided(project, arguments.port, runner, sampler, checks)
 
 
-def _init_for_start(detected: argparse.Namespace, silent: bool) -> int:
-    """`init --detect` as `start` runs it: errors go to stderr, and `silent` keeps its text off a
+def _init_for_start(project: Path, silent: bool) -> int:
+    """`init --detect --yes` as `start` runs it: errors go to stderr, and `silent` keeps its text off a
     JSON stdout."""
     try:
         with contextlib.redirect_stdout(io.StringIO()) if silent else contextlib.nullcontext():
-            return _init_detected(detected)
+            return _init_detected(project, None, None, confirmed=True)
     except (ConfigError, ValueError, OSError) as error:
         print(error, file=sys.stderr)
         return 1
@@ -447,7 +439,7 @@ def _setup(arguments: argparse.Namespace) -> int:
         if arguments.command == "bind":
             print(draft_binding(arguments.project, arguments.call), end="")
         elif arguments.detect:
-            return _init_detected(arguments)
+            return _init_detected(arguments.project, arguments.spec, arguments.source, arguments.yes)
         else:
             if not arguments.spec or not arguments.source:
                 raise ValueError("init needs --spec and --source, or --detect")
@@ -470,12 +462,11 @@ def _print_written(path: Path) -> None:
     )
 
 
-def _init_detected(arguments: argparse.Namespace) -> int:
+def _init_detected(project: Path, specs: list[str] | None, roots: list[str] | None, confirmed: bool) -> int:
     """Show the proposed configuration, validate it, and write it only after a yes."""
-    project = arguments.project
     proposal = detect(project)
-    specs = arguments.spec or list(proposal.specs)
-    roots = arguments.source or list(proposal.source_roots)
+    specs = specs or list(proposal.specs)
+    roots = roots or list(proposal.source_roots)
     print("\n".join(proposal.notes))
     if (project / CONFIG_NAME).exists():
         raise ValueError(f"{project / CONFIG_NAME} already exists")
@@ -488,7 +479,7 @@ def _init_detected(arguments: argparse.Namespace) -> int:
         f"\nProposed {CONFIG_NAME}:\n{config_text(specs, roots)}\n"
         f"These match {len(config.specs)} spec file(s): {shown}\n"
     )
-    if not arguments.yes and not _confirmed(f"Write {CONFIG_NAME}? [y/N] "):
+    if not confirmed and not _confirmed(f"Write {CONFIG_NAME}? [y/N] "):
         print("Nothing written. Pass --yes to write without asking.")
         return 1
     path = init_project(project, specs, roots)

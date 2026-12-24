@@ -90,6 +90,12 @@ BAD_TYPE = "input total: unsupported type: set"
             id="both-bad",
         ),
         pytest.param(
+            "{ type: int, min: lots, max: 10 }",
+            "11",
+            f"{BAD_LIMIT}; input total: above the maximum 10",
+            id="bad-limit-before-a-broken-one",
+        ),
+        pytest.param(
             "{ type: optional, of: { type: int, max: lots } }", "1", BAD_LIMIT, id="bad-limit-in-optional"
         ),
         pytest.param("{ type: optional, of: { type: set } }", "null", BAD_TYPE, id="bad-type-in-optional"),

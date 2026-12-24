@@ -57,6 +57,12 @@ MONEY = "{ type: decimal, places: 2, min: 0, max: 10 }"
             [{"n": "5", "m": "50"}],
             id="beside-a-limit-that-cannot-be-read",
         ),
+        pytest.param(
+            "{ type: int, min: few, max: 10 }",
+            ["9", "10"],
+            ["11", "50"],
+            id="limit-after-one-that-cannot-be-read",
+        ),
         pytest.param("{ type: int }", ["1"], ["1.5", ["1"]], id="not-of-the-type"),
     ],
 )

@@ -9,6 +9,7 @@
 
 ## Setup
 
+- [Walkthrough](https://github.com/awalsh128/spec-ledger/blob/main/demo/README.md): one spec, one ambiguity, one answer: every command and what it prints, with a scripted search
 - [Agent setup guide](https://github.com/awalsh128/spec-ledger/blob/main/docs/agent-setup.md): steps for a coding agent, from `doctor --json` to the report back to the person, with the hard stops
 - [README](https://github.com/awalsh128/spec-ledger/blob/main/README.md): what it is, Quick Start and the command list
 - [What you need](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-what-you-need): Python, uv, Docker and `spec-ledger doctor`
@@ -18,7 +19,7 @@
 ## User guide
 
 - [Add it to an existing project](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-add-it-to-an-existing-project): configuration, reading a spec, the ledger, bindings, confirming, checking and what to commit
-- [Spec Kit and OpenSpec](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-spec-kit-and-openspec): how their files are read, with a run of each
+- [Spec Kit and OpenSpec](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-spec-kit-and-openspec): how their files are read, with a demo of each
 - [The daily loop](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-the-daily-loop): check, report, review, search, and the failures file
 - [Statuses and exit codes](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-statuses-and-exit-codes): what each trust status means and when each command exits 1
 - [Using it in CI](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-using-it-in-ci): which command to gate on, and why
@@ -26,7 +27,6 @@
 
 ## Demos
 
-- [Demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/README.md): a one-line spec with an open boundary, through the whole loop with a scripted search
 - [Life of a clause](https://github.com/awalsh128/spec-ledger/blob/main/demo/life/README.md): the same project after its clause passes: the other ways to answer, a wrong example, a code change, a spec change and a dropped sentence
 - [Tour of the languages](https://github.com/awalsh128/spec-ledger/blob/main/demo/tour/README.md): one project in Python, TypeScript, Go, Java, Kotlin and C++: a method, an async function, decimals, enums, optionals, lists, records and declared errors
 - [Kiro demo](https://github.com/awalsh128/spec-ledger/blob/main/demo/kiro/README.md): a Kiro requirements document with a grace period that reads two ways

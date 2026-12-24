@@ -1,6 +1,6 @@
 # Demo: the life of a clause
 
-The [first demo](../README.md) ends when a clause passes. This one starts there, on the same project, and shows what happens next: the ways to answer a question, a wrong example, a code change that breaks a rule, a spec change that makes an answer stale, and a sentence that comes and goes.
+The [walkthrough](../README.md) ends when a clause passes. This one starts there, on the same project, and shows what happens next: the ways to answer a question, a wrong example, a code change that breaks a rule, a spec change that makes an answer stale, and a sentence that comes and goes.
 
 CI runs every command below and compares what it prints. Run everything from the repository root.
 
@@ -71,7 +71,7 @@ uv run python demo/fake_search.py "$D"
 
 ### Answer a question, and take the answer back
 
-The first demo picked a reading. There are other answers. **Either is fine** closes the question without an example, so nothing checks that input:
+The walkthrough picked a reading. There are other answers. **Either is fine** closes the question without an example, so nothing checks that input:
 
 ```sh
 uv run python demo/press.py "$D" "Either is fine"

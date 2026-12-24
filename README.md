@@ -82,7 +82,12 @@ files, so you can use it alongside them.
 
 ## Quick Start
 
-Install from source, then run the guided setup in your project:
+New here? The [walkthrough](demo/README.md) takes one small project from spec to answered question, with no
+agent and no sign-in. It links on to demos for [Kiro](demo/kiro/README.md),
+[Spec Kit](demo/spec-kit/README.md) and [OpenSpec](demo/openspec/README.md),
+[later changes](demo/life/README.md) and [all six languages](demo/tour/README.md).
+
+To use it on your own project, install from source, then run the guided setup:
 
 ```sh
 git clone https://github.com/awalsh128/spec-ledger.git
@@ -103,12 +108,6 @@ To have a coding agent do the setup, point it at the [agent setup guide](docs/ag
 
 To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md). To see how
 it compares with unit tests, mutation testing, fuzzing and other tools, read the [FAQ](docs/faq.md).
-[demo/README.md](demo/README.md) walks one small project through the whole loop: read a spec, confirm a
-binding, check an example, search for disagreement, answer the question. The same loop runs on a
-[Kiro](demo/kiro/README.md), a [Spec Kit](demo/spec-kit/README.md) and an [OpenSpec](demo/openspec/README.md)
-demo. `uv run python demo/run.py shipping` runs the first one for you, with no agent and no sign-in, and
-[the life of a clause](demo/life/README.md) shows what happens when the code or the spec changes later.
-[The tour](demo/tour/README.md) does the same checks in all six languages.
 
 ## Requirements
 

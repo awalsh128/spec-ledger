@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import logging
 import os
 import re
 import shutil
@@ -16,7 +17,6 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from fnmatch import fnmatch
 from functools import cached_property
-from itertools import takewhile
 from pathlib import Path
 
 from spec_ledger.config import NOT_SPECS, Config
@@ -35,19 +35,25 @@ COMPILE_SECONDS = 600
 # failure that outlasts back-to-back tries can clear within a minute.
 BUILD_RETRY_SECONDS = (15, 45)
 KIT_BUILD_ATTEMPTS = len(BUILD_RETRY_SECONDS) + 1
+RETRY_RECIPE = "Dockerfile.retry"
+RETRY_LABEL = "spec-ledger.retry"  # on an image a retry built, the hash of what it was built from
+# How much of Gradle's error a reason keeps. The cause of a refused download is about twelve lines in.
+GRADLE_ERROR_LINES = 15
+GRADLE_ERROR_CHARACTERS = 1500
 MODULE_SUFFIXES = (".py", ".pyc", ".so", ".pyd")
 PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
+BUILD_STEP = re.compile(r"^#\d+ \d+(?:\.\d+)?(?: |$)", re.MULTILINE)  # BuildKit's step and time
 TERMINAL_COLOR = re.compile(r"\x1b\[[0-9;]*m")  # Docker's legacy builder colors what a step prints
-BUILD_STEP = re.compile(
-    r"^#\d+ \d+(?:\.\d+)?(?: |$)", re.MULTILINE
-)  # BuildKit puts its step and time before each line
-KIT_MESSAGE = re.compile(r"spec-ledger: (.+)")  # what a kit's script prints to say why its step failed
+# The line a kit's script prints to say why its step failed, which BuildKit may prefix with its step and time.
+KIT_MESSAGE = re.compile(r"(?:#\d+ \d+(?:\.\d+)? )?spec-ledger: (.+)")
 KIT_IMAGE_DIR = "/opt/spec-ledger/kit"  # where the image build finds the files of a kit with `tools`
 ANY_FOLDER = "**/"  # starts a dependency file pattern that applies in every folder of the project
 BUILD_TREE_MARKER = "CMakeCache.txt"  # in a folder a build tool generated, whose files are not the project's
 IMAGE_REPOSITORY = "spec-ledger-deps"  # the name `check` tags its dependency images with
+
+log = logging.getLogger(__name__)
 
 
 class DockerRunner:
@@ -377,46 +383,72 @@ class DockerRunner:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
         environment = "".join(f'ENV {name}="{value}"\n' for name, value in self.kit.environment.items())
-        copy_kit = f"COPY kit {KIT_IMAGE_DIR}/\n"
-        if self.kit.tools or self.kit.build_retry:
+        tools = ""
+        if self.kit.tools:
             shutil.copytree(self._kit.directory, context / "kit")
-        # Before the label, so projects and later builds of this one share the installed tools.
-        tools = f"{copy_kit}RUN {self.kit.tools}\n" if self.kit.tools else ""
+            # Before the label, so projects and later builds of this one share the installed tools.
+            tools = f"COPY kit {KIT_IMAGE_DIR}/\nRUN {self.kit.tools}\n"
         setup = (
             f"FROM {self.base_image}\n{tools}LABEL spec-ledger.dependencies={self._dependency_hash}\n"
             f"{environment}WORKDIR {RUN_DIR}\nCOPY project {RUN_DIR}/\n"
         )
         build = f"RUN {self.kit.build}\n"
         (context / "Dockerfile").write_text(setup + build, encoding="utf-8")
-        retry_file = "Dockerfile"
-        if self.kit.build_retry:
-            retry_file = "Dockerfile.retry"
-            retry_setup = f"{copy_kit}RUN {self.kit.build_retry}\n"
-            (context / retry_file).write_text(setup + retry_setup + build, encoding="utf-8")
-        return self._docker_build(context, attempts=KIT_BUILD_ATTEMPTS, retry_file=retry_file)
+        if self.kit.retry_files:
+            retry_hash = self._write_retry_recipe(context, setup, build)
+            if self._is_built_by_retry(retry_hash):
+                return self._image_tag()
+        return self._docker_build(context, attempts=KIT_BUILD_ATTEMPTS)
 
-    def _docker_build(self, context: Path, attempts: int = 1, retry_file: str = "Dockerfile") -> str:
+    def _write_retry_recipe(self, context: Path, setup: str, build: str) -> str:
+        """Writes the recipe a retry builds from, which adds the kit's `retry_files` before its `build`.
+        Returns the hash of the recipe and those files, which the image it builds is labelled with."""
+        retry_files = context / "retry"
+        retry_files.mkdir()
+        copies = ""
+        for name, target in self.kit.retry_files.items():
+            shutil.copy2(self._kit.directory / name, retry_files / name)
+            copies += f"COPY retry/{name} {target}\n"
+        recipe = setup + copies + build
+        retry_hash = hashlib.sha256((recipe + _hash_tree(retry_files)).encode()).hexdigest()
+        (context / RETRY_RECIPE).write_text(f"{recipe}LABEL {RETRY_LABEL}={retry_hash}\n", encoding="utf-8")
+        return retry_hash
+
+    def _is_built_by_retry(self, retry_hash: str) -> bool:
+        """Whether the image is there already, built by a retry from the same files. It is kept: building it
+        again from the first recipe would give another image, and with it make the stored evidence stale."""
+        found = _inspect_image(self._image_tag(), f'{{{{index .Config.Labels "{RETRY_LABEL}"}}}}')
+        return found.returncode == 0 and found.stdout.decode().strip() == retry_hash
+
+    def _docker_build(self, context: Path, attempts: int = 1) -> str:
         """Builds the image under its tag, trying again up to `attempts` times, each retry after its wait in
-        BUILD_RETRY_SECONDS and from `retry_file` in the context, and returns that tag. The last failure is
-        the one reported, with the first error the build printed. Output is not quieted, because --quiet would
-        hide the step output that holds it."""
+        BUILD_RETRY_SECONDS and from the retry recipe when the context has one, and returns that tag. The
+        first failure is the one reported, with the first error that build printed: a retry can fail on a
+        source the project never named. Output is not quieted, because --quiet would hide the step output
+        that holds it."""
         tag = self._image_tag()
         if tag in self._failed_builds:
             raise self._failed_builds[tag]
         command = ["docker", "build", "--tag", tag, str(context)]
-        failure: CannotStart | None = None
+        retry_recipe = context / RETRY_RECIPE
+        reasons: list[str] = []
         for attempt in range(attempts):
             if attempt:
                 time.sleep(BUILD_RETRY_SECONDS[attempt - 1])
-                command = ["docker", "build", "--tag", tag, "--file", str(context / retry_file), str(context)]
+                if retry_recipe.is_file():
+                    command = ["docker", "build", "--tag", tag, "--file", str(retry_recipe), str(context)]
             with _docker_must_run():
                 build = subprocess.run(command, capture_output=True)
             if build.returncode == 0:
+                if attempt and self.kit.retry_note:
+                    log.warning("The %s image was built on a retry: %s", self.kit.label, self.kit.retry_note)
                 return tag
-            failure = CannotStart(f"the image did not build: {_build_failure(build.stdout + build.stderr)}")
-        assert failure is not None
-        self._failed_builds[tag] = failure
-        raise failure
+            reasons.append(_build_failure(build.stdout + build.stderr))
+        if reasons[-1] != reasons[0]:
+            log.warning("The last retry of the %s image build failed too: %s", self.kit.label, reasons[-1])
+        retried = f" ({attempts - 1} retries failed too)" if attempts > 1 else ""
+        self._failed_builds[tag] = CannotStart(f"the image did not build: {reasons[0]}{retried}")
+        raise self._failed_builds[tag]
 
     def _find_image(self) -> str:
         """The image a building runner tagged for these dependency files; never builds or pulls one."""
@@ -451,12 +483,11 @@ def _docker_must_run() -> Iterator[None]:
         raise CannotStart(f"Docker cannot be run: {error}") from error
 
 
-def _inspect_image(image: str) -> subprocess.CompletedProcess[bytes]:
-    """Asks for the image's identifier, which is the output. The command fails when there is no such image."""
+def _inspect_image(image: str, detail: str = "{{.Id}}") -> subprocess.CompletedProcess[bytes]:
+    """Asks for one detail of the image, which is the output: its identifier, unless `detail` is another
+    template. The command fails when there is no such image."""
     with _docker_must_run():
-        return subprocess.run(
-            ["docker", "image", "inspect", "--format", "{{.Id}}", image], capture_output=True
-        )
+        return subprocess.run(["docker", "image", "inspect", "--format", detail, image], capture_output=True)
 
 
 def _let_anyone_read(directory: Path) -> None:
@@ -481,23 +512,38 @@ def _build_failure(output: bytes) -> str:
     which is Docker's generic 'failed to solve' summary."""
     text = BUILD_STEP.sub("", TERMINAL_COLOR.sub("", output.decode(errors="replace")))
     marks = ("What went wrong", "error:", "Could not ")
-    return _failure_reason(text, lambda line: any(mark in line for mark in marks)) or _last_line(output)
+    reason = _failure_reason(text, lambda line: any(mark in line for mark in marks))
+    if "What went wrong" in reason:
+        return _gradle_error(text)
+    return reason or _last_line(output)
+
+
+def _gradle_error(text: str) -> str:
+    """Gradle's first 'What went wrong' block on one line, which ends at a blank line or the next heading and
+    is clipped to a length a person can read. Gradle nests the cause, so it is not in the first lines."""
+    lines = [line.strip() for line in text.splitlines()]
+    start = next(index for index, line in enumerate(lines) if "What went wrong" in line)
+    block = [lines[start]]
+    for line in lines[start + 1 :]:
+        if not line or line.startswith("* "):
+            break
+        block.append(line)
+    whole = " ".join(block)
+    kept = " ".join(block[:GRADLE_ERROR_LINES])[:GRADLE_ERROR_CHARACTERS]
+    return kept if kept == whole else f"{kept} …"
 
 
 def _failure_reason(text: str, is_error: Callable[[str], bool]) -> str:
-    """The message on a kit script's `spec-ledger:` line, or else the first error line with the line after it,
-    or with its whole block when Gradle printed it. Empty when there is neither."""
-    lines = [line.strip() for line in text.splitlines()]
+    """The message on a kit script's `spec-ledger:` line, or else the first error line with the line after it.
+    Empty when there is neither."""
+    lines = text.splitlines()
     for line in lines:
-        found = KIT_MESSAGE.fullmatch(line)
+        found = KIT_MESSAGE.fullmatch(line.strip())
         if found:
             return found.group(1).strip()
     for index, line in enumerate(lines):
         if is_error(line):
-            if "What went wrong" in line:
-                # Gradle nests the cause in the last lines of the block, which a blank line ends.
-                return " ".join(takewhile(bool, lines[index:]))
-            return " ".join(part for part in lines[index : index + 2] if part)
+            return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
     return ""
 
 

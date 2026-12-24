@@ -13,8 +13,11 @@ from spec_ledger.runners import docker_runner
 from spec_ledger.runners.docker_runner import (
     BUILD_RETRY_SECONDS,
     COMPILE_SECONDS,
+    GRADLE_ERROR_CHARACTERS,
+    GRADLE_ERROR_LINES,
     IMAGE_REPOSITORY,
     KIT_BUILD_ATTEMPTS,
+    RETRY_LABEL,
     STARTED,
     DockerRunner,
 )
@@ -260,34 +263,112 @@ def test_a_kit_build_waits_before_each_retry_and_no_longer(jvm_project, monkeypa
     assert waits == list(BUILD_RETRY_SECONDS)
 
 
-def test_a_kit_image_build_fetches_from_the_mirror_only_when_tried_again(jvm_project, monkeypatch):
+@pytest.fixture
+def gradle_project(jvm_project):
     (jvm_project / "build.gradle.kts").write_text("plugins { java }\n", encoding="utf-8")
-    recipes = []
+    return jvm_project
 
-    def run(command, **kwargs):
-        if command[:2] != ["docker", "build"]:
-            return subprocess.CompletedProcess(command, 0, b"", b"")
+
+class FakeImages:
+    """Fakes docker's image commands. `failures` builds fail first. An image keeps its recipe's labels."""
+
+    def __init__(self, monkeypatch, failures):
+        self.recipes = []
+        self.labels = {}
+        self._failures = failures
+        monkeypatch.setattr(subprocess, "run", self._run)
+        monkeypatch.setattr(docker_runner, "time", SimpleNamespace(sleep=lambda seconds: None))
+
+    def _run(self, command, **kwargs):
+        if command[:2] == ["docker", "build"]:
+            return self._build(command)
+        if RETRY_LABEL in command[4]:
+            return subprocess.CompletedProcess(command, 0, self.labels.get(command[-1], "").encode(), b"")
+        return subprocess.CompletedProcess(command, 0, b"sha256:1", b"")
+
+    def _build(self, command):
         context = Path(command[-1])
-        recipe = Path(command[command.index("--file") + 1]) if "--file" in command else context / "Dockerfile"
-        recipes.append(recipe.read_text(encoding="utf-8"))
-        assert (context / "kit" / "central-mirror.gradle").is_file()
-        return subprocess.CompletedProcess(command, 1 if len(recipes) == 1 else 0, b"", b"refused\n")
+        file = Path(command[command.index("--file") + 1]) if "--file" in command else context / "Dockerfile"
+        recipe = file.read_text(encoding="utf-8")
+        self.recipes.append(recipe)
+        if len(self.recipes) <= self._failures:
+            return subprocess.CompletedProcess(command, 1, b"", b"refused\n")
+        _, _, label = recipe.partition(f"LABEL {RETRY_LABEL}=")
+        self.labels[command[command.index("--tag") + 1]] = label.strip()
+        return subprocess.CompletedProcess(command, 0, b"", b"")
 
-    monkeypatch.setattr(subprocess, "run", run)
-    monkeypatch.setattr(docker_runner, "time", SimpleNamespace(sleep=lambda seconds: None))
 
-    with DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit()) as runner:
+def build_image(project, kit_name="java"):
+    with DockerRunner(project, load_config(project), kit=load_kit(kit_directory(kit_name))) as runner:
         runner.environment_hash()
 
-    assert ["central-mirror.gradle" in recipe for recipe in recipes] == [False, True]
+
+@pytest.mark.parametrize("kit_name", ["java", "kotlin"])
+def test_every_retry_of_a_kit_image_build_adds_the_mirror_before_the_build(
+    gradle_project, monkeypatch, kit_name
+):
+    images = FakeImages(monkeypatch, failures=2)
+
+    build_image(gradle_project, kit_name)
+
+    first, *retries = images.recipes
+    assert "central-mirror.gradle" not in first
+    assert len(retries) == 2
+    for recipe in retries:
+        assert recipe.index("COPY retry/central-mirror.gradle") < recipe.index("RUN ")
 
 
-def test_a_kit_build_that_keeps_failing_reports_its_last_error(jvm_project, monkeypatch):
-    fake_build(monkeypatch, iter([(1, b"", b"first\n")] * KIT_BUILD_ATTEMPTS))
+def test_java_and_kotlin_retry_from_one_recipe_because_they_share_an_image_tag(gradle_project, monkeypatch):
+    java = FakeImages(monkeypatch, failures=1)
+    build_image(gradle_project, "java")
+    kotlin = FakeImages(monkeypatch, failures=1)
+    build_image(gradle_project, "kotlin")
+
+    assert java.recipes == kotlin.recipes
+    assert java.labels == kotlin.labels
+
+
+def test_an_image_built_on_a_retry_is_kept_until_what_it_was_built_from_changes(gradle_project, monkeypatch):
+    images = FakeImages(monkeypatch, failures=1)
+    build_image(gradle_project)
+
+    build_image(gradle_project)
+    builds_while_unchanged = len(images.recipes)
+    images.labels = dict.fromkeys(images.labels, "the hash of an older mirror script")
+    build_image(gradle_project)
+
+    assert builds_while_unchanged == 2
+    assert "central-mirror.gradle" not in images.recipes[2]
+
+
+def test_an_image_built_on_a_retry_says_where_its_files_came_from(gradle_project, monkeypatch, caplog):
+    FakeImages(monkeypatch, failures=1)
+
+    build_image(gradle_project)
+
+    (message,) = caplog.messages
+    assert message.startswith("The Java image was built on a retry: Maven Central's files came from https://")
+
+
+def test_an_image_built_at_the_first_try_says_nothing(gradle_project, monkeypatch, caplog):
+    FakeImages(monkeypatch, failures=0)
+
+    build_image(gradle_project)
+
+    assert caplog.messages == []
+
+
+def test_a_kit_build_that_keeps_failing_reports_its_first_error_and_logs_the_last(
+    jvm_project, monkeypatch, caplog
+):
+    fake_build(monkeypatch, iter([(1, b"", b"typo\n"), (1, b"", b"mirror\n"), (1, b"", b"mirror\n")]))
     runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
 
-    with runner, pytest.raises(CannotStart, match="the image did not build: first"):
+    with runner, pytest.raises(CannotStart) as raised:
         runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
+
+    assert str(raised.value) == "the image did not build: typo (2 retries failed too)"
+    assert caplog.messages == ["The last retry of the Java image build failed too: mirror"]
 
 
 GRADLE_FAILURE = """\
@@ -320,6 +401,40 @@ def test_a_kit_build_failure_reports_gradles_whole_error_not_docker_summary(jvm_
         "> Could not resolve all artifacts for configuration 'classpath'. "
         "> Could not GET 'https://repo.example.org/lib.pom'. Received status code 429 from server"
     )
+
+
+def build_failure_reason(project, monkeypatch, output):
+    fake_build(monkeypatch, iter([(1, b"", output.encode())]))
+    runner = DockerRunner(project, load_config(project), kit=java_kit())
+    with runner, pytest.raises(CannotStart) as raised:
+        runner._docker_build(project)
+    return str(raised.value).removeprefix("the image did not build: ")
+
+
+@pytest.mark.parametrize("ending", ["\n* Try:\n", ""], ids=["ended block", "no blank line"])
+def test_a_long_gradle_error_is_clipped_after_its_first_causes(jvm_project, monkeypatch, ending):
+    refused = "".join(f"> Could not GET 'https://repo.example.org/{number}.pom'.\n" for number in range(40))
+    summary = "ERROR: failed to solve: process exit code: 1\n"
+
+    reason = build_failure_reason(jvm_project, monkeypatch, f"* What went wrong:\n{refused}{ending}{summary}")
+
+    kept = GRADLE_ERROR_LINES - 1  # the heading is the first line
+    assert f"/{kept - 1}.pom" in reason
+    assert f"/{kept}.pom" not in reason
+    assert reason.endswith(" …")
+
+
+@pytest.mark.parametrize(
+    ("extra", "clipped"), [(-1, False), (0, False), (1, True)], ids=["below", "at", "above"]
+)
+def test_a_gradle_error_is_clipped_only_above_the_character_limit(jvm_project, monkeypatch, extra, clipped):
+    heading = "* What went wrong:"
+    cause = "x" * (GRADLE_ERROR_CHARACTERS - len(f"{heading} ") + extra)
+
+    reason = build_failure_reason(jvm_project, monkeypatch, f"{heading}\n{cause}\n")
+
+    assert reason.endswith(" …") == clipped
+    assert len(reason.removesuffix(" …")) == min(GRADLE_ERROR_CHARACTERS + extra, GRADLE_ERROR_CHARACTERS)
 
 
 @pytest.mark.parametrize(

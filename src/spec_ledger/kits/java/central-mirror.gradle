@@ -1,10 +1,13 @@
-// The init script a retried image build adds to Gradle's home (see build_retry in kit.toml). It reads Maven
+// The init script a retried image build adds to Gradle's home (see retry_files in kit.toml). It reads Maven
 // Central's files from Google's copy. It stays in the image, because the offline compile finds a cached file only
 // under the repository it was fetched from.
+//
+// The mirror must never answer for a module the project's own declarations kept from it. So a declared Maven
+// Central is replaced where it stands, with its filters, and a plugin list the project wrote gains nothing.
 def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
 def centralHosts = ['repo.maven.apache.org', 'repo1.maven.org']
 
-def useMirror = { repositories ->
+def replaceCentral = { repositories ->
     repositories.withType(MavenArtifactRepository).configureEach { repository ->
         if (repository.url?.host in centralHosts) {
             repository.url = uri(mirror)
@@ -13,29 +16,24 @@ def useMirror = { repositories ->
 }
 
 beforeSettings { settings ->
-    useMirror(settings.buildscript.repositories)
-    useMirror(settings.pluginManagement.repositories)
-    useMirror(settings.dependencyResolutionManagement.repositories)
-}
+    replaceCentral(settings.buildscript.repositories)
+    replaceCentral(settings.dependencyResolutionManagement.repositories)
 
-// The plugin portal redirects to Maven Central for the plugins it does not hold, so the mirror goes just before
-// it. A project that does not use the portal keeps its own list.
-settingsEvaluated { settings ->
-    def repositories = settings.pluginManagement.repositories
-    if (repositories.empty) {
-        repositories.gradlePluginPortal()
-    }
-    def declared = repositories.toList()
-    repositories.clear()
-    declared.each { repository ->
-        if (repository instanceof MavenArtifactRepository && repository.url?.host == 'plugins.gradle.org') {
-            repositories.maven { url = uri(mirror) }
-        }
-        repositories.add(repository)
-    }
+    // With no plugin repository declared, Gradle asks its plugin portal alone, which redirects to Maven Central
+    // for what it does not hold. Set here, because the settings script's own plugins resolve while it runs.
+    def pluginRepositories = settings.pluginManagement.repositories
+    replaceCentral(pluginRepositories)
+    def defaults = [
+        pluginRepositories.maven {
+            name = 'specLedgerCentralMirror'
+            url = uri(mirror)
+        },
+        pluginRepositories.gradlePluginPortal { name = 'specLedgerPluginPortal' },
+    ]
+    pluginRepositories.whenObjectAdded { pluginRepositories.removeAll(defaults) }
 }
 
 allprojects { project ->
-    useMirror(project.buildscript.repositories)
-    useMirror(project.repositories)
+    replaceCentral(project.buildscript.repositories)
+    replaceCentral(project.repositories)
 }

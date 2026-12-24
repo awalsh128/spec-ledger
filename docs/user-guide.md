@@ -485,7 +485,9 @@ last commit. That is its git check, and it is why you commit these files.
     can use it, but invariants cannot refer to it yet. When the image build fails, it is tried again with
     Maven Central's files read from
     [Google's copy](https://maven-central.storage-download.googleapis.com/maven2/), because Maven Central
-    refuses addresses that ask too often, such as shared CI runners.
+    refuses addresses that ask too often, such as shared CI runners. The check then prints a line that says
+    so, and keeps that image until a build file changes. To build it from Maven Central again, remove the
+    project's `spec-ledger-deps` image.
   - **C++:** a project with a `CMakeLists.txt` in its top folder is built by CMake 3.31, at its own C++
     standard. The calls link against its library target; when it has several, name one in `spec-ledger.yaml`
     as `cmake: { target: shop }`. Libraries declared with FetchContent are downloaded once, when the image is

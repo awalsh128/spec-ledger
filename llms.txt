@@ -23,7 +23,7 @@
 - [The daily loop](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-the-daily-loop): check, report, review, search, and the failures file
 - [Statuses and exit codes](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-statuses-and-exit-codes): what each trust status means and when each command exits 1
 - [Using it in CI](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-using-it-in-ci): which command to gate on, and why
-- [Limits](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-limits): what it cannot do yet, including the untested live sampler
+- [Limits](https://github.com/awalsh128/spec-ledger/blob/main/docs/user-guide.md#-limits): what it cannot do yet, including the untested live search
 
 ## Demos
 

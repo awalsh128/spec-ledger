@@ -148,7 +148,7 @@ An index for later. The linked pages explain the terms this walkthrough did not 
 | Feature | See it in |
 | --- | --- |
 | `doctor`, `read`, `bind`, `review`, `check`, `report`, a scripted `search` | This page |
-| `sign-in` and a live `search` | No demo; see the [user guide](../docs/user-guide.md#the-live-sampler) |
+| `sign-in` and a live `search` | No demo; see the [user guide](../docs/user-guide.md#the-live-search) |
 | `init --detect`, `binding-hash` | [Kiro](kiro/README.md), [Spec Kit](spec-kit/README.md), [OpenSpec](openspec/README.md) |
 | `start --yes --json`, `check --strict`, `report --fresh --json` | [Life of a clause](life/README.md) |
 | Choosing another agent for `search` | [Life of a clause](life/README.md), declined before a session starts |

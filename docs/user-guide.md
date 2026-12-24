@@ -1,10 +1,9 @@
 # User guide
 
-How to start using spec-ledger, and how to add it to a project that already has code and Markdown specs.
+How to start using Spec Ledger, and how to add it to a project that already has code and Markdown specs.
 
-> [!IMPORTANT] Status: early and pre-release, used by its owner. It is not published to any registry, and
-> Phase 1 has not been passed ([README](../README.md)). Everything below was run against `main` on 2026-12-06,
-> except where a section says otherwise.
+> [!IMPORTANT] Early and pre-release: used by its owner, with no outside users yet. It is not on any registry,
+> and command names and file formats may change.
 
 > [!TIP] New here? Start with the [walkthrough](../demo/README.md): one small project from spec to answered
 > question, with no agent and no sign-in. It needs a clone of this repository, uv and Docker.
@@ -23,6 +22,20 @@ How to start using spec-ledger, and how to add it to a project that already has 
 8. 🤖 [Using it in CI](#-using-it-in-ci)
 9. 🚧 [Limits](#-limits)
 
+### 🔤 Words used here
+
+| Word               | Means                                                                                                  |
+| ------------------ | ------------------------------------------------------------------------------------------------------ |
+| Clause             | One rule from your spec: a list item or a paragraph                                                    |
+| Ledger             | The file beside a spec that holds its records: clauses, examples, invariants and decisions             |
+| Binding            | The part of a clause that says which function it is about, and what goes in and out                    |
+| Example            | One input and the output you expect                                                                    |
+| Invariant          | A rule that must hold for every input, such as `fee >= 0`                                              |
+| Decision           | Your recorded answer to a question                                                                     |
+| Live search        | A `search` that runs a real agent CLI, unlike the scripted one in the [walkthrough](../demo/README.md) |
+| Configuration file | `spec-ledger.yaml`, which names your specs and source folders                                          |
+| State folder       | `.spec-ledger/`, which holds what the tool can rebuild, and open questions. Git ignores it             |
+
 ### 🧭 Find it fast
 
 | I want to                                   | Go to                                                                                                          |
@@ -40,8 +53,8 @@ How to start using spec-ledger, and how to add it to a project that already has 
 | Clear a recorded failure                    | [The failures file](#the-failures-file)                                                                        |
 | Rename or move a spec                       | [Renaming or moving a spec](#renaming-or-moving-a-spec)                                                        |
 | Resolve a merge conflict in a ledger        | [Resolving a ledger or failures-file conflict](#resolving-a-ledger-or-failures-file-conflict)                  |
-| Sign in for the live search                 | [The live sampler](#the-live-sampler)                                                                          |
-| See what it cannot do yet                   | [Limits](#-limits), [Gaps you may hit](#-gaps-you-may-hit)                                                     |
+| Sign in for the live search                 | [The live search](#the-live-search)                                                                            |
+| See what it cannot do yet                   | [Limits](#-limits), [open points in the design](design.md#open-until-the-build-needs-them)                     |
 
 ## 🧰 What you need
 
@@ -49,7 +62,7 @@ How to start using spec-ledger, and how to add it to a project that already has 
 | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Python 3.12 or later and [uv](https://docs.astral.sh/uv/)                         | The tool itself (`pyproject.toml`: `requires-python = ">=3.12"`)                                                                                  |
 | Docker, running                                                                   | `check`, `search`, and a current `report`; the review page's Ledger and Questions views. `init`, `read`, `bind` and `binding-hash` do not need it |
-| An agent CLI sign-in (Claude Code by default) inside a container                  | `search` only. See [the live sampler](#the-live-sampler)                                                                                          |
+| An agent CLI sign-in (Claude Code by default) inside a container                  | `search` only. See [the live search](#the-live-search)                                                                                            |
 | Your code is in one of six languages: Python, TypeScript, Java, Kotlin, C++ or Go | Each has its own needs and limits. See [What can be bound](#what-can-be-bound)                                                                    |
 
 > [!TIP] Run `spec-ledger doctor` to check all of this at once. It checks Python, git, Docker, the image, the
@@ -58,8 +71,8 @@ How to start using spec-ledger, and how to add it to a project that already has 
 > something blocks the tool (`--json` for scripts). A missing Docker or image blocks; a missing git repository
 > only warns. The network is probed only when the image is missing, and only as advice.
 
-> [!NOTE] Your own code runs in a container on a read-only copy of the source roots, with no network.
-> spec-ledger never runs it on your host.
+> [!NOTE] Your own code runs in a container on a read-only copy of the source roots, with no network. Spec
+> Ledger never runs it on your host.
 
 ## 📦 Install
 
@@ -86,11 +99,12 @@ uv tool install --from /path/to/spec-ledger 'spec-ledger[lsp]'
 ```
 
 The rest of this guide writes `spec-ledger`. From a clone without installing, write
-`uv run --project /path/to/spec-ledger spec-ledger` instead. Every command takes the project folder as its
-last argument and defaults to the current folder.
+`uv run --project /path/to/spec-ledger spec-ledger` instead. Most commands take the project folder as their
+last argument and default to the current folder. `read` takes spec files, `binding-hash` takes a ledger and
+`lsp` takes nothing.
 
-> [!NOTE] The first `check` builds a container image from `python:3.12-slim` and your dependency files, so it
-> needs the network once and takes a few seconds longer.
+> [!NOTE] The first `check` builds a container image for each language from your dependency files, so it needs
+> the network once and takes longer.
 
 ## 🚀 The quick way: `spec-ledger start`
 
@@ -99,19 +113,17 @@ cd path/to/your/project
 spec-ledger start
 ```
 
-`start` runs `doctor` (a blocking failure stops it and prints the fix), then serves the review page at **Set
-up**. The page shows each `doctor` check with its status and fix, a blocking failure at the top, and **Check
-again** to rerun it once you have fixed something. With no `spec-ledger.yaml` yet, the page shows the
-configuration `init --detect` would propose and the spec files each pattern matches: edit the patterns and
-source roots, press **Preview matches** to see the files again, then **Write spec-ledger.yaml**. It checks
-your choices exactly as `init --detect` does and writes nothing if any is wrong; an existing file is shown
-read-only and never replaced. The view lists the steps (configuration, accept clauses, bind, add examples,
-first check, search), reads where you are from your files, and sends you to the Clauses view for each click.
-Every step but the configuration can be skipped. **Run the first check** runs `check` as the command does.
-Close the page with Ctrl-C and `start` offers the optional live search (the sign-in command, run
-interactively, then the usual `search` question; the image is built first) and prints the CI line and the
-files to commit. The page's finish section shows the same, plus the agent-instructions line; `.spec-ledger/`
-ignores itself, so there is no `.gitignore` entry to add.
+`start` runs `doctor`, which stops it if something blocks, then opens the review page at **Set up**. There:
+
+1. Fix anything the `doctor` list marks, and press **Check again**.
+2. With no `spec-ledger.yaml` yet, look at the proposed one. Edit the patterns and source folders, press
+   **Preview matches** to see which spec files they match, then **Write spec-ledger.yaml**. An existing file
+   is never replaced.
+3. Follow the steps: accept clauses, bind them, add examples, run the first check. The page reads where you
+   are from your files and sends you to the Clauses view for each click. You can skip any step but the
+   configuration.
+4. Close the page with Ctrl-C. `start` offers the optional live search, then prints the line for your CI and
+   the files to commit.
 
 > [!IMPORTANT] `start` accepts nothing for you: clauses, bindings, examples and answers are each your click on
 > the page. Progress is in `.spec-ledger/start.json`, which holds only skips and the doctor result; delete it
@@ -149,15 +161,21 @@ cd path/to/your/project
 spec-ledger init --detect
 ```
 
-`--detect` looks for spec layouts (Kiro `.kiro/specs/*/requirements.md`, Spec Kit `specs/*/spec.md`, OpenSpec
-`openspec/specs/**/spec.md`, a root `SPEC.md`, and as a last resort `docs/**/*.md`) and for Python source
-roots (`pyproject.toml` for setuptools, hatch and poetry, then a `src` folder; packages at the top of the
-project are not guessed, because `.` would copy your specs and tests, so pass `--source .` if you mean it). It
-prints what it found, validates the result, shows the file and the spec files it matches, and asks before
-writing. `--yes` skips the question for scripts. `--spec` and `--source` given with `--detect` replace the
-detected part. Nothing is written when you answer no, when a file already exists, or when the proposal does
-not load. The root `SPEC.md` layout has not been run on a real project. OpenSpec change proposals under
-`openspec/changes/` are not included ([Spec Kit and OpenSpec](#-spec-kit-and-openspec)).
+`--detect` prints what it found, shows the file it would write and the specs it matches, and asks before
+writing (`--yes` skips the question). It writes nothing if a file already exists. `--spec` and `--source`
+replace the part you name.
+
+| It looks for         | Where                                                                                                                                             |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specs                | Kiro `.kiro/specs/*/requirements.md`, Spec Kit `specs/*/spec.md`, OpenSpec `openspec/specs/**/spec.md`, a root `SPEC.md`, and last `docs/**/*.md` |
+| Python code          | The folders `pyproject.toml` names (setuptools, hatch, poetry), then `src`                                                                        |
+| TypeScript code      | `src`                                                                                                                                             |
+| Java and Kotlin code | `src/main/java`, `src/main/kotlin`                                                                                                                |
+| C++ code             | `src`, and `include` in a CMake project                                                                                                           |
+| Go code              | The folder that holds `go.mod`                                                                                                                    |
+
+Python packages at the top of the project are not proposed, because `.` would copy your specs and tests too;
+pass `--source .` if you mean it.
 
 Or write it yourself:
 
@@ -508,8 +526,10 @@ last commit. That is its git check, and it is why you commit these files.
 
 ## 📚 Spec Kit and OpenSpec
 
-Spec Kit and OpenSpec projects go through the same six steps. This section shows what differs. On 2026-12-06
-each loop was also run by hand on one real spec per framework, marked in the table below.
+Spec Kit and OpenSpec projects go through the same six steps. This section shows what differs. The reader is
+tested on [real public specs](../tests/fixtures/specs/README.md) of each. On 2026-12-06 each loop was also run
+by hand on one of them: md-fetch's `specs/006-thenewstack-provider/spec.md` and newsworker's
+`openspec/specs/cli/spec.md`.
 
 ### How their files are read
 
@@ -542,20 +562,6 @@ plain-Markdown file reads as before ([design: reading a spec](design.md#reading-
 - Change proposals under `openspec/changes/*/specs/` are not read. They describe behaviour not yet accepted,
   and archiving merges them into `openspec/specs/`; reading both would propose every modified requirement
   twice and every removed one as a rule. To read one anyway, add its path to `specs` yourself.
-
-Clause counts on every fixture:
-
-| Framework | Fixture                                                                       | Proposed clauses | Skipped blocks |
-| --------- | ----------------------------------------------------------------------------- | ---------------- | -------------- |
-| Spec Kit  | md-fetch `specs/006-thenewstack-provider/spec.md` (run end to end)            | 40               | 24             |
-| Spec Kit  | mdify `specs/002-cleanup-containers/spec.md`                                  | 36               | 28             |
-| Spec Kit  | LoopStructural `specs/006-loop-link/spec.md` (one clause needs clarification) | 123              | 39             |
-| OpenSpec  | newsworker `openspec/specs/cli/spec.md` (run end to end)                      | 22               | 24             |
-| OpenSpec  | undatum `openspec/specs/sdk/spec.md`                                          | 36               | 38             |
-| Kiro      | smart-downloads-organizer, invoice extractor (the walk-through above)         | 64               | 24             |
-| Kiro      | kiroween-skeleton-crew, parking permits                                       | 45               | 13             |
-| Markdown  | Sanctioned `docs/SPEC.md`                                                     | 78               | 42             |
-| Markdown  | board-games, Splendor actions                                                 | 60               | 11             |
 
 ### Run one yourself
 
@@ -605,24 +611,19 @@ it with the `lsp` extra: `uv tool install --from . 'spec-ledger[lsp]'`. For each
 It only reads. It never runs a check, builds an image, or writes a spec, ledger, failures file or state file;
 accepting and answering stay on the review page.
 
-For VS Code and editors built on it (Cursor, Windsurf, Kiro), the client is in
-[`editors/vscode`](../editors/vscode). It is not published yet: build it with
-`npm ci && npm run bundle && npm run package` there and install the `.vsix` with **Extensions: Install from
-VSIX...**.
+| Editor                                                    | Files                                       | Tested in CI                                                 |
+| --------------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------ |
+| VS Code, and editors built on it (Cursor, Windsurf, Kiro) | [`editors/vscode`](../editors/vscode)       | Yes, in VS Code                                              |
+| JetBrains IDEs 2024.2 or later (plugin, with LSP4IJ)      | [`editors/jetbrains`](../editors/jetbrains) | Build, unit tests and the plugin verifier; behaviour by hand |
+| Zed (extension)                                           | [`editors/zed`](../editors/zed)             | Build and unit tests; behaviour by hand                      |
+| Neovim 0.11 or later                                      | [`editors/neovim`](../editors/neovim)       | Yes, headless, lowest supported and latest release           |
+| Emacs 29 or later (eglot)                                 | [`editors/emacs`](../editors/emacs)         | Yes, batch mode                                              |
+| Helix                                                     | [`editors/helix`](../editors/helix)         | No; check with `hx --health markdown`                        |
+| Sublime Text (LSP package)                                | [`editors/sublime`](../editors/sublime)     | No; check with **LSP: Troubleshoot Server**                  |
 
-Other editors use a plugin or a config file, kept in the repository so these docs cannot drift from what is
-tested:
-
-| Editor                                               | Files                                       | Tested in CI                                                 |
-| ---------------------------------------------------- | ------------------------------------------- | ------------------------------------------------------------ |
-| JetBrains IDEs 2024.2 or later (plugin, with LSP4IJ) | [`editors/jetbrains`](../editors/jetbrains) | Build, unit tests and the plugin verifier; behaviour by hand |
-| Zed (extension)                                      | [`editors/zed`](../editors/zed)             | Build and unit tests; behaviour by hand                      |
-| Neovim 0.11 or later                                 | [`editors/neovim`](../editors/neovim)       | Yes, headless, lowest supported and latest release           |
-| Emacs 29 or later (eglot)                            | [`editors/emacs`](../editors/emacs)         | Yes, batch mode                                              |
-| Helix                                                | [`editors/helix`](../editors/helix)         | No; check with `hx --health markdown`                        |
-| Sublime Text (LSP package)                           | [`editors/sublime`](../editors/sublime)     | No; check with **LSP: Troubleshoot Server**                  |
-
-Each folder's README says how to load the file and which features that editor shows.
+Each folder's README says which features that editor shows, and for most how to load it. The VS Code client is
+not published yet: run `npm ci && npm run bundle && npm run package` in its folder, then install the `.vsix`
+with **Extensions: Install from VSIX...**.
 
 CI also builds a self-contained binary of spec-ledger for Linux and macOS on every change, kept as a workflow
 artifact; there is no release yet. [`packaging/`](../packaging) says how to build one and point an editor at
@@ -773,6 +774,9 @@ oracle can produce them; the model never marks a clause verified.
 | `report`                                         | A clause is `failing`; a removed or orphaned clause's failure awaits confirmation; a spec cannot be read; a record error; a config error; a ledger or failures file belongs to no configured spec; a clause has a confirmed binding and an example or invariant to run, and the Docker daemon cannot be reached, or for `report --fresh` the image cannot be built (`cannot run checks: ...`) |
 | `search`                                         | Nothing is searchable; you answered no; it could not start; or any search did not complete                                                                                                                                                                                                                                                                                                    |
 | `read`, `init`, `bind`, `binding-hash`, `review` | The input cannot be read or the command failed                                                                                                                                                                                                                                                                                                                                                |
+| `doctor`                                         | A check that blocks the tool failed                                                                                                                                                                                                                                                                                                                                                           |
+| `start`                                          | `doctor` blocks, or the page cannot start. With `--yes` or `--json`, also when the configuration is not written, or for any reason `check` exits 1                                                                                                                                                                                                                                            |
+| `sign-in`                                        | The image cannot be built, or the configuration cannot be read                                                                                                                                                                                                                                                                                                                                |
 
 > [!NOTE] `report` exited 0 for `unchecked` and for `orphaned` with no failure (both seen). By the design it
 > also exits 0 for `ambiguous` and for `source changed` with no failure
@@ -780,54 +784,11 @@ oracle can produce them; the model never marks a clause verified.
 
 ## 🤖 Using it in CI
 
-The repository ships a GitHub Action in [action/](../action/action.yml). It sets up uv, installs spec-ledger,
-runs `spec-ledger check` and then `spec-ledger report --fresh --json` (so evidence committed to a branch
-cannot count as a pass), and:
+The [GitHub Action](../action/README.md) runs `check` and `report` on a pull request, marks the spec line of
+each failing clause and writes a job summary. Its page lists the inputs and outputs, with a workflow to copy.
+In any other CI, run `spec-ledger check`.
 
-- puts each step in its own log group;
-- adds an error annotation on the spec line of each `failing` clause, and a warning on each `source changed`
-  or `orphaned` clause;
-- writes a job summary: the code hash the statuses were checked against, the count of clauses by status, and
-  every clause that is not verified;
-- reports the annotations as a check run as well when there are more than 10 errors or 10 warnings, the most a
-  step shows (the token needs `checks: write`);
-- adds an error annotation and a summary line for each other reason that `report` fails (a record that cannot
-  be read, a removed clause awaiting confirmation);
-- fails when `check` fails.
-
-| Input               | Default        | Does                                                                                                           |
-| ------------------- | -------------- | -------------------------------------------------------------------------------------------------------------- |
-| `working-directory` | `.`            | The project folder, holding `spec-ledger.yaml`, relative to the workspace                                      |
-| `strict`            | `false`        | Passes `--strict` to `check`                                                                                   |
-| `ref`               | empty          | A git ref of the action's repository to install spec-ledger from; empty installs the copy the action runs from |
-| `github-token`      | `github.token` | Reports more than 10 annotations as a check run; empty skips the check run                                     |
-
-| Output            | Is                                                                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `failing-clauses` | The number of `failing` clauses in the fresh report. Set whether `check` passes or fails; unset only when spec-ledger cannot be installed or its report read |
-
-This repository's own CI runs the action, as below, on its pilot spec [docs/spec.md](spec.md), and on
-[fixture projects](../action/test/fixtures) for each input and failure mode, to keep the annotations, the
-check run, the output and the summary tested:
-
-```yaml
-permissions:
-  contents: read
-  checks: write # only for more than 10 annotations
-
-steps:
-  - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-    with:
-      persist-credentials: false
-  - run: docker pull python:3.12-slim
-  - uses: ./action
-    with:
-      working-directory: .
-      strict: false
-```
-
-From another repository, the same step is `uses: awalsh128/spec-ledger/action@<commit>`, which has not been
-run from another repository yet.
+What to know before you gate on it:
 
 - 🐳 **Docker down fails the run.** With the Docker daemon unreachable (tested with `DOCKER_HOST` set to a
   missing socket), `check` and `report` print `cannot run checks: ...`, show each clause as `unchecked`, and
@@ -845,10 +806,6 @@ run from another repository yet.
 - 🔒 **`check --strict`** also fails for a clause with no binding or an unchecked output field, which you may
   have on purpose while adopting the tool. Use it as the gate once every clause you keep is bound; until then
   gate on `check` alone.
-- The runner needs Docker. The action uses the `uv` on the PATH, or downloads a pinned uv release (failing
-  after 2 minutes) and checks its SHA-256. The first run builds an image and needs the network; your code then
-  runs with none. The repository's own workflow pulls `python:3.12-slim` first and treats a missing Docker as
-  a failure; copy that idea.
 - Commit the failures files. A fresh clone with no failures file reads as no failures
   ([design, open points](design.md#open-until-the-build-needs-them)), and a failure you never committed can be
   removed unnoticed.
@@ -857,19 +814,12 @@ run from another repository yet.
 
 ## 🚧 Limits
 
-- 🌱 **Early, pre-release.** It is used by its owner, is not on a registry, has had no external users and has
-  not passed Phase 1. Command names and file formats are provisional
-  ([design](design.md#cli-and-review-page)).
-- 🐳 **Docker.** `check`, `search`, a current `report` and the page's Ledger and Questions views need it.
-  Without it, a passing clause reads `unchecked: cannot confirm it is current`, and a failing clause stays
-  failing. `check` and `report` exit 1 when Docker cannot be reached and a clause has something to run. Other
-  container engines are not supported.
-- 🌐 **Six languages, each with its limits**, and a closed set of value types ([above](#what-can-be-bound)).
-- 📚 **Spec layouts.** Kiro, Spec Kit and OpenSpec files and generic Markdown are read, and the reader is
-  tested on real public specs of each ([fixtures](../tests/fixtures/specs/README.md)). The whole loop was run
-  on one spec per framework ([Spec Kit and OpenSpec](#-spec-kit-and-openspec)). OpenSpec change proposals are
-  not read, and the root `SPEC.md` layout has not been run on a real project. A rule in a table, two rules in
-  a sentence and a rule across blocks are not split for you.
+- 🌱 **Early, pre-release.** It has had no external users and has not passed Phase 1 of its
+  [roadmap](proposal.md).
+- 🐳 **Docker only.** Other container engines are not supported.
+- 🌐 **Six languages, and a closed set of value types**, each [with its limits](#what-can-be-bound).
+- 📚 **One block of a spec is one clause.** A rule in a table, two rules in a sentence and a rule across
+  blocks are not split for you. A root `SPEC.md` has not been run on a real project.
 - ✍️ **No editor for invariants.** You write them in the ledger file. The page can
   [add an example](#add-an-example-on-the-page), but changing or removing one means editing the file.
 - 🔍 **A search finds only what the sampled candidates disagree on.** When they all agree, no question is
@@ -879,7 +829,7 @@ run from another repository yet.
   person or an agent with a shell, and the tool cannot tell. Read the diff of every ledger change; the
   `[records not committed]` flag is the only mark.
 
-### The live sampler
+### The live search
 
 `search` runs an agent CLI inside a container built from `node:22-slim`. The container gets an empty working
 directory: neither your repository nor your records are mounted.
@@ -950,15 +900,3 @@ exist. Neither blocks, and it cannot tell whether the sign-in still works.
 
 If `search` stops at the sign-in message, run the command it prints. To see the rest of the loop without it,
 use the [walkthrough's](../demo/README.md) scripted sampler.
-
-### 🛟 Gaps you may hit
-
-These are in the code on `main`.
-
-- Editing a sentence while other blocks under its headings are unaccepted reads `orphaned`, not
-  `source changed`, and discarding those blocks does not change that
-  ([above](#when-the-spec-or-the-code-changes)). This follows the design's rule, which leaves the discarded
-  case open.
-
-The design's own list of open points, which includes gaps that can let a clause read verified, is in
-[Open until the build needs them](design.md#open-until-the-build-needs-them).

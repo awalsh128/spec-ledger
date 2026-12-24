@@ -1,6 +1,6 @@
 # Demo: a Kiro spec with a grace period that reads two ways
 
-A small project laid out as Kiro lays out a feature spec, and the steps to see spec-ledger find where the spec can be read two ways and record your answer.
+A small project laid out as Kiro lays out a feature spec, and the steps to see Spec Ledger find where the spec can be read two ways and record your answer.
 
 - `project/.kiro/specs/late-fees/requirements.md`: the spec, a Kiro requirements document with one user story and four EARS acceptance criteria for a library's late fee.
 - `project/.kiro/specs/late-fees/requirements.ledger.yaml`: the records you would write by hand: three clauses sharing one binding, two examples and an invariant.
@@ -10,7 +10,7 @@ A small project laid out as Kiro lays out a feature spec, and the steps to see s
 
 The ambiguity: criterion 2 gives a 2-day grace period, and criterion 3 charges "25 cents for each day late" after it. Is a book 3 days late charged for 3 days (75 cents) or for the 1 day past the grace period (25 cents)? The spec does not say, the examples do not touch it, and the code picks one reading without saying so.
 
-New to spec-ledger? Start with the [walkthrough](../README.md): it explains each step, and [what you need](../README.md#-needs). This page shows what differs on a Kiro spec.
+New to Spec Ledger? Start with the [walkthrough](../README.md): it explains each step, and [what you need](../README.md#-needs). This page shows what differs on a Kiro spec.
 
 ## 🧪 Steps
 

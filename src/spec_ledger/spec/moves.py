@@ -35,7 +35,7 @@ def stray_record_errors(root: Path, specs: tuple[str, ...]) -> list[str]:
 
 def find_stray_records(root: Path, specs: tuple[str, ...]) -> list[StrayRecords]:
     """Ledgers first, then failures files, each sorted by path."""
-    configured = {(root / spec).with_suffix("") for spec in specs}
+    configured = {str((root / spec).with_suffix("")) for spec in specs}
     ledgers = [
         path for path in _files_ending(root, LEDGER_SUFFIX) if _base(path, LEDGER_SUFFIX) not in configured
     ]
@@ -159,9 +159,10 @@ def _is_project_file(root: Path, path: Path) -> bool:
     )
 
 
-def _base(path: Path, suffix: str) -> Path:
-    """The record's path without its suffix, as `(root / spec).with_suffix("")` gives it for its spec."""
-    return path.with_name(path.name.removesuffix(suffix))
+def _base(path: Path, suffix: str) -> str:
+    """The record's path without its suffix, as `(root / spec).with_suffix("")` gives it for its spec. Text,
+    so that `a/.ledger.yaml` gives `a/` and is not taken for the ledger of `a.md`."""
+    return str(path).removesuffix(suffix)
 
 
 def _git_mv(root: Path, source: Path, target: Path) -> str:

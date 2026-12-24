@@ -267,10 +267,10 @@ while that hash matches: building it again would change the environment hash and
 reported reason is then the first try's, and the last retry's is logged when it differs; a kit without
 `retry_files` reports the last try's.
 
-**Language kits.** A kit is a directory holding a `kit.toml` and an adapter. `kits/__init__.py` requires six
-fields and rejects unknown ones: `name`, `extensions`, `source_roots`, `build`, `run`, `artefact`. The Python
-kit is `kits/python/kit.toml`, whose `run` is `python -I /run/spec-ledger/kit/adapter.py`. Its `adapter.py` is
-a symlink to `runners/container_runner.py`, so the adapter is the same file the core documents. It is standard
+**Language kits.** A kit is a directory holding a `kit.toml` and an adapter. `kits/__init__.py` requires four
+fields and rejects unknown ones: `name`, `extensions`, `build` and `run`. The Python kit is
+`kits/python/kit.toml`, whose `run` is `python -I /run/spec-ledger/kit/adapter.py`. Its `adapter.py` is a
+symlink to `runners/container_runner.py`, so the adapter is the same file the core documents. It is standard
 library only, so the project need not install the tool.
 
 Two optional fields serve drafting: `signatures` (a tree-sitter query file in the kit,
@@ -279,19 +279,19 @@ Two optional fields serve drafting: `signatures` (a tree-sitter query file in th
 (`packaging/spec-ledger.spec`). The check path adds three optional fields: `image` (the base image, pinned by
 digest), `types` (how drafts write each annotation) and `dependency_files` (see Container tests and the runner
 above). The core reads `name`, `extensions`, `run`, `image`, `build` (only for kits with `dependency_files`),
-the kit's directory and these fields. `artefact` and `source_roots` are validated and stored but not read:
-source roots come from the config. The Python kit's dependency install still runs in
-`docker_runner._build_image`. The JVM kits add seven optional fields: `compile` (the compile step's command),
-`compile_cache` (a directory the compile writes to, copied from the image), `environment` (variables set in
-the image and in the compile container), `facade_suffix` (the suffix on a file's class name, `Kt` for Kotlin),
-`refuse_overloads` (drafting refuses a name defined twice in a file), `retry_files` (kit files a retried image
-build gets before `build`) and `retry_note` (what the person is told such an image was built from).
-`async_functions` makes drafting read async functions, for a kit whose adapter awaits them (Python). The C++
-kit adds `build_file` (the file that must be in the project's top folder for `dependency_files` and `build` to
-apply) and `tools` (a command run in the image build before any project file is copied in). Every kit may set
-`label` (the language as `doctor` names it; the kit's `name` without one) and `project_files` (files that mark
-the kit as used before the project has sources, such as `go.mod`). A `dependency_files` pattern that starts
-with `**/` applies in every folder except installed packages and generated build folders.
+the kit's directory and these fields. Source roots come from the config. The Python kit's dependency install
+still runs in `docker_runner._build_image`. The JVM kits add seven optional fields: `compile` (the compile
+step's command), `compile_cache` (a directory the compile writes to, copied from the image), `environment`
+(variables set in the image and in the compile container), `facade_suffix` (the suffix on a file's class name,
+`Kt` for Kotlin), `refuse_overloads` (drafting refuses a name defined twice in a file), `retry_files` (kit
+files a retried image build gets before `build`) and `retry_note` (what the person is told such an image was
+built from). `async_functions` makes drafting read async functions, for a kit whose adapter awaits them
+(Python). The C++ kit adds `build_file` (the file that must be in the project's top folder for
+`dependency_files` and `build` to apply) and `tools` (a command run in the image build before any project file
+is copied in). Every kit may set `label` (the language as `doctor` names it; the kit's `name` without one) and
+`project_files` (files that mark the kit as used before the project has sources, such as `go.mod`). A
+`dependency_files` pattern that starts with `**/` applies in every folder except installed packages and
+generated build folders.
 
 **The wire.** The core sends one JSON request per line on the container's stdin, `{"id", "call", "inputs"}`.
 The adapter first writes `{"started": true}`, then one reply per request, `{"id", "outcome", ...}`, plus
@@ -339,8 +339,6 @@ image, and the Go kit (`kits/go`) through a golang image.
   the weaker of its two options, with weaker isolation, and preferred a read-only mounted binary. Accepted for
   the compile step only: the network is off and the root is read-only. The compiled output reaches each run
   container through a read-only mount, which is the mounted-artefact part of the plan.
-- **Unused kit field.** `artefact` is required in every `kit.toml` and parsed into the kit, but nothing reads
-  it. It is kept, so no kit file changes.
 - The design's kit idea is "the core runs any kit the same way". `DockerRunner` takes a kit, and the Python
   dependency path is still hard-coded beside the kit-driven one (`dependency_files`). Moving the Python
   dependency install into kit data is open.

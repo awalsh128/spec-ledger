@@ -22,10 +22,8 @@ class Kit:
 
     name: str
     extensions: tuple[str, ...]
-    source_roots: tuple[str, ...]
     build: str
     run: str
-    artefact: str
     directory: Path
     # Drafting: the tree-sitter query file in the kit, and the grammar package that parses it.
     signatures: str | None = None

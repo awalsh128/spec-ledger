@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from fnmatch import fnmatch
 from functools import cached_property
+from itertools import takewhile
 from pathlib import Path
 
 from spec_ledger.config import NOT_SPECS, Config
@@ -39,8 +40,10 @@ PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
 TERMINAL_COLOR = re.compile(r"\x1b\[[0-9;]*m")  # Docker's legacy builder colors what a step prints
-# The line a kit's script prints to say why its step failed, which BuildKit may prefix with its step and time.
-KIT_MESSAGE = re.compile(r"(?:#\d+ \d+(?:\.\d+)? )?spec-ledger: (.+)")
+BUILD_STEP = re.compile(
+    r"^#\d+ \d+(?:\.\d+)?(?: |$)", re.MULTILINE
+)  # BuildKit puts its step and time before each line
+KIT_MESSAGE = re.compile(r"spec-ledger: (.+)")  # what a kit's script prints to say why its step failed
 KIT_IMAGE_DIR = "/opt/spec-ledger/kit"  # where the image build finds the files of a kit with `tools`
 ANY_FOLDER = "**/"  # starts a dependency file pattern that applies in every folder of the project
 BUILD_TREE_MARKER = "CMakeCache.txt"  # in a folder a build tool generated, whose files are not the project's
@@ -374,22 +377,29 @@ class DockerRunner:
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(path, target)
         environment = "".join(f'ENV {name}="{value}"\n' for name, value in self.kit.environment.items())
-        tools = ""
-        if self.kit.tools:
+        copy_kit = f"COPY kit {KIT_IMAGE_DIR}/\n"
+        if self.kit.tools or self.kit.build_retry:
             shutil.copytree(self._kit.directory, context / "kit")
-            # Before the label, so projects and later builds of this one share the installed tools.
-            tools = f"COPY kit {KIT_IMAGE_DIR}/\nRUN {self.kit.tools}\n"
-        (context / "Dockerfile").write_text(
+        # Before the label, so projects and later builds of this one share the installed tools.
+        tools = f"{copy_kit}RUN {self.kit.tools}\n" if self.kit.tools else ""
+        setup = (
             f"FROM {self.base_image}\n{tools}LABEL spec-ledger.dependencies={self._dependency_hash}\n"
-            f"{environment}WORKDIR {RUN_DIR}\nCOPY project {RUN_DIR}/\nRUN {self.kit.build}\n",
-            encoding="utf-8",
+            f"{environment}WORKDIR {RUN_DIR}\nCOPY project {RUN_DIR}/\n"
         )
-        return self._docker_build(context, attempts=KIT_BUILD_ATTEMPTS)
+        build = f"RUN {self.kit.build}\n"
+        (context / "Dockerfile").write_text(setup + build, encoding="utf-8")
+        retry_file = "Dockerfile"
+        if self.kit.build_retry:
+            retry_file = "Dockerfile.retry"
+            retry_setup = f"{copy_kit}RUN {self.kit.build_retry}\n"
+            (context / retry_file).write_text(setup + retry_setup + build, encoding="utf-8")
+        return self._docker_build(context, attempts=KIT_BUILD_ATTEMPTS, retry_file=retry_file)
 
-    def _docker_build(self, context: Path, attempts: int = 1) -> str:
+    def _docker_build(self, context: Path, attempts: int = 1, retry_file: str = "Dockerfile") -> str:
         """Builds the image under its tag, trying again up to `attempts` times, each retry after its wait in
-        BUILD_RETRY_SECONDS, and returns that tag. The last failure is the one reported, with the first error
-        the build printed. Output is not quieted, because --quiet would hide the step output that holds it."""
+        BUILD_RETRY_SECONDS and from `retry_file` in the context, and returns that tag. The last failure is
+        the one reported, with the first error the build printed. Output is not quieted, because --quiet would
+        hide the step output that holds it."""
         tag = self._image_tag()
         if tag in self._failed_builds:
             raise self._failed_builds[tag]
@@ -398,6 +408,7 @@ class DockerRunner:
         for attempt in range(attempts):
             if attempt:
                 time.sleep(BUILD_RETRY_SECONDS[attempt - 1])
+                command = ["docker", "build", "--tag", tag, "--file", str(context / retry_file), str(context)]
             with _docker_must_run():
                 build = subprocess.run(command, capture_output=True)
             if build.returncode == 0:
@@ -466,24 +477,27 @@ def _compile_failure(finished: "_Finished") -> str:
 
 def _build_failure(output: bytes) -> str:
     """Why a failed image build failed: the kit script's own `spec-ledger:` line, or else the first error the
-    build printed, such as Gradle's 'What went wrong' or a 'Could not' message, which BuildKit may prefix with
-    its step. Falls back to the last line, which is Docker's generic 'failed to solve' summary."""
-    text = TERMINAL_COLOR.sub("", output.decode(errors="replace"))
+    build printed, such as Gradle's 'What went wrong' or a 'Could not' message. Falls back to the last line,
+    which is Docker's generic 'failed to solve' summary."""
+    text = BUILD_STEP.sub("", TERMINAL_COLOR.sub("", output.decode(errors="replace")))
     marks = ("What went wrong", "error:", "Could not ")
     return _failure_reason(text, lambda line: any(mark in line for mark in marks)) or _last_line(output)
 
 
 def _failure_reason(text: str, is_error: Callable[[str], bool]) -> str:
-    """The message on a kit script's `spec-ledger:` line, or else the first error line with the line after it.
-    Empty when there is neither."""
-    lines = text.splitlines()
+    """The message on a kit script's `spec-ledger:` line, or else the first error line with the line after it,
+    or with its whole block when Gradle printed it. Empty when there is neither."""
+    lines = [line.strip() for line in text.splitlines()]
     for line in lines:
-        found = KIT_MESSAGE.fullmatch(line.strip())
+        found = KIT_MESSAGE.fullmatch(line)
         if found:
             return found.group(1).strip()
     for index, line in enumerate(lines):
         if is_error(line):
-            return " ".join(part.strip() for part in lines[index : index + 2] if part.strip())
+            if "What went wrong" in line:
+                # Gradle nests the cause in the last lines of the block, which a blank line ends.
+                return " ".join(takewhile(bool, lines[index:]))
+            return " ".join(part for part in lines[index : index + 2] if part)
     return ""
 
 

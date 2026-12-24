@@ -260,6 +260,28 @@ def test_a_kit_build_waits_before_each_retry_and_no_longer(jvm_project, monkeypa
     assert waits == list(BUILD_RETRY_SECONDS)
 
 
+def test_a_kit_image_build_fetches_from_the_mirror_only_when_tried_again(jvm_project, monkeypatch):
+    (jvm_project / "build.gradle.kts").write_text("plugins { java }\n", encoding="utf-8")
+    recipes = []
+
+    def run(command, **kwargs):
+        if command[:2] != ["docker", "build"]:
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+        context = Path(command[-1])
+        recipe = Path(command[command.index("--file") + 1]) if "--file" in command else context / "Dockerfile"
+        recipes.append(recipe.read_text(encoding="utf-8"))
+        assert (context / "kit" / "central-mirror.gradle").is_file()
+        return subprocess.CompletedProcess(command, 1 if len(recipes) == 1 else 0, b"", b"refused\n")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(docker_runner, "time", SimpleNamespace(sleep=lambda seconds: None))
+
+    with DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit()) as runner:
+        runner.environment_hash()
+
+    assert ["central-mirror.gradle" in recipe for recipe in recipes] == [False, True]
+
+
 def test_a_kit_build_that_keeps_failing_reports_its_last_error(jvm_project, monkeypatch):
     fake_build(monkeypatch, iter([(1, b"", b"first\n")] * KIT_BUILD_ATTEMPTS))
     runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
@@ -268,18 +290,36 @@ def test_a_kit_build_that_keeps_failing_reports_its_last_error(jvm_project, monk
         runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
 
 
-def test_a_kit_build_failure_reports_the_first_gradle_error_not_docker_summary(jvm_project, monkeypatch):
-    step_output = (
-        b"#9 12.1 > Task :compileKotlin FAILED\n"
-        b"#9 12.2 * What went wrong:\n"
-        b"#9 12.2 Could not resolve org.example:lib:1.0.\n"
-    )
-    summary = b"ERROR: failed to build: failed to solve: process exit code: 1\n"
-    fake_build(monkeypatch, iter([(1, b"", step_output + summary)] * KIT_BUILD_ATTEMPTS))
+GRADLE_FAILURE = """\
+> Task :compileKotlin FAILED
+
+FAILURE: Build failed with an exception.
+
+* What went wrong:
+A problem occurred configuring root project 'shop'.
+> Could not resolve all artifacts for configuration 'classpath'.
+   > Could not GET 'https://repo.example.org/lib.pom'. Received status code 429 from server
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+"""
+
+
+@pytest.mark.parametrize("prefix", ["", "#9 12.2 "], ids=["legacy-builder", "buildkit"])
+def test_a_kit_build_failure_reports_gradles_whole_error_not_docker_summary(jvm_project, monkeypatch, prefix):
+    step_output = "".join(f"{prefix}{line}\n" for line in GRADLE_FAILURE.splitlines())
+    summary = "ERROR: failed to build: failed to solve: process exit code: 1\n"
+    fake_build(monkeypatch, iter([(1, b"", (step_output + summary).encode())]))
     runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
 
-    with runner, pytest.raises(CannotStart, match="the image did not build: .*Could not resolve org.example"):
-        runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
+    with runner, pytest.raises(CannotStart) as raised:
+        runner._docker_build(jvm_project)
+
+    assert str(raised.value) == (
+        "the image did not build: * What went wrong: A problem occurred configuring root project 'shop'. "
+        "> Could not resolve all artifacts for configuration 'classpath'. "
+        "> Could not GET 'https://repo.example.org/lib.pom'. Received status code 429 from server"
+    )
 
 
 @pytest.mark.parametrize(

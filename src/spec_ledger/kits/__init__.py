@@ -71,6 +71,9 @@ class Kit:
     # A command run in the image build with the network, before any project file is copied in, to install what
     # the kit's `build` and `compile` need. It finds the kit's files in /opt/spec-ledger/kit.
     tools: str = ""
+    # A command run before `build` when a failed image build is tried again, such as one that adds a mirror.
+    # It finds the kit's files in /opt/spec-ledger/kit.
+    build_retry: str = ""
     # The language as a person names it (`C++`), in doctor's checks. The kit's name when the kit gives none.
     label: str = ""
     # Files that mark the kit as used in a project before it has sources (`go.mod`), matched by name in any

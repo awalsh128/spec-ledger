@@ -256,7 +256,10 @@ proxy variables blanked. It mounts the run copy and the kit read-only at `/run/s
 `/run/spec-ledger/kit`. The limits come from `Limits` in `config.py`: 5 seconds per case, 60 per process, 512
 MB. The compile step gets the same isolation with its own writable working directory and cache, 2048 MB, and a
 600-second limit of its own, because a cold Gradle build is slower than a case. A kit build (the image with
-its dependencies) is tried up to three times, because its downloads fail now and then.
+its dependencies) is tried up to three times, because its downloads fail now and then. A kit's `build_retry`
+command runs first in each retry. The JVM kits use it to read Maven Central's files from Google's copy
+(`central-mirror.gradle`), because Maven Central answers 429 to some shared addresses, such as GitHub's
+runners.
 
 **Language kits.** A kit is a directory holding a `kit.toml` and an adapter. `kits/__init__.py` requires six
 fields and rejects unknown ones: `name`, `extensions`, `source_roots`, `build`, `run`, `artefact`. The Python
@@ -272,16 +275,17 @@ digest), `types` (how drafts write each annotation) and `dependency_files` (see 
 above). The core reads `name`, `extensions`, `run`, `image`, `build` (only for kits with `dependency_files`),
 the kit's directory and these fields. `artefact` and `source_roots` are validated and stored but not read:
 source roots come from the config. The Python kit's dependency install still runs in
-`docker_runner._build_image`. The JVM kits add five optional fields: `compile` (the compile step's command),
+`docker_runner._build_image`. The JVM kits add six optional fields: `compile` (the compile step's command),
 `compile_cache` (a directory the compile writes to, copied from the image), `environment` (variables set in
 the image and in the compile container), `facade_suffix` (the suffix on a file's class name, `Kt` for Kotlin)
-and `refuse_overloads` (drafting refuses a name defined twice in a file). `async_functions` makes drafting
-read async functions, for a kit whose adapter awaits them (Python). The C++ kit adds `build_file` (the file
-that must be in the project's top folder for `dependency_files` and `build` to apply) and `tools` (a command
-run in the image build before any project file is copied in). Every kit may set `label` (the language as
-`doctor` names it; the kit's `name` without one) and `project_files` (files that mark the kit as used before
-the project has sources, such as `go.mod`). A `dependency_files` pattern that starts with `**/` applies in
-every folder except installed packages and generated build folders.
+`refuse_overloads` (drafting refuses a name defined twice in a file) and `build_retry` (a command run before
+`build` when a failed image build is tried again). `async_functions` makes drafting read async functions, for
+a kit whose adapter awaits them (Python). The C++ kit adds `build_file` (the file that must be in the
+project's top folder for `dependency_files` and `build` to apply) and `tools` (a command run in the image
+build before any project file is copied in). Every kit may set `label` (the language as `doctor` names it; the
+kit's `name` without one) and `project_files` (files that mark the kit as used before the project has sources,
+such as `go.mod`). A `dependency_files` pattern that starts with `**/` applies in every folder except
+installed packages and generated build folders.
 
 **The wire.** The core sends one JSON request per line on the container's stdin, `{"id", "call", "inputs"}`.
 The adapter first writes `{"started": true}`, then one reply per request, `{"id", "outcome", ...}`, plus

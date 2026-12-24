@@ -6,23 +6,10 @@ How to start using Spec Ledger, and how to add it to a project that already has 
 > and command names and file formats may change.
 
 > [!TIP] New here? Start with the [walkthrough](../demo/README.md): one small project from spec to answered
-> question, with no agent and no sign-in. It needs a clone of this repository, uv and Docker.
+> question, with no agent and no sign-in. It needs a clone of this repository, uv and Docker. The
+> [FAQ](faq.md) says when Spec Ledger is the right tool and when another one is.
 
-> [!TIP] To see when Spec Ledger is the right tool and when another one is, read the [FAQ](faq.md).
-
-## Contents
-
-1. 🧰 [What you need](#-what-you-need)
-2. 📦 [Install](#-install)
-3. 🚀 [The quick way: `spec-ledger start`](#-the-quick-way-spec-ledger-start)
-4. 🧩 [Add it to an existing project](#-add-it-to-an-existing-project)
-5. 📚 [Spec Kit and OpenSpec](#-spec-kit-and-openspec)
-6. 🔁 [The daily loop](#-the-daily-loop)
-7. 🚦 [Statuses and exit codes](#-statuses-and-exit-codes)
-8. 🤖 [Using it in CI](#-using-it-in-ci)
-9. 🚧 [Limits](#-limits)
-
-### 🔤 Words used here
+## 🔤 Words used here
 
 | Word               | Means                                                                                                  |
 | ------------------ | ------------------------------------------------------------------------------------------------------ |
@@ -36,21 +23,23 @@ How to start using Spec Ledger, and how to add it to a project that already has 
 | Configuration file | `spec-ledger.yaml`, which names your specs and source folders                                          |
 | State folder       | `.spec-ledger/`, which holds what the tool can rebuild, and open questions. Git ignores it             |
 
-### 🧭 Find it fast
+## 🧭 Find it fast
 
 | I want to                                   | Go to                                                                                                          |
 | ------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | Check my machine has what it needs          | [What you need](#-what-you-need) (`spec-ledger doctor`)                                                        |
+| Install it                                  | [Install](#-install)                                                                                           |
 | Set up a project with the fewest steps      | [The quick way](#-the-quick-way-spec-ledger-start)                                                             |
 | Write `spec-ledger.yaml`                    | [1. Write the configuration](#1-write-the-configuration)                                                       |
 | Turn spec text into clauses                 | [2. Read the spec](#2-read-the-spec), [3. Create the ledger](#3-create-the-ledger)                             |
 | Point a clause at my function               | [4. Bind a clause](#4-bind-a-clause-to-an-existing-function), [5. Confirm the binding](#5-confirm-the-binding) |
 | Know which files to commit                  | [6. Check, and commit](#6-check-and-commit)                                                                    |
-| Use a Spec Kit or OpenSpec spec             | [Spec Kit and OpenSpec](#-spec-kit-and-openspec)                                                               |
 | Find where my spec is ambiguous, and answer | [Search, questions and answers](#-search-questions-and-answers)                                                |
-| Understand a status or a non-zero exit      | [Statuses and exit codes](#-statuses-and-exit-codes)                                                           |
-| Gate a pull request on it                   | [Using it in CI](#-using-it-in-ci)                                                                             |
 | Clear a recorded failure                    | [The failures file](#the-failures-file)                                                                        |
+| Know what each command does                 | [The daily loop](#-the-daily-loop)                                                                             |
+| Use a Spec Kit or OpenSpec spec             | [Spec Kit and OpenSpec](#-spec-kit-and-openspec)                                                               |
+| Gate a pull request on it                   | [Using it in CI](#-using-it-in-ci)                                                                             |
+| Understand a status or a non-zero exit      | [Statuses and exit codes](#-statuses-and-exit-codes)                                                           |
 | Rename or move a spec                       | [Renaming or moving a spec](#renaming-or-moving-a-spec)                                                        |
 | Resolve a merge conflict in a ledger        | [Resolving a ledger or failures-file conflict](#resolving-a-ledger-or-failures-file-conflict)                  |
 | Sign in for the live search                 | [The live search](#the-live-search)                                                                            |
@@ -90,12 +79,7 @@ To run it from inside another project, install it as a tool, which puts `spec-le
 
 ```sh
 uv tool install --from /path/to/spec-ledger spec-ledger
-```
-
-To use it [in your editor](#in-your-editor) too, install it with the language server:
-
-```sh
-uv tool install --from /path/to/spec-ledger 'spec-ledger[lsp]'
+uv tool install --from /path/to/spec-ledger 'spec-ledger[lsp]' # instead, to use it in your editor too
 ```
 
 The rest of this guide writes `spec-ledger`. From a clone without installing, write
@@ -133,8 +117,8 @@ spec-ledger start
 > runs `check` and prints `{"ok": ..., "steps": [{"name", "status"}], "results": {...}}`, plus `doctor_checks`
 > with each fix when `doctor` blocks. Like `check`, it exits 1 when a clause failed or a failure is
 > outstanding; `ok` means the steps ran and nothing failed, not that every clause is verified (read `results`,
-> or run `report`). It never accepts a clause, binds, confirms, adds an example or answers, and no flag makes
-> it. Without `--yes`, `--json` refuses to write a configuration.
+> or run `report`). No flag makes it do what `start` leaves to you. Without `--yes`, `--json` refuses to write
+> a configuration.
 
 > [!TIP] 🤖 To have your coding agent do the setup, tell it: _Read
 > https://github.com/awalsh128/spec-ledger/blob/main/docs/agent-setup.md and set up spec-ledger in this
@@ -162,8 +146,7 @@ spec-ledger init --detect
 ```
 
 `--detect` prints what it found, shows the file it would write and the specs it matches, and asks before
-writing (`--yes` skips the question). It writes nothing if a file already exists. `--spec` and `--source`
-replace the part you name.
+writing (`--yes` skips the question). `--spec` and `--source` replace the part you name.
 
 | It looks for         | Where                                                                                                                                             |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -183,10 +166,11 @@ Or write it yourself:
 spec-ledger init --spec '.kiro/specs/*/requirements.md' --source src
 ```
 
-This writes `spec-ledger.yaml` and prints a line to add to your coding agent's instructions: _Read the ledger
-file (\*.ledger.yaml) beside each spec. Do not edit a spec, its ledger or its failures file._ `init` does not
-edit those instructions; you do. `--spec` and `--source` can each be given more than once. `init` refuses to
-replace an existing file.
+This writes `spec-ledger.yaml` and prints a line to add to your coding agent's instructions yourself: _Read
+the ledger file (\*.ledger.yaml) beside each spec. Do not edit a spec, its ledger or its failures file._
+`--spec` and `--source` can each be given more than once. Either way, `init` never replaces an existing file,
+and it checks the patterns and folders first: a pattern that matches nothing, or a source that is not a folder
+inside the project, prints the error, exits 1 and leaves no file.
 
 The file is plain YAML. Edit it by hand for anything `init` does not take:
 
@@ -213,24 +197,15 @@ Rules that the loader enforces, each with the error you would see:
 - A pattern that matches nothing is an error (`nothing matches ...`), and so is a plain path that is not a
   file (`no such file`). A pattern must be relative.
 - A pattern skips `.git`, `.venv`, `node_modules`, `.spec-ledger`, and any file ending `.ledger.yaml`,
-  `.failures.yaml` or `spec-ledger.yaml`. A plain path is never skipped.
+  `.failures.yaml` or `spec-ledger.yaml`. A plain path is never skipped. `specs/*/*.md` would also pick up
+  Spec Kit's `plan.md` and `tasks.md`, so name the file.
 - Two specs that differ only in their extension, such as `a.md` and `a.txt`, would share one ledger and are an
   error.
-- Any key other than `specs`, `source_roots`, `limits`, `cmake` and `sampler` is an error, and a limit must be
-  a whole number of at least 1.
-- `sampler` takes only `agent` and `model`, so a project cannot choose the image or command your sign-in goes
-  to.
+- Any other key is an error, in `sampler` too, so a project cannot choose the image or command your sign-in
+  goes to. A limit must be a whole number of at least 1.
 
 A folder that a command cannot read while it looks through the project, such as one without permission, is
 skipped: one line on stderr names it, and the exit code does not change.
-
-Spec Kit and OpenSpec layouts use the same config; [Spec Kit and OpenSpec](#-spec-kit-and-openspec) shows how
-their files are read. A pattern like `specs/*/*.md` would also pick up Spec Kit's `plan.md` and `tasks.md`, so
-name the file.
-
-`init` checks the `--spec` patterns and the `--source` folders before it writes anything, so a pattern that
-matches nothing, or a source that is not a folder inside the project, prints the error, exits 1 and leaves no
-file; run it again with the corrected value.
 
 ### 2. Read the spec
 
@@ -243,8 +218,7 @@ each paragraph outside a list, with its line, heading path and an anchor to past
 the blocks it skipped. On the invoice spec: 64 proposed clauses and 24 skipped blocks (headings; the design
 also skips code blocks, tables, quotes and front matter).
 
-Things to know about how it reads existing Markdown
-([design: reading a spec](design.md#reading-a-spec-into-clauses)):
+How it reads existing Markdown ([design](design.md#reading-a-spec-into-clauses)), which it never writes to:
 
 - **Nested headings** become the clause's heading path, for example
   `Requirements Document > Requirements > Requirement 2 > Acceptance Criteria`. The path is part of the
@@ -256,15 +230,12 @@ Things to know about how it reads existing Markdown
   so specs in different folders can share a name, such as `spec.md`.
 - **One block is one clause.** A sentence that holds two rules, a rule spread over several blocks and a rule
   inside a table are not split for you. Edit the proposal when you accept it.
-- The tool never writes to the Markdown file.
 
 ### 3. Create the ledger
 
-Each spec has a ledger beside it: `requirements.md` has `requirements.ledger.yaml`. It holds the four record
-types you write: clauses, examples, invariants and decisions. Until it exists, `check` and `report` each print
-a line saying `no ledger beside it yet` for that spec.
-
-There are two ways to get clauses in. Use the page, or write the file.
+Each spec has a ledger beside it: `requirements.md` has `requirements.ledger.yaml`. Until it exists, `check`
+and `report` each print a line saying `no ledger beside it yet` for that spec. Create it on the page, or write
+the file.
 
 **On the page.** `spec-ledger review` prints a URL with a one-time token; open it, go to **Clauses**, edit the
 proposal if needed and press **Accept**. The page creates the ledger and appends the clause with the next id.
@@ -284,18 +255,7 @@ clauses:
     text:
       WHEN a file contains the text "invoice", "receipt", "tax invoice", or "bill" (case-insensitive), THE
       Invoice Detector SHALL flag it as an invoice
-    anchor:
-      {
-        file: requirements.md,
-        headings:
-          [
-            Requirements Document - Invoice Extraction System,
-            Requirements,
-            Requirement 1,
-            Acceptance Criteria,
-          ],
-        hash: 33a470ae...,
-      }
+    anchor: { file: requirements.md, headings: [..., Acceptance Criteria], hash: 33a470ae... }
     binding:
       call: invoices.extract:is_invoice
       inputs: { text: { type: str } }
@@ -331,7 +291,7 @@ Rules for the file, from the loader and [design: record formats](design.md#recor
 - Ids are unique per ledger and are never reused. Two examples with the same `given` and different `expect`
   are a record error.
 - Invariants have no editor: you write them in this file. Examples you can write here or
-  [add on the page](#add-an-example-on-the-page), which cannot change one once it is written.
+  [add on the page](#add-an-example-on-the-page), which cannot change or remove one once it is written.
 
 ### 4. Bind a clause to an existing function
 
@@ -358,20 +318,18 @@ the clause and complete it. It looks for `module.path` under each source root, a
 with no hint, or a type outside the table below, is drafted as `{ type: TODO }`; replace it.
 
 On the review page you can skip the pasting. A clause with no binding shows, in the Clauses view, up to five
-functions whose names or docstrings share words with the clause (found by reading the source as text, nothing
-is run). Each opens as a form drafted from the signature, with the type, range, values and places of every
-input, the name and type of every output, and the errors raised, all editable. **Save binding (unconfirmed)**
-writes it into the ledger, for a function in any of the six languages; it is replaceable until you press
-**Confirm binding**, and a confirmed binding is never replaced from the page. Saving never confirms anything,
-and a type left as `TODO` is refused.
+functions whose names or docstrings share words with the clause (found by reading the source as text). Each
+opens as a form drafted from the signature, for any of the six languages, with every input's type, range,
+values and places, every output's name and type, and the errors raised, all editable. **Save binding
+(unconfirmed)** writes it into the ledger and refuses a type left as `TODO`. You can replace it until you
+press **Confirm binding**; the page never replaces a confirmed one.
 
 You complete three things the hints do not give: the **input domain** (`min`, `max`, `values`), which stops
 probes using inputs the spec never meant; a **name for each output field** (the draft says `result`); and the
 **errors** your function may raise on purpose, matched by exception class name.
 
-How a call works: the function is called with the inputs as keyword arguments. It returns a mapping or
-dataclass holding the output fields, or a single value when the binding declares one output (a binding naming
-one output `flagged`, for a function returning a plain `bool`, ran correctly).
+The function is called with the inputs as keyword arguments. It returns a mapping or dataclass holding the
+output fields, or a single value when the binding declares one output.
 
 | Type        | Written as                                | Python value                                      |
 | ----------- | ----------------------------------------- | ------------------------------------------------- |
@@ -387,8 +345,8 @@ one output `flagged`, for a function returning a plain `bool`, ran correctly).
 | Record      | `{ type: record, fields: { x: <type> } }` | `dict`                                            |
 | Optional    | `{ type: optional, of: <type> }`          | the value, or `None` for `null` or an empty value |
 
-Several clauses can share one binding: one holds it, the others write `binding: c1` (the id of the clause that
-holds it).
+Several clauses can share one binding: one holds it, and the others write its clause's id, as in
+`binding: c1`.
 
 ### 5. Confirm the binding
 
@@ -402,25 +360,22 @@ the same `confirmed:` line under the binding:
   `c1: confirmed: <hash>`. Paste the hash as `confirmed: <hash>` inside the binding. Any later edit to the
   binding changes the hash and needs confirming again.
 
-> [!CAUTION] [Design](design.md#cli-and-review-page) calls the page a speed bump rather than a guarantee: a
-> `confirmed` hash is just text in a file, and nothing proves who wrote it. Review the ledger in your diff.
+> [!CAUTION] A `confirmed` hash is just text in a file, and nothing proves who wrote it: the page is
+> [a speed bump](design.md#cli-and-review-page), not a guarantee. Review the ledger in your diff.
 
 ### Add an example on the page
 
-A clause with a binding shows **Add an example** in the Clauses view. The boxes come from the binding: one per
-input, one per output, and a box for an expected error when the binding lists some. Every box starts empty,
-and the page never fills one from what your code returns. Type what goes in and what you expect to come out,
-then **Write the example, then run it**. The example is written to the ledger exactly as typed
-(`source: human`) before your code runs, and the page then says `pass` or `fail` for it. Each drawn form can
-be submitted once, so a reload or a double click does not write the example twice. Values outside the
-binding's types or ranges, blank or missing outputs, and an error the binding does not list are refused and
-nothing is written. If the binding is not confirmed yet, or Docker is not running, the example is saved and
-the page says it was not run.
-
-> [!WARNING] A wrong expectation stays wrong in the ledger: you fix it by editing the file.
+A clause with a binding shows **Add an example** in the Clauses view, with one box per input, one per output,
+and one for an expected error when the binding lists some. Every box starts empty, and the page never fills
+one from what your code returns. Type what goes in and what you expect to come out, then **Write the example,
+then run it**. The example is written to the ledger exactly as typed (`source: human`) before your code runs,
+and the page then says `pass` or `fail` for it. A form can be submitted once, so a reload or a double click
+does not write the example twice. Values outside the binding's types or ranges, blank or missing outputs, and
+an error the binding does not list are refused and nothing is written. If the binding is not confirmed yet, or
+Docker is not running, the example is saved and the page says it was not run.
 
 > [!NOTE] That `pass` is not a status: `report` and the Ledger view still give the clause's status, with its
-> evidence and code hash.
+> evidence and code hash. A wrong expectation stays in the ledger until you edit the file.
 
 ### 6. Check, and commit
 
@@ -439,11 +394,11 @@ binding:
 .kiro/specs/invoice-extractor/requirements.md c3: not checked  no binding
 ```
 
-In this run the first invariant, `len(vendor) <= len(name)`, was wrong, not the code: `'ß'.title()` is `'Ss'`,
-which is longer. That is the kind of thing to expect from a first run on existing code: either the code or
-your reading of the spec is off. The failure was recorded (see [failures](#the-failures-file)); after the
-invariant was changed to `len(vendor) <= 2 * len(name)`, the next `check` passed and the clause read
-`property-checked`.
+Here the invariant, `len(vendor) <= len(name)`, was wrong, not the code: `'ß'.title()` is `'Ss'`, which is
+longer. Expect this from a first run on existing code: either the code or your reading of the spec is off. The
+failure was recorded (see [failures](#the-failures-file)). After the invariant was changed to
+`len(vendor) <= 2 * len(name)`, the next `check` passed, the clause read `property-checked` and the failures
+file went back to `failures: []`.
 
 **What to commit.**
 
@@ -480,22 +435,23 @@ last commit. That is its git check, and it is why you commit these files.
     - Async code written for Trio, and async generators, need a wrapper.
   - **TypeScript:** runs on a Node 22 image, and the code must be erasable syntax only: no `enum`, `namespace`
     or parameter properties.
-  - **Java and Kotlin:** the project needs its Gradle wrapper (`gradlew`). The build runs only through it, so
-    without it the build step fails. A list is a `List` with an item type, such as `List<String>`. A record is
-    a Java `record` or a Kotlin `data class` whose fields have the names the binding gives them. A `Map`
-    parameter is not taken: a function with one is reported with a reason. The receiver of a Kotlin extension
-    function is its first input, named `$this$<function>` (`$this$shout` for `fun String.shout()`); examples
-    can use it, but invariants cannot refer to it yet. When the image build fails, it is tried again with
-    Maven Central's files read from
+  - **Java and Kotlin:** the project needs its Gradle wrapper (`gradlew`), the only way the build runs. A list
+    is a `List` with an item type, such as `List<String>`. A record is a Java `record` or a Kotlin
+    `data class` whose fields have the names the binding gives them. A function with a `Map` parameter is
+    reported with a reason. The receiver of a Kotlin extension function is its first input, named
+    `$this$<function>` (`$this$shout` for `fun String.shout()`); examples can use it, but invariants cannot
+    refer to it yet.
+
+    When the image build fails, it is tried again with Maven Central's files read from
     [Google's copy](https://maven-central.storage-download.googleapis.com/maven2/), because Maven Central
     refuses addresses that ask too often, such as shared CI runners. The check then prints a line that says
-    so, and later checks keep that image. It is built again, from Maven Central first, when a build file
-    changes or when a new spec-ledger release changes how the image is built. Until that check has run,
-    `report` says to run check after a changed build file, and still reads the results against the old image
-    after a new release. A project that declares `gradlePluginPortal()` itself gets no help from the retry for
-    plugin code: the portal redirects to Maven Central, and a refusal there is a failure, not a missing file.
-    To list the images built this way, and to remove them so that the next check asks Maven Central first
-    (until it runs, `report` says it cannot confirm the results):
+    so, and later checks keep that image until a build file changes, or a new spec-ledger release changes how
+    the image is built; it is then built again, from Maven Central first. Until that check has run, `report`
+    says to run check after a changed build file, and still reads the results against the old image after a
+    new release. A project that declares `gradlePluginPortal()` itself gets no help for plugin code: the
+    portal redirects to Maven Central, and a refusal there is a failure, not a missing file. To list these
+    images, and to remove them so that the next check asks Maven Central first (until it runs, `report` says
+    it cannot confirm the results):
 
     ```sh
     docker image ls --filter label=spec-ledger.retry
@@ -534,21 +490,16 @@ last commit. That is its git check, and it is why you commit these files.
 - 📥 **Importable code only** (Q-10), called with the value types above. Code that needs an object the binding
   cannot build, stored state, the clock, a file or a service needs a wrapper function in your repository that
   takes all of that as plain inputs, or its clauses stay `unchecked`. A rule about "now" needs the time as an
-  input. The container has no network and no host files.
-- 📁 **Only the source roots are copied** into the container. Code outside them is not there.
+  input. The container has no network, no host files and only the source roots.
 - 📦 **Dependencies** come from `uv.lock` if there is one (PyPI packages only; a git, URL or private-index
   package is refused), otherwise from `requirements*.txt` and `pyproject.toml` `dependencies`. `poetry.lock`
-  and `Pipfile.lock` are not read, and `check` says so. This was confirmed with a function that imports
-  `python-dateutil` declared in `pyproject.toml`: the image installed it and the example passed. The image is
-  built with network access once; your code then runs without it.
+  and `Pipfile.lock` are not read, and `check` says so.
 - Python versions other than 3.12 are not covered ([design, open points](design.md#other-points)).
 
 ## 📚 Spec Kit and OpenSpec
 
-Spec Kit and OpenSpec projects go through the same six steps. This section shows what differs. The reader is
-tested on [real public specs](../tests/fixtures/specs/README.md) of each. On 2026-12-06 each loop was also run
-by hand on one of them: md-fetch's `specs/006-thenewstack-provider/spec.md` and newsworker's
-`openspec/specs/cli/spec.md`.
+Spec Kit and OpenSpec projects use the same configuration and go through the same six steps. This section
+shows what differs. The reader is tested on [real public specs](../tests/fixtures/specs/README.md) of each.
 
 ### How their files are read
 
@@ -594,12 +545,8 @@ specs:
 
 ## 🔁 The daily loop
 
-```sh
-spec-ledger check        # run the examples and invariants, update the failures files
-spec-ledger report       # the trust status of every clause
-spec-ledger review       # answer questions, confirm changes
-spec-ledger search       # find where candidate implementations disagree
-```
+Run `check`, then `report`, then `review` to answer questions and confirm changes, and `search` to find new
+questions.
 
 | Command                                                          | Does                                                                                                                                                                                                                                                                                                                                                                                                                 | Docker                                      |
 | ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------- |
@@ -619,8 +566,8 @@ spec-ledger search       # find where candidate implementations disagree
 
 ### In your editor
 
-`spec-ledger lsp` shows what `report` knows inside an editor that speaks the Language Server Protocol. Install
-it with the `lsp` extra: `uv tool install --from . 'spec-ledger[lsp]'`. For each open spec it gives:
+`spec-ledger lsp` shows what `report` knows inside an editor that speaks the Language Server Protocol.
+[Install it](#-install) with the `lsp` extra. For each open spec it gives:
 
 - a status line above each clause, naming its status and the code hash, which opens the clause on the review
   page;
@@ -644,9 +591,8 @@ Each folder's README says which features that editor shows, and for most how to 
 not published yet: run `npm ci && npm run bundle && npm run package` in its folder, then install the `.vsix`
 with **Extensions: Install from VSIX...**.
 
-CI also builds a self-contained binary of spec-ledger for Linux and macOS on every change, kept as a workflow
-artifact; there is no release yet. [`packaging/`](../packaging) says how to build one and point an editor at
-it.
+CI also builds a self-contained binary for Linux and macOS on every change, kept as a workflow artifact; there
+is no release yet. [`packaging/`](../packaging) says how to build one and point an editor at it.
 
 ### 🔍 Search, questions and answers
 
@@ -674,8 +620,8 @@ The page does not show which reading your repository code follows, so the code d
 dismissed question can be asked again from the list of dismissed ones (**Ask again**). Answers are written to
 the ledger: review them in your diff and commit them. The command line cannot answer a question.
 
-The [walkthrough](../demo/README.md) shows a full answer with a scripted sampler instead of Claude. After the
-answer, `check` and `report` show the new example checked and the search as run before the records changed.
+After the answer, `check` and `report` show the new example checked and the search as run before the records
+changed. The [walkthrough](../demo/README.md) shows a full answer with a scripted sampler.
 
 ### When the spec or the code changes
 
@@ -695,15 +641,14 @@ new text and a **Confirm new text** button. Decisions made against the old text 
 holds"); an unticked one stops counting and is marked `stale: true`. Confirming rewrites the clause's `text`
 and anchor, and earlier passes become out of date, so run `check`.
 
-When a sentence is edited in place, the clause reads `orphaned`, not `source changed`, if other unmatched
-blocks share its headings. A block you discarded still counts as unmatched here (the matching reads the whole
-spec, not the proposals list), so discarding does not help; accepting the sibling blocks does, so an edit then
-reads as a change. The design lists "whether discarded blocks count as unmatched" as undecided
-([open points](design.md#open-until-the-build-needs-them)). An `orphaned` clause has no way back to its new
-text in Phase 1: confirm its removal, and the new block is proposed again.
+When a sentence is edited in place while other unmatched blocks share its headings, the clause reads
+`orphaned`. A block you discarded still counts as unmatched (the design
+[has not settled this](design.md#open-until-the-build-needs-them)), so discarding does not help; accepting the
+sibling blocks does. An `orphaned` clause has no way back to its new text in Phase 1: confirm its removal, and
+the new block is proposed again.
 
-A code change makes passes out of date (`changed: code`). The code hash covers the source roots and the
-dependency files. It does not cover files outside them.
+A change to the source roots or the dependency files makes passes out of date (`changed: code`). A change to
+files outside them does not.
 
 ### The failures file
 
@@ -711,8 +656,7 @@ A failure stays until it is cleared, even after you change the code, because a q
 `check` writes `<spec>.failures.yaml` with the clause, the checks that failed, the seeds and cases to replay,
 and the hashes it was recorded under. A name leaves the list when that check later passes (a property failure
 also needs every stored case to pass again); a flaky one needs twenty passes in a row
-([design: trust status](design.md#trust-status)). The invoice example above shows the whole cycle: failed,
-edited, passed, and the file back to `failures: []`.
+([design: trust status](design.md#trust-status)).
 
 > [!IMPORTANT] Deleting a failing check does not clear it. The clause stays `failing` until you confirm on the
 > page's **Ledger** view that it was meant to go. The same applies to a removed or orphaned clause with a
@@ -731,17 +675,14 @@ git mv docs/a.ledger.yaml docs/b.ledger.yaml
 git mv docs/a.failures.yaml docs/b.failures.yaml   # when there is one
 ```
 
-If you move only the spec, `report` and `check` say so and exit 1, and the review page and the editor show the
-same error. Each ledger or failures file that belongs to no configured spec is an error. When its clauses are
-found in a spec that has no ledger of its own, the error names that spec and the `git mv` to run. A
-configuration entry naming the old file fails to load, and the error names the new file. A failures file left
-behind is never cleared by the move: the page refuses to confirm its failures away and names where the file
-goes. The `file` in each clause's anchor keeps the old name; nothing reads it.
+A ledger or failures file that belongs to no configured spec is an error: `report` and `check` exit 1, and the
+review page and the editor show it too. When its clauses are found in a spec that has no ledger of its own,
+the error names that spec and the `git mv` to run. A configuration entry naming the old file fails to load,
+and the error names the new file. The page refuses to confirm away the failures in a file left behind, and
+names where the file goes. The `file` in each clause's anchor keeps the old name; nothing reads it.
 
-> [!IMPORTANT] Removing a spec from the configuration now also needs its ledger and failures file deleted. A
-> ledger or failures file that belongs to no configured spec is an error, and `report` and `check` exit 1
-> until it is moved or deleted. Remove the entry first, confirm any failure still listed on the page's
-> **Ledger** view, then delete both files.
+> [!IMPORTANT] To remove a spec, remove its configuration entry first, confirm any failure still listed on the
+> page's **Ledger** view, then delete its ledger and failures file.
 
 ### Resolving a ledger or failures-file conflict
 
@@ -797,9 +738,8 @@ oracle can produce them; the model never marks a clause verified.
 | `start`                                          | `doctor` blocks, or the page cannot start. With `--yes` or `--json`, also when the configuration is not written, or for any reason `check` exits 1                                                                                                                                                                                                                                                                                                    |
 | `sign-in`                                        | The image cannot be built, or the configuration cannot be read                                                                                                                                                                                                                                                                                                                                                                                        |
 
-> [!NOTE] `report` exited 0 for `unchecked` and for `orphaned` with no failure (both seen). By the design it
-> also exits 0 for `ambiguous` and for `source changed` with no failure
-> ([design](design.md#cli-and-review-page): treating other statuses as failures "belongs to later work").
+> [!NOTE] `report` exits 0 for `unchecked`, `ambiguous`, and for `orphaned` and `source changed` with no
+> failure. Treating them as failures [is later work](design.md#cli-and-review-page).
 
 ## 🤖 Using it in CI
 
@@ -809,31 +749,25 @@ In any other CI, run `spec-ledger check`.
 
 What to know before you gate on it:
 
-- 🐳 **Docker down fails the run.** With the Docker daemon unreachable (tested with `DOCKER_HOST` set to a
-  missing socket), `check` and `report` print one `cannot run checks: ...` line, show each clause as
-  `unchecked`, and exit 1, so a gate on either command's exit code does not pass without having checked
-  anything. `check` and `report --fresh` also exit 1 when the daemon answers but, for a language with
-  something to check, the image or the project's own code cannot be built (a compile error in Go, C++, Java or
-  Kotlin, or a Go project with no `go.mod`), even when another language passes. They print one line for each
-  such language, and name it unless Python is the only one with something to check. The image of a language
-  that no clause needs is not asked for. A container that does not start leaves its clause `not checked`, and
-  only `check --strict` fails for it. A plain `report` only asks the daemon and never builds the image: it
-  looks up the image `check` built for the current dependency files, and when there is none a clause with
-  stored evidence says that it cannot be confirmed as current and that you should run `check`. So in that case
-  it still exits 0 with the clauses `unchecked`; a recorded failure still reads `failing` and exits 1. Gate on
-  `check` or `report --fresh`, not on a plain `report`. A project where no clause has a confirmed, runnable
-  binding and something to run needs no Docker and is unaffected.
-- 📭 **A project with no ledgers exits 0.** `report` prints an unchecked line for each spec with no ledger, or
-  a ledger with no accepted clause, and exits 0, so a gate on `report` passes with nothing checked. Use
-  `check --strict`, which exits 1 when there is no clause to check.
+- 🐳 **A run that could not check fails.** With the Docker daemon unreachable, `check` and `report` print one
+  `cannot run checks: ...` line, show each clause as `unchecked`, and exit 1. `check` and `report --fresh`
+  also exit 1 when, for a language with something to check, the image or the project's own code cannot be
+  built (a compile error in Go, C++, Java or Kotlin, or a Go project with no `go.mod`), even when another
+  language passes. They print one line for each such language, and name it unless Python is the only one with
+  something to check. A container that does not start leaves its clause `not checked`, and only
+  `check --strict` fails for it. The image of a language that no clause needs is not asked for, and a project
+  where no clause has a confirmed, runnable binding and something to run needs no Docker.
+- 📄 **Gate on `check` or `report --fresh`, not on a plain `report`**, which only asks the daemon and never
+  builds an image. When `check` has built none for the current dependency files, a clause with stored evidence
+  says to run `check`, and the exit code is still 0 unless a failure is recorded.
+- 📭 **A project with no ledgers exits 0**, and so does a ledger with no accepted clause: `check` and `report`
+  print an unchecked line for each such spec. `check --strict` exits 1 when there is no clause to check.
 - 🔒 **`check --strict`** also fails for a clause with no binding or an unchecked output field, which you may
-  have on purpose while adopting the tool. Use it as the gate once every clause you keep is bound; until then
-  gate on `check` alone.
-- Commit the failures files. A fresh clone with no failures file reads as no failures
-  ([design, open points](design.md#open-until-the-build-needs-them)), and a failure you never committed can be
-  removed unnoticed.
-- A fresh clone has no `.spec-ledger/`, so open questions and stored evidence are gone: `check` first, then
-  `report`. Only the search line shows that a search is missing, and `report` does not fail on it.
+  have on purpose while adopting the tool. Gate on `check` alone until every clause you keep is bound.
+- 🌱 **A fresh clone has only what you committed.** Without its failures file it reads as having no failures
+  ([design, open points](design.md#open-until-the-build-needs-them)), so commit those files. It has no
+  `.spec-ledger/`, so open questions and stored evidence are gone: `check` first, then `report`. Only the
+  search line shows that a search is missing, and `report` does not fail on it.
 
 ## 🚧 Limits
 
@@ -841,77 +775,56 @@ What to know before you gate on it:
   [roadmap](history/proposal.md).
 - 🐳 **Docker only.** Other container engines are not supported.
 - 🌐 **Six languages, and a closed set of value types**, each [with its limits](#what-can-be-bound).
-- 📚 **One block of a spec is one clause.** A rule in a table, two rules in a sentence and a rule across
-  blocks are not split for you. A root `SPEC.md` has not been run on a real project.
-- ✍️ **No editor for invariants.** You write them in the ledger file. The page can
-  [add an example](#add-an-example-on-the-page), but changing or removing one means editing the file.
+- 📚 **One block of a spec is one clause**, and [nothing is split for you](#2-read-the-spec). A root `SPEC.md`
+  has not been run on a real project.
+- ✍️ **No editor for invariants**, and the page can add an example but not change or remove one. Edit
+  [the ledger file](#3-create-the-ledger).
 - 🔍 **A search finds only what the sampled candidates disagree on.** When they all agree, no question is
   raised, and the clause can still read verified. The [trial results](history/side-by-side-results.md) show
   such agreement.
-- 👤 **Authorship is not established.** A decision, a `confirmed` hash and a ledger edit can be written by a
-  person or an agent with a shell, and the tool cannot tell. Read the diff of every ledger change; the
-  `[records not committed]` flag is the only mark.
+- 👤 **Authorship is not established.** An agent with a shell can write a decision, a `confirmed` hash or a
+  ledger edit, and the tool cannot tell. Read the diff of every ledger change; the `[records not committed]`
+  flag is the only mark.
 
 ### The live search
 
 `search` runs an agent CLI inside a container built from `node:22-slim`. The container gets an empty working
 directory: neither your repository nor your records are mounted.
 
-| Agent                        | `--agent`             | State                             |
-| ---------------------------- | --------------------- | --------------------------------- |
-| Claude Code `2.1.337`        | `claude`, the default | See the warning below             |
-| GitHub Copilot CLI `1.0.129` | `copilot`             | Not yet tried with a real account |
-| OpenAI Codex CLI `0.179.0`   | `codex`               | Not yet tried with a real account |
+| Agent                        | `--agent`             | What a result says about tools                                      | Because                                                        |
+| ---------------------------- | --------------------- | ------------------------------------------------------------------- | -------------------------------------------------------------- |
+| Claude Code `2.1.337`        | `claude`, the default | `tools: off as reported by the CLI`                                 | The session listed none                                        |
+| GitHub Copilot CLI `1.0.129` | `copilot`             | `tools: off as counted by the CLI`                                  | It counted none offered in any of its model calls              |
+| OpenAI Codex CLI `0.179.0`   | `codex`               | `tools: some offered by the CLI; none used, as reported by the CLI` | It cannot turn all of them off, but its output shows each call |
+
+Any candidate whose session used a tool is discarded. Samples are kept apart by agent, version, model and
+options, so changing any of them starts new sessions.
 
 Your sign-in is kept in a Docker volume, one for each agent (`spec-ledger-claude-login`), that you fill by
-signing in once inside the container; the tool never sees the credential. To set it up:
-
-```sh
-spec-ledger sign-in
-```
-
-This builds the image (it needs the network) and prints a command like the one below, with the tag filled in.
-It does not run it. Run it yourself, sign in, then run `search`:
+signing in once inside the container; the tool never sees the credential. `spec-ledger sign-in` builds the
+image (it needs the network) and prints a command like this one, with the tag filled in. Run it yourself, sign
+in, then run `search`:
 
 ```sh
 docker run --rm -it --volume spec-ledger-claude-login:/home/node/.claude spec-ledger-sampling:<tag> claude
 ```
 
-For Copilot, name the agent, and a model that your account offers:
+For Copilot or Codex, name the agent, and a model that your account or key can use:
 
 ```sh
-spec-ledger sign-in --agent copilot
+spec-ledger sign-in --agent copilot # or codex
 spec-ledger search --agent copilot --model MODEL
 ```
 
-The sign-in shows a code to enter on GitHub, then asks whether to save the token as plain text, because the
-container has no keychain. Say yes: the token stays in the Docker volume. A session mounts that volume
-read-only and copies only the file with the token, so your chats are not kept in it.
-
-For Codex, use an [OpenAI API key](https://platform.openai.com/api-keys), and a model that the key can use:
-
-```sh
-spec-ledger sign-in --agent codex
-spec-ledger search --agent codex --model MODEL
-```
-
-The printed command asks for the key and does not show it as you type. It does not check the key: a wrong one
-fails at the first search. The key stays in the Docker volume as plain text, in `auth.json`. API use is billed
-([prices](https://openai.com/api/pricing/)).
-
-Codex can also sign in with a ChatGPT plan. To do that, put `codex login --device-auth` in place of
-`save-api-key` at the end of the printed command. Read [OpenAI's terms](https://openai.com/policies/) first:
-the ones for personal accounts limit automated use.
-
-Each result says what it knows about tools. Any candidate whose session used one was discarded.
-
-| Agent              | The result says                                                     | Because                                                        |
-| ------------------ | ------------------------------------------------------------------- | -------------------------------------------------------------- |
-| Claude Code        | `tools: off as reported by the CLI`                                 | The session listed none                                        |
-| GitHub Copilot CLI | `tools: off as counted by the CLI`                                  | It counted none offered in any of its model calls              |
-| OpenAI Codex CLI   | `tools: some offered by the CLI; none used, as reported by the CLI` | It cannot turn all of them off, but its output shows each call |
-
-Samples are kept apart by agent, version, model and options, so changing any of them starts new sessions.
+- **Copilot:** the sign-in shows a code to enter on GitHub, then asks whether to save the token as plain text,
+  because the container has no keychain. Say yes: the token stays in the Docker volume. A session mounts that
+  volume read-only and copies only the file with the token, so your chats are not kept in it.
+- **Codex:** the printed command asks for an [OpenAI API key](https://platform.openai.com/api-keys) and does
+  not show it as you type. It does not check the key: a wrong one fails at the first search. The key stays in
+  the Docker volume as plain text, in `auth.json`. API use is billed
+  ([prices](https://openai.com/api/pricing/)). To sign in with a ChatGPT plan instead, put
+  `codex login --device-auth` in place of `save-api-key` at the end of the printed command. Read
+  [OpenAI's terms](https://openai.com/policies/) first: the ones for personal accounts limit automated use.
 
 With a `sampler` section in `spec-ledger.yaml`, `doctor` also reports whether the image and the login volume
 exist. Neither blocks, and it cannot tell whether the sign-in still works.
@@ -921,5 +834,4 @@ exist. Neither blocks, and it cannot tell whether the sign-in still works.
 > have not been run. An earlier throwaway test signed in and got answers once. Until someone runs it end to
 > end, treat this part as unconfirmed.
 
-If `search` stops at the sign-in message, run the command it prints. To see the rest of the loop without it,
-use the [walkthrough's](../demo/README.md) scripted sampler.
+To see the rest of the loop without a sign-in, use the [walkthrough's](../demo/README.md) scripted sampler.

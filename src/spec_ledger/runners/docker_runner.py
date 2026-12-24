@@ -108,9 +108,7 @@ class DockerRunner:
         """
         try:
             found = subprocess.run(
-                ["docker", "version", "--format", "{{.Server.Version}}"],
-                capture_output=True,
-                timeout=10,
+                ["docker", "version", "--format", "{{.Server.Version}}"], capture_output=True, timeout=10
             )
         except (OSError, subprocess.TimeoutExpired) as error:
             return f"Docker cannot be run: {error}"
@@ -193,12 +191,8 @@ class DockerRunner:
     def _read_environment(self) -> str:
         found = _inspect_image(self._built_image())
         if found.returncode != 0:
-            raise CannotStart(
-                f"the image cannot be inspected: {_last_line(found.stderr)}",
-            )
-        content = json.dumps(
-            [found.stdout.decode().strip(), self.config.limits.to_dict()],
-        )
+            raise CannotStart(f"the image cannot be inspected: {_last_line(found.stderr)}")
+        content = json.dumps([found.stdout.decode().strip(), self.config.limits.to_dict()])
         return hashlib.sha256(content.encode()).hexdigest()
 
     def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
@@ -246,16 +240,11 @@ class DockerRunner:
         if finished.stopped:
             return RunnerOutput((), finished.stopped)
         if not started and finished.status != 0:
-            raise CannotStart(
-                f"the container did not start: {_last_line(finished.stderr)}",
-            )
+            raise CannotStart(f"the container did not start: {_last_line(finished.stderr)}")
         if not started:
             return RunnerOutput(replies, "the runner did not report that it started")
         if finished.status != 0:
-            return RunnerOutput(
-                replies,
-                f"the process exited with status {finished.status}",
-            )
+            return RunnerOutput(replies, f"the process exited with status {finished.status}")
         for reply in replies:
             _raise_if_cannot_start(reply)
         return RunnerOutput(replies, None)
@@ -359,10 +348,7 @@ class DockerRunner:
 
         context = Path(self._workspace.name) / "image"
         context.mkdir()
-        (context / "requirements.txt").write_text(
-            "\n".join(requirements) + "\n",
-            encoding="utf-8",
-        )
+        (context / "requirements.txt").write_text("\n".join(requirements) + "\n", encoding="utf-8")
         (context / "Dockerfile").write_text(
             # The label makes any change to a dependency file install again instead of reusing a layer.
             f"FROM {self.base_image}\nLABEL spec-ledger.dependencies={self._dependency_hash}\n"
@@ -592,18 +578,12 @@ def _files_anywhere(project: Path, names: list[str]) -> set[Path]:
 
 def _hash_tree(directory: Path) -> str:
     """Of every file's path and contents."""
-    return _hash_files(
-        directory,
-        {path for path in directory.rglob("*") if path.is_file()},
-    )
+    return _hash_files(directory, {path for path in directory.rglob("*") if path.is_file()})
 
 
 def _hash_files(base: Path, files: set[Path]) -> str:
     entries = [
-        [
-            path.relative_to(base).as_posix(),
-            hashlib.sha256(path.read_bytes()).hexdigest(),
-        ]
+        [path.relative_to(base).as_posix(), hashlib.sha256(path.read_bytes()).hexdigest()]
         for path in sorted(files)
     ]
     return hashlib.sha256(json.dumps(entries).encode()).hexdigest()
@@ -640,20 +620,9 @@ def _locked_lines(project: Path) -> list[str]:
     """The runtime versions the lock pins, exported by uv without touching the network."""
     _refuse_other_sources(project)
     # --locked refuses a lock that no longer matches pyproject.toml.
-    command = [
-        "uv",
-        "export",
-        "--locked",
-        "--offline",
-        "--no-dev",
-        "--no-emit-project",
-        "--no-hashes",
-    ]
+    command = ["uv", "export", "--locked", "--offline", "--no-dev", "--no-emit-project", "--no-hashes"]
     try:
-        export = subprocess.run(
-            [*command, "--project", str(project)],
-            capture_output=True,
-        )
+        export = subprocess.run([*command, "--project", str(project)], capture_output=True)
     except OSError as error:
         raise CannotStart(f"uv.lock needs uv, which cannot be run: {error}") from error
     if export.returncode != 0:
@@ -670,9 +639,7 @@ def _refuse_other_sources(project: Path) -> None:
     for package in lock.get("package", []):
         source = package.get("source", {})
         if source.get("registry", PYPI) != PYPI or "git" in source or "url" in source:
-            raise CannotStart(
-                f"uv.lock: only packages from PyPI are supported, not {package.get('name')}",
-            )
+            raise CannotStart(f"uv.lock: only packages from PyPI are supported, not {package.get('name')}")
 
 
 def _installable(lines: list[str]) -> list[str]:
@@ -709,19 +676,9 @@ class _Finished:
     stopped: str | None  # why the process was killed
 
 
-def _run_capped(
-    command: list[str],
-    stdin: bytes,
-    seconds: int,
-    limit: int,
-) -> _Finished:
+def _run_capped(command: list[str], stdin: bytes, seconds: int, limit: int) -> _Finished:
     """Run with a time limit, keeping no more than `limit` bytes of either stream."""
-    process = subprocess.Popen(
-        command,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-    )
+    process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     kept = {"stdout": bytearray(), "stderr": bytearray()}
     stopped: list[str] = []
 
@@ -740,11 +697,7 @@ def _run_capped(
     readers = [threading.Thread(target=drain, args=(name,)) for name in kept]
     for reader in readers:
         reader.start()
-    timer = threading.Timer(
-        seconds,
-        stop,
-        args=("the process exceeded the time limit",),
-    )
+    timer = threading.Timer(seconds, stop, args=("the process exceeded the time limit",))
     timer.start()
     # Popen was asked for all three pipes, so none is None.
     assert process.stdin is not None and process.stdout is not None and process.stderr is not None

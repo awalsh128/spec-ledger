@@ -20,11 +20,7 @@ EDGE_SHARE = 0.2  # how often a bound or another telling value is chosen
 ALPHABET = "abcXYZ019 _-.,'\"\\/\t\néß漢é🙂"
 
 
-def generate_cases(
-    binding: Binding,
-    seed: int,
-    count: int = CASE_COUNT,
-) -> list[dict[str, object]]:
+def generate_cases(binding: Binding, seed: int, count: int = CASE_COUNT) -> list[dict[str, object]]:
     """Up to `count` distinct inputs; fewer when the domain does not hold that many."""
     source = random.Random(seed)
     cases: dict[str, dict] = {}
@@ -130,11 +126,9 @@ def _draw(value_type: ValueType, source: random.Random) -> Value:
             return "".join(source.choice(ALPHABET) for _ in range(source.choice((0, 1, 2, 3, 5, 8, 13, 40))))
         case "datetime":
             moment = datetime.datetime(2000, 1, 1) + datetime.timedelta(
-                seconds=source.randrange(-(10**9), 10**9),
+                seconds=source.randrange(-(10**9), 10**9)
             )
-            offset = datetime.timedelta(
-                minutes=source.choice((0, 60, -300, 330, 765, -720)),
-            )
+            offset = datetime.timedelta(minutes=source.choice((0, 60, -300, 330, 765, -720)))
             return moment.replace(tzinfo=datetime.timezone(offset))
         case "list":
             return [_draw(value_type.item_type, source) for _ in range(source.choice((0, 1, 2, 3, 5)))]

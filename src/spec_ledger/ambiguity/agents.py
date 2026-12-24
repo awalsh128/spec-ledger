@@ -66,9 +66,7 @@ class AgentSampler:
         """One session. Raises CannotStart when it fails, its log cannot be read, or it wrote too much."""
         if self._image is None:
             self._image = build_image(self._cli)
-        return self._cli.read(
-            run_session(self._cli, self._image, self._model, prompt, self._output_limit),
-        )
+        return self._cli.read(run_session(self._cli, self._image, self._model, prompt, self._output_limit))
 
 
 def _identity(cli: AgentCli, model: str) -> str:

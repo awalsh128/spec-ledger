@@ -164,10 +164,7 @@ def _sampling_agent(project: Path, probe: Probe, docker: Check) -> list[Check]:
     image = _exists(f"{cli.label} image", "image", cli.image, fix, probe, docker)
     if cli.caveat:
         image = replace(image, detail=f"{image.detail}; this agent is {cli.caveat}")
-    return [
-        image,
-        _exists(f"{cli.label} login volume", "volume", cli.login_volume, fix, probe, docker),
-    ]
+    return [image, _exists(f"{cli.label} login volume", "volume", cli.login_volume, fix, probe, docker)]
 
 
 def _exists(

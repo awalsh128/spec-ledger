@@ -126,50 +126,24 @@ def _check_spec(
         check = check_clause(ledger, clause.id, runner, rng)
         if any(i.clause == clause.id for i in ledger.invariants) and not errors:
             # Stored sequences first, then a full pass in the same run (Q-40).
-            replayed |= _replayed(
-                ledger,
-                clause.id,
-                entries.get(clause.id),
-                runner,
-                rng,
-            )
-            check = replace(
-                check,
-                properties=check_properties(ledger, clause.id, runner, rng=rng),
-            )
+            replayed |= _replayed(ledger, clause.id, entries.get(clause.id), runner, rng)
+            check = replace(check, properties=check_properties(ledger, clause.id, runner, rng=rng))
         checks.append(check)
     if not errors:
         try:
             _record(root, spec, ledger, checks, runners, started, replayed, clock)
         except (OSError, UnicodeDecodeError, FailuresError) as error:
-            checks.append(
-                ClauseCheck(
-                    "-",
-                    RECORD_ERROR,
-                    f"results could not be recorded: {error}",
-                ),
-            )
+            checks.append(ClauseCheck("-", RECORD_ERROR, f"results could not be recorded: {error}"))
     return checks
 
 
 def _replayed(
-    ledger: Ledger,
-    clause_id: str,
-    entry: Failure | None,
-    runner: Runner,
-    rng: random.Random,
+    ledger: Ledger, clause_id: str, entry: Failure | None, runner: Runner, rng: random.Random
 ) -> dict:
     """Whether each stored sequence of a recorded failure passes again."""
     stored = entry.replay if entry else {}
     return {
-        (clause_id, name): replays_clean(
-            ledger,
-            clause_id,
-            name,
-            sequences,
-            runner,
-            rng,
-        )
+        (clause_id, name): replays_clean(ledger, clause_id, name, sequences, runner, rng)
         for name, sequences in stored.items()
     }
 
@@ -218,13 +192,7 @@ def _record(
 
 
 def _recorded(
-    root,
-    spec,
-    ledger,
-    checks,
-    runners,
-    started,
-    replayed,
+    root, spec, ledger, checks, runners, started, replayed
 ) -> list[tuple[ClauseRun, ClauseCheck | PropertyCheck | None]]:
     """For each clause and kind of check: what the failures file needs, with the check it came from."""
     # Not caught: a spec that became unreadable since the check began records nothing (the caller notes it).
@@ -254,16 +222,7 @@ def _recorded(
         run = _ran(base, check, runner, kind=EXAMPLES, accepted=examples, verdicts=dict(check.verdicts),
                    detail=check.reason, sequences={}, stale=stale)  # fmt: skip
         recorded.append((run, check))
-        recorded.append(
-            _recorded_property(
-                ledger,
-                clause.id,
-                check.properties,
-                base,
-                runner,
-                replayed,
-            ),
-        )
+        recorded.append(_recorded_property(ledger, clause.id, check.properties, base, runner, replayed))
     return recorded
 
 
@@ -288,12 +247,7 @@ def _ran(base: ClauseRun, outcome, runner: Runner, **found) -> ClauseRun:
 
 
 def _recorded_property(
-    ledger: Ledger,
-    clause_id: str,
-    found,
-    base: ClauseRun,
-    runner: Runner,
-    replayed: dict,
+    ledger: Ledger, clause_id: str, found, base: ClauseRun, runner: Runner, replayed: dict
 ) -> tuple[ClauseRun, PropertyCheck | None]:
     # Recorded even with no invariant left, so a deleted one is marked deleted.
     invariants = tuple(i.id for i in ledger.invariants if i.clause == clause_id)

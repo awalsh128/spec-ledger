@@ -18,9 +18,7 @@ from spec_ledger.ambiguity.grouping import differing_fields
 from spec_ledger.judging.compare import Mismatch, canonical
 from spec_ledger.spec.invariants import InvariantError, parse_invariant
 from spec_ledger.spec.ledger import DISMISSING_OUTCOMES, Binding, Decision, Ledger
-from spec_ledger.spec.records import (
-    RAISES,
-)
+from spec_ledger.spec.records import RAISES
 from spec_ledger.spec.values import EMPTY_SPELLINGS, Value, ValueType
 from spec_ledger.store import changing_state, read_state
 
@@ -85,18 +83,13 @@ def records_hash(ledger: Ledger, binding: Binding) -> str:
     """Changes with the function's clause texts, binding, examples, invariants or decisions."""
     ids = clauses_of_function(ledger, binding)
     content = {
-        "binding": {
-            **binding.to_dict(),
-            "errors": sorted(binding.errors),
-        },
+        "binding": {**binding.to_dict(), "errors": sorted(binding.errors)},
         "texts": [c.text for c in ledger.clauses if c.id in ids],
         "examples": [[e.id, e.given, e.expect] for e in ledger.examples if e.clause in ids],
         "invariants": [[i.id, i.text] for i in ledger.invariants if i.clause in ids],
         "decisions": [[d.id, d.outcome, d.fields] for d in ledger.decisions if d.clause in ids],
     }
-    return hashlib.sha256(
-        json.dumps(content, sort_keys=True, default=str).encode(),
-    ).hexdigest()
+    return hashlib.sha256(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest()
 
 
 def store_search(
@@ -109,9 +102,7 @@ def store_search(
     summary: str = "",
 ) -> None:
     """A search that did not complete keeps the questions already open (Q-44)."""
-    binding = ledger.required_binding_of(
-        next(c for c in ledger.clauses if c.id == clause),
-    )
+    binding = ledger.required_binding_of(next(c for c in ledger.clauses if c.id == clause))
     with changing_state(root, SEARCHES_NAME) as stored:
         key = f"{spec}::{clause}"
         kept = [question.to_dict() for question in questions]
@@ -130,12 +121,7 @@ def store_search(
         }
 
 
-def search_for(
-    root: Path,
-    spec: str,
-    ledger: Ledger,
-    binding: Binding,
-) -> Search | None:
+def search_for(root: Path, spec: str, ledger: Ledger, binding: Binding) -> Search | None:
     """The searches of this function, with each question marked settled or not.
 
     Clauses that write out the same binding are searched apart, so their questions are put together.
@@ -159,18 +145,10 @@ def search_for(
     current = records_hash(ledger, binding)
     # The line reports the search that says least: unfinished first, then out of date.
     least = min(found, key=lambda s: (s.state == SEARCHED, s.records_hash == current))
-    return replace(
-        least,
-        questions=tuple(q for search in found for q in search.questions),
-    )
+    return replace(least, questions=tuple(q for search in found for q in search.questions))
 
 
-def is_settled(
-    ledger: Ledger,
-    binding: Binding,
-    inputs: dict,
-    readings: Sequence[dict],
-) -> bool:
+def is_settled(ledger: Ledger, binding: Binding, inputs: dict, readings: Sequence[dict]) -> bool:
     """An accepted example fixes the output at this input, or the records rule out all readings but one
     (Q-161), or the person dismissed this disagreement here (Q-162).
     """
@@ -202,13 +180,7 @@ def is_settled(
     return len(surviving) == 1
 
 
-def _keeps_invariants(
-    ledger: Ledger,
-    binding: Binding,
-    ids: set,
-    inputs: dict,
-    output,
-) -> bool:
+def _keeps_invariants(ledger: Ledger, binding: Binding, ids: set, inputs: dict, output) -> bool:
     if output is None or RAISES in output:
         return True
     records = [record for record in ledger.invariants if record.clause in ids]
@@ -222,13 +194,7 @@ def _keeps(invariant: str, binding: Binding, inputs: dict, output: dict) -> bool
         return True  # an invariant that cannot be evaluated rules nothing out
 
 
-def _dismissed(
-    ledger: Ledger,
-    binding: Binding,
-    ids: set,
-    given: dict,
-    outputs: list,
-) -> bool:
+def _dismissed(ledger: Ledger, binding: Binding, ids: set, given: dict, outputs: list) -> bool:
     if not outputs or any(output is None for output in outputs):
         return False
     for decision in ledger.decisions:
@@ -295,10 +261,7 @@ def _typed_output(binding: Binding, written: object) -> dict | None:
         return None
     try:
         return {
-            name: canonical(
-                binding.outputs[name],
-                binding.outputs[name].parse(value),
-            )
+            name: canonical(binding.outputs[name], binding.outputs[name].parse(value))
             for name, value in written.items()
         }
     except (KeyError, ValueError, ArithmeticError, Mismatch):

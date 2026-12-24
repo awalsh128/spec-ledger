@@ -69,9 +69,7 @@ def build_prompt(ledger: Ledger, clause_id: str, variant: int) -> str:
         *(f"- {name}: {_domain(t)}" for name, t in binding.outputs.items()),
     ]
     if binding.errors:
-        lines.append(
-            f"\nDeclared errors (define each as an exception class): {', '.join(binding.errors)}",
-        )
+        lines.append(f"\nDeclared errors (define each as an exception class): {', '.join(binding.errors)}")
     lines.append("\nRules:")
     for each in clauses:
         under = " > ".join(each.anchor.headings)
@@ -130,9 +128,7 @@ def _domain(value_type: ValueType) -> str:
     if value_type.values:
         parts.append(f"one of {', '.join(value_type.values)}")
     if value_type.fields:
-        parts.append(
-            ", ".join(f"{name}: {_domain(t)}" for name, t in value_type.fields.items()),
-        )
+        parts.append(", ".join(f"{name}: {_domain(t)}" for name, t in value_type.fields.items()))
     return ", ".join(parts)
 
 

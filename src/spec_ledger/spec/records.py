@@ -8,19 +8,8 @@ from typing import Any
 
 from spec_ledger.judging.compare import Mismatch, canonical
 from spec_ledger.spec.invariants import InvariantError, parse_invariant
-from spec_ledger.spec.ledger import (
-    GENERATED,
-    Binding,
-    Clause,
-    Example,
-    Invariant,
-    Ledger,
-)
-from spec_ledger.spec.values import (
-    UnsupportedTypeError,
-    ValueType,
-    decimal_places,
-)
+from spec_ledger.spec.ledger import GENERATED, Binding, Clause, Example, Invariant, Ledger
+from spec_ledger.spec.values import UnsupportedTypeError, ValueType, decimal_places
 
 RAISES = "raises"
 
@@ -50,9 +39,7 @@ def _reference_errors(ledger: Ledger) -> list[str]:
         if record.clause not in clauses:
             errors.append(f"{record.id}: no clause {record.clause}")
     for invariant in ledger.invariants:
-        errors.extend(
-            _invariant_errors(ledger, clauses.get(invariant.clause), invariant),
-        )
+        errors.extend(_invariant_errors(ledger, clauses.get(invariant.clause), invariant))
     decisions = {f"decision:{decision.id}" for decision in ledger.decisions}
     for example in ledger.examples:
         if example.source.startswith("decision:") and example.source not in decisions:
@@ -101,11 +88,7 @@ def _binding_errors(ledger: Ledger, clause: Clause) -> list[str]:
     return errors
 
 
-def _invariant_errors(
-    ledger: Ledger,
-    clause: Clause | None,
-    invariant: Invariant,
-) -> list[str]:
+def _invariant_errors(ledger: Ledger, clause: Clause | None, invariant: Invariant) -> list[str]:
     binding = ledger.binding_of(clause) if clause else None
     if binding is None:
         return []
@@ -136,11 +119,7 @@ def _bound_errors(value_type: ValueType) -> list[str]:
     return errors
 
 
-def _parse_example(
-    example: Example,
-    binding: Binding,
-    errors: list[str],
-) -> tuple[dict, dict | str] | None:
+def _parse_example(example: Example, binding: Binding, errors: list[str]) -> tuple[dict, dict | str] | None:
     """The example's inputs and expectation by declared type, or None after noting what is wrong."""
     found = len(errors)
     given = {}
@@ -149,12 +128,7 @@ def _parse_example(
         errors.append(f"{example.id}: {problem} {name}")
     for name, raw in example.given.items():
         if name in binding.inputs:
-            given[name] = read_input(
-                binding.inputs[name],
-                raw,
-                f"{example.id}: given {name}",
-                errors,
-            )
+            given[name] = read_input(binding.inputs[name], raw, f"{example.id}: given {name}", errors)
     expect = _parse_expect(example, binding, errors)
 
     return (given, expect) if len(errors) == found else None
@@ -178,12 +152,7 @@ def _parse_expect(example: Example, binding: Binding, errors: list[str]) -> dict
         if name not in binding.outputs:
             errors.append(f"{example.id}: unknown output {name}")
             continue
-        value = _read(
-            binding.outputs[name],
-            raw,
-            f"{example.id}: expect {name}",
-            errors,
-        )
+        value = _read(binding.outputs[name], raw, f"{example.id}: expect {name}", errors)
         expect[name] = _compared(binding.outputs[name], value)
     return expect
 
@@ -236,12 +205,7 @@ def _values_within(
     yield value_type, value, where
 
 
-def read_input(
-    value_type: ValueType,
-    raw: object,
-    where: str,
-    errors: list[str],
-) -> object:
+def read_input(value_type: ValueType, raw: object, where: str, errors: list[str]) -> object:
     """An input by its type, noting what keeps it outside the binding."""
     value = _read(value_type, raw, where, errors)
     # Of an unsupported type the value is as written, with nothing to compare bounds against.
@@ -281,11 +245,9 @@ def _check_bounds(value_type: ValueType, value: object, where: str, errors: list
 
 def _contradictions(examples: list[tuple[Example, dict, dict | str]]) -> list[str]:
     errors = []
-    for (first, first_given, first_expect), (
-        second,
-        second_given,
-        second_expect,
-    ) in combinations(examples, 2):
+    for (first, first_given, first_expect), (second, second_given, second_expect) in combinations(
+        examples, 2
+    ):
         if first.clause != second.clause or first_given != second_given:
             continue
         if isinstance(first_expect, str) or isinstance(second_expect, str):
@@ -294,7 +256,5 @@ def _contradictions(examples: list[tuple[Example, dict, dict | str]]) -> list[st
             shared = first_expect.keys() & second_expect.keys()
             conflict = any(first_expect[name] != second_expect[name] for name in shared)
         if conflict:
-            errors.append(
-                f"{first.id} and {second.id}: same inputs, incompatible expectations",
-            )
+            errors.append(f"{first.id} and {second.id}: same inputs, incompatible expectations")
     return errors

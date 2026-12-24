@@ -495,9 +495,7 @@ class _SpecContext:
         return [f"not checked: {reason}" if reason else "not checked"]
 
     def _failure_parts(self, clause: Clause, binding: Binding | None, failure: Failure) -> list[str]:
-        parts = [
-            f"recorded {failure.result} ({', '.join(failure.failed)}) at {failure.code_hash[:12]}",
-        ]
+        parts = [f"recorded {failure.result} ({', '.join(failure.failed)}) at {failure.code_hash[:12]}"]
         stale = [e.id for e in self.ledger.stale_examples({clause.id}) if e.id in failure.failed]
         if stale:
             parts.append(f"stale pick: {', '.join(stale)}")

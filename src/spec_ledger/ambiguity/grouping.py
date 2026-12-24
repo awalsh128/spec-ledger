@@ -111,12 +111,7 @@ def merge(splits: list[Split]) -> list[Merged]:
             alike.setdefault((split.groups, split.differing_fields), []).append(split)
     merged = [Merged(min(each, key=lambda split: split.length), len(each)) for each in alike.values()]
     return sorted(
-        merged,
-        key=lambda m: (
-            -m.probes,
-            max(n for _, _, n in m.witness.readings()),
-            m.witness.length,
-        ),
+        merged, key=lambda m: (-m.probes, max(n for _, _, n in m.witness.readings()), m.witness.length)
     )
 
 
@@ -152,16 +147,7 @@ def simpler_values(value_type: ValueType, value: object, used: list, halve_ints:
             if halve_ints and value_type.name == "int":
                 bounds = value_type.bounds()
                 return [n for n in (0, half) if abs(n) < abs(value) and _inside_bounds(n, *bounds)]
-            near = [
-                0,
-                1,
-                10,
-                100,
-                1000,
-                half,
-                int(value),
-                value - 1 if value > 0 else value + 1,
-            ]
+            near = [0, 1, 10, 100, 1000, half, int(value), value - 1 if value > 0 else value + 1]
             choices = [*used, *(kind(n) for n in near)]
         case "bool":
             choices = [False]
@@ -178,11 +164,7 @@ def simpler_values(value_type: ValueType, value: object, used: list, halve_ints:
         case "date":
             if not isinstance(value, datetime.date):
                 return []
-            choices = [
-                *used,
-                datetime.date(2000, 1, 1),
-                datetime.date(value.year, 1, 1),
-            ]
+            choices = [*used, datetime.date(2000, 1, 1), datetime.date(value.year, 1, 1)]
         case _:
             return []
     rank = _simplicity(value_type, used)

@@ -39,7 +39,7 @@ def _tools_used(content: list) -> list[str]:
 # Even with every tool off, Claude Code reads a file the prompt names as @path, sends it to the model and
 # shows no tool call for it. The prompt holds spec text, which could name the login's own credential file.
 NO_FILE_MENTIONS = json.dumps(
-    {"env": {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}, "permissions": {"deny": ["Read"]}},
+    {"env": {"CLAUDE_CODE_DISABLE_ATTACHMENTS": "1"}, "permissions": {"deny": ["Read"]}}
 )
 
 CLAUDE = AgentCli(

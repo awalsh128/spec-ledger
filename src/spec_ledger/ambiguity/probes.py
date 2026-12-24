@@ -7,10 +7,7 @@ from decimal import ROUND_CEILING, ROUND_FLOOR, Decimal
 
 from spec_ledger.judging.generator import generate_cases, to_written
 from spec_ledger.spec.ledger import GENERATED, Binding, Ledger
-from spec_ledger.spec.records import (
-    check_places,
-    read_input,
-)
+from spec_ledger.spec.records import check_places, read_input
 from spec_ledger.spec.values import Value, ValueType
 
 BUDGET = 200
@@ -25,12 +22,7 @@ class Probe:
     source: str  # example | variant | boundary | clause | random
 
 
-def make_probes(
-    ledger: Ledger,
-    clause_id: str,
-    seed: int,
-    budget: int = BUDGET,
-) -> list[Probe]:
+def make_probes(ledger: Ledger, clause_id: str, seed: int, budget: int = BUDGET) -> list[Probe]:
     """Up to `budget` distinct inputs for the clause's function. The same records and seed give the same
     list.
     """
@@ -174,30 +166,13 @@ def _boundaries(value_type: ValueType) -> list:
             if value_type.name != "int":
                 half = Decimal(_step(value_type)) / 2
                 numbers += [Decimal(1) + half, Decimal(_step(value_type))]
-            return _within(
-                value_type,
-                list(dict.fromkeys(_as_type(value_type, n) for n in numbers)),
-            )
+            return _within(value_type, list(dict.fromkeys(_as_type(value_type, n) for n in numbers)))
         case "date":
-            days = [
-                "2024-02-28",
-                "2024-02-29",
-                "2024-03-01",
-                "2026-01-31",
-                "2026-12-31",
-                "2027-01-01",
-            ]
+            days = ["2024-02-28", "2024-02-29", "2024-03-01", "2026-01-31", "2026-12-31", "2027-01-01"]
             days += [b for b in (value_type.min, value_type.max) if b is not None]
-            return _within(
-                value_type,
-                [value_type.parse(day) for day in dict.fromkeys(days)],
-            )
+            return _within(value_type, [value_type.parse(day) for day in dict.fromkeys(days)])
         case "datetime":
-            texts = [
-                "2026-01-01T00:00:00+00:00",
-                "2025-12-31T23:59:59-12:00",
-                "2026-01-01T00:00:00+14:00",
-            ]
+            texts = ["2026-01-01T00:00:00+00:00", "2025-12-31T23:59:59-12:00", "2026-01-01T00:00:00+14:00"]
             return [value_type.parse(text) for text in texts]
         case _:
             return []
@@ -218,7 +193,4 @@ def _mentioned(value_type: ValueType, texts: list[str]) -> list:
     around = [n + delta for n in numbers for delta in (0, -step, step)]
     if value_type.name == "int":
         around = [n for n in around if n == int(n)]
-    return _within(
-        value_type,
-        list(dict.fromkeys(_as_type(value_type, n) for n in around)),
-    )
+    return _within(value_type, list(dict.fromkeys(_as_type(value_type, n) for n in around)))

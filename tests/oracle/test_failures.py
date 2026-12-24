@@ -10,11 +10,6 @@ from projects import CODE_2, SECOND_EXAMPLE, Project, flaky, right, wrong
 from spec_ledger.judging.failures import Failure, load_failures, update_failures
 
 
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
-
-
 def assert_failing(project, runner=None):
     report = project.report(runner)
     assert [status.headline for status in report.clauses] == ["failing"]

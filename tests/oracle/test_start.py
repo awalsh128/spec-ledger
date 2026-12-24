@@ -48,11 +48,6 @@ def healthy_machine(monkeypatch):
     monkeypatch.setattr("spec_ledger.cli.MachineProbe", HealthyMachine)
 
 
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
-
-
 def start(project, runner=None, *flags):
     return main(["start", str(project.root), "--yes", "--json", *flags], runner=runner or right())
 

@@ -216,7 +216,8 @@ def _without_records(root: Path, specs: tuple[str, ...]) -> list[ClauseStatus]:
     return lines
 
 
-def _label(name: str) -> str:
+def status_label(name: str) -> str:
+    """The headline as every status line prints it, such as `example-verified`."""
     return "source changed" if name == "source_changed" else name.replace("_", "-")
 
 
@@ -425,7 +426,7 @@ class _SpecContext:
             parts.extend(self._failure_parts(clause, binding, failure))
         if self.read_error:
             parts.insert(0, "the spec cannot be read")
-        line = f"{_label(name)}: {'; '.join(parts)}"
+        line = f"{status_label(name)}: {'; '.join(parts)}"
         if ambiguous:
             line = f"ambiguous: {open_questions} open question(s); beneath it, {line}"
             name = "ambiguous"

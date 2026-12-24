@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   gutterMarks,
   iconFor,
-  label,
   parseSpecStatuses,
   statusBarView,
   type ClauseStatus,
@@ -16,6 +15,7 @@ const VERIFIED: ClauseStatus = {
   clause: "c1",
   line: 3,
   headline: "example_verified",
+  label: "example-verified",
   summary: "example-verified: 2 of 2 examples at aaaaaaaaaaaa",
 };
 
@@ -27,7 +27,7 @@ function spec(statuses: readonly ClauseStatus[], codeHash: string | null = CODE_
 }
 
 function status(headline: string, clause = "c1", line: number | null = 3): ClauseStatus {
-  return { clause, line, headline, summary: `${label(headline)}: something` };
+  return { clause, line, headline, label: `label of ${headline}`, summary: "something" };
 }
 
 describe("parseSpecStatuses", () => {
@@ -61,9 +61,10 @@ describe("parseSpecStatuses", () => {
       "a line that is not a whole number",
       { uri: URI, codeHash: null, statuses: [{ ...VERIFIED, line: 2.5 }] },
     ],
+    ["a status without a label", { uri: URI, codeHash: null, statuses: [{ ...VERIFIED, label: undefined }] }],
     [
       "a status without a summary",
-      { uri: URI, codeHash: null, statuses: [{ clause: "c1", line: 3, headline: "x" }] },
+      { uri: URI, codeHash: null, statuses: [{ ...VERIFIED, summary: undefined }] },
     ],
   ])("returns undefined for %s", (_case, sent) => {
     const parsed = parseSpecStatuses(sent);
@@ -126,7 +127,7 @@ describe("statusBarView", () => {
     const view = statusBarView(spec(statuses));
 
     expect(view.text).toBe(
-      "spec-ledger: 1 failing · 1 source changed · 2 example-verified (code aaaaaaaaaaaa)",
+      "spec-ledger: 1 label of failing · 1 label of source_changed · 2 label of example_verified (code aaaaaaaaaaaa)",
     );
   });
 
@@ -152,6 +153,8 @@ describe("statusBarView", () => {
   it("puts a status the client does not know after the known ones", () => {
     const view = statusBarView(spec([status("a_status_added_later", "c1"), status("failing", "c2")]));
 
-    expect(view.text).toBe("spec-ledger: 1 failing · 1 a-status-added-later (code aaaaaaaaaaaa)");
+    expect(view.text).toBe(
+      "spec-ledger: 1 label of failing · 1 label of a_status_added_later (code aaaaaaaaaaaa)",
+    );
   });
 });

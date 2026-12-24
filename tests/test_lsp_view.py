@@ -195,7 +195,7 @@ def test_hover_text_line_without_a_clause_is_none():
     assert text is None
 
 
-def test_spec_statuses_gives_each_clause_line_headline_and_summary_with_the_code_hash():
+def test_spec_statuses_gives_each_clause_line_headline_label_and_summary_with_the_code_hash():
     found = report(status("example_verified", VERIFIED), status(clause="c2", spec_line=None))
 
     params = view.spec_statuses(found, SPEC, URI)
@@ -206,12 +206,14 @@ def test_spec_statuses_gives_each_clause_line_headline_and_summary_with_the_code
             "clause": "c1",
             "line": 3,
             "headline": "example_verified",
+            "label": "example-verified",
             "summary": f"example-verified: 2 of 2 examples at {CODE_HASH[:12]}",
         },
         {
             "clause": "c2",
             "line": None,
             "headline": "unchecked",
+            "label": "unchecked",
             "summary": f"unchecked: not checked: no binding (code {CODE_HASH[:12]})",
         },
     ]

@@ -11,7 +11,7 @@ from typing import TypedDict
 from lsprotocol import types
 
 from spec_ledger.judging.failures import failures_path
-from spec_ledger.judging.report import ClauseStatus, Report
+from spec_ledger.judging.report import ClauseStatus, Report, status_label
 from spec_ledger.spec.ledger import ledger_path
 from spec_ledger.spec.reader import MATCHED, ClauseEdit
 
@@ -35,6 +35,7 @@ class StatusItem(TypedDict):
     clause: str
     line: int | None  # the clause's first line, from 1; None when it has no block
     headline: str
+    label: str  # the headline as the status line prints it
     summary: str  # the status line's evidence part, naming the code hash
 
 
@@ -118,9 +119,9 @@ def edit_diagnostics(
         status = held.get(change.clause)
         now = ""
         if status and status.headline in EVIDENCED:
-            now = f"; it is {_label(status.headline)} now and loses that evidence"
+            now = f"; it is {status_label(status.headline)} now and loses that evidence"
         elif status:
-            now = f"; it is {_label(status.headline)} now"
+            now = f"; it is {status_label(status.headline)} now"
         message = f"{change.clause}: this edit will need re-accepting{now}"
         line = _from_zero(change.line)
         diagnostics.append(_diagnostic(line, types.DiagnosticSeverity.Warning, message, change.clause))
@@ -144,14 +145,15 @@ def code_lenses(report: Report | None, spec: str) -> list[types.CodeLens]:
 
 
 def spec_statuses(report: Report | None, spec: str, uri: str) -> SpecStatuses:
-    """The `specLedger/statuses` notification for the spec at `uri`: each clause's line, headline and the
-    summary its status line shows, so a client can mark the gutter without deciding anything itself."""
+    """The `specLedger/statuses` notification for the spec at `uri`: each clause's line, headline, label and
+    the summary its status line shows, so a client can mark the gutter without deciding anything itself."""
     code_hash = report.code_hash if report else None
     statuses: list[StatusItem] = [
         StatusItem(
             clause=status.clause,
             line=status.spec_line,
             headline=status.headline,
+            label=status_label(status.headline),
             summary=_summary(status, code_hash),
         )
         for status in clause_statuses(report, spec)
@@ -197,10 +199,6 @@ def _summary(status: ClauseStatus, code_hash: str | None) -> str:
 def _from_zero(line: int | None) -> int:
     """A line from 1 as the editor counts it, from 0; no line is the first."""
     return (line or 1) - 1
-
-
-def _label(headline: str) -> str:
-    return "source changed" if headline == "source_changed" else headline.replace("_", "-")
 
 
 def _line_range(line: int) -> types.Range:

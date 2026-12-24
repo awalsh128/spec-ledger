@@ -41,7 +41,7 @@ analysis = Analysis(
     + kit_datas()
     # `spec-ledger --version` reads the installed package's metadata.
     + copy_metadata("spec-ledger"),
-    # The language server and the commands are imported lazily by the CLI.
+    # The CLI imports the language server only when `lsp` runs.
     # Drafting loads each kit's grammar by name, which PyInstaller cannot see from an import: bundle it here.
     hiddenimports=collect_submodules("spec_ledger")
     + collect_submodules("pygls")

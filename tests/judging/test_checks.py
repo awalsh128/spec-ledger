@@ -9,40 +9,22 @@ import textwrap
 
 import pytest
 
-from spec_ledger.judging.checks import binding_hash, check_clause, check_project
+from spec_ledger.judging.checks import check_clause, check_project
 from spec_ledger.judging.failures import load_failures
+from spec_ledger.protocol import request_line
 from spec_ledger.runners import container_runner
 from spec_ledger.runners.runner import CannotStart, RunnerOutput, Seeds
-from spec_ledger.spec.ledger import load_ledger
 from support import (
     BINDING,
     INVARIANT,
     FunctionRunner,
     Project,
     double,
-    first_binding,
     needs_docker,
     right,
+    write_ledger,
     wrong,
 )
-
-
-def write_ledger(root, output="{ type: int }", expect="42", more="", n="21", input_type="{ type: int }"):
-    path = root / "maths.ledger.yaml"
-    text = (
-        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
-        "    anchor: { file: maths.md, headings: [], hash: abc }\n    binding:\n"
-        f"      call: maths:double\n      inputs: {{ n: {input_type} }}\n"
-        f"      outputs: {{ out: {output} }}\n      errors: [TypeError]\n"
-        "CONFIRMED"
-        "examples:\n"
-        f"  - {{ id: e1, clause: c1, given: {{ n: {n} }}, expect: {{ out: {expect} }}, source: human }}\n"
-        f"{more}"
-    )
-    path.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(path))
-    path.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
-    return load_ledger(path)
 
 
 class ScriptedRunner:
@@ -329,6 +311,16 @@ class LocalHarnessRunner:
         started, *replies = finished.stdout.splitlines()
         assert json.loads(started) == {"started": True}
         return RunnerOutput(tuple(replies), None)
+
+
+def test_run_input_of_an_unknown_type_is_refused_as_every_kit_does(tmp_path):
+    (tmp_path / "maths.py").write_text("def same(n):\n    return n\n", encoding="utf-8")
+    request = request_line("1", "maths:same", {"n": {"type": "complex", "value": "1j"}})
+
+    (line,) = LocalHarnessRunner(tmp_path).run([request], Seeds(random=1, hash=1)).lines
+
+    reply = json.loads(line)
+    assert reply["outcome"] == "crash" and "unknown value type complex" in reply["detail"]
 
 
 def test_check_clause_module_that_fails_to_import_names_the_module_and_the_error(tmp_path):

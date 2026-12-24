@@ -26,19 +26,10 @@ use it instead.
 
 ## What a status means
 
-Each clause gets one headline status. It is the first of these that applies, in this order (from the status
-table in `judging/status.py` and the report in `judging/report.py`):
-
-| Status             | Meaning                                                                                  |
-| ------------------ | ---------------------------------------------------------------------------------------- |
-| `orphaned`         | The clause's text is no longer in the spec                                               |
-| `source changed`   | The clause's spec text changed since it was checked                                      |
-| `failing`          | A check failed, or a failure is recorded in the failures file until it is cleared        |
-| `ambiguous`        | The ambiguity search has an open question; the line still shows what the checks found    |
-| `property-checked` | Its invariants passed on generated cases                                                 |
-| `example-verified` | Its accepted examples passed                                                             |
-| `human-confirmed`  | Its examples come from a person's answer, and no check has run against the current code  |
-| `unchecked`        | Nothing has run, and the line says why (no binding, no Docker, not confirmed, and so on) |
+Each clause gets one headline status: `source changed`, `failing`, `ambiguous`, `property-checked`,
+`example-verified`, `human-confirmed` or `unchecked`. `unchecked` always comes with its reason. The
+[user guide](user-guide.md#-statuses-and-exit-codes) says what each one means and which wins when several
+apply.
 
 A passing result counts only while four things are unchanged: the code hash, a hash of the clause's records
 (text, anchor, binding, accepted examples and invariants), the environment, and the oracle version. Each
@@ -141,7 +132,9 @@ Ledger takes a finished spec and checks code against it. It does not write specs
 It reads Markdown files in the layouts these tools use. `spec-ledger init --detect` looks for Kiro's
 `.kiro/specs/*/requirements.md`, Spec Kit's `specs/*/spec.md` and OpenSpec's `openspec/specs/**/spec.md`.
 OpenSpec change proposals under `openspec/changes/` are not read, so a change is not proposed twice. The
-[user guide](user-guide.md#-spec-kit-and-openspec) shows a run on each layout.
+[user guide](user-guide.md#-spec-kit-and-openspec) says how each file is read, and there is a demo for
+[Kiro](../demo/kiro/README.md), [Spec Kit](../demo/spec-kit/README.md) and
+[OpenSpec](../demo/openspec/README.md).
 
 ## Why not have an LLM or a code review check the code against the spec?
 
@@ -184,17 +177,14 @@ you need a record of who linked what. Use Spec Ledger when you need the link to 
 ## When should I not use Spec Ledger?
 
 - **Your code is not in a supported language.** Spec Ledger supports Python, TypeScript, Java, Kotlin, C++ and
-  Go, each with its own limits: TypeScript must be erasable syntax on Node 22; Java and Kotlin need the Gradle
-  wrapper (`gradlew`); C++ is built by CMake, with libraries from FetchContent only, or compiled with g++ when
-  the project has no CMake file, and Make, Meson, vcpkg and Conan are not supported yet; Go needs a `go.mod`
-  and takes no methods or generic functions. See the [user guide's limits](user-guide.md#-limits).
+  Go, each with [its own needs and limits](../README.md#requirements).
 - **The functions you need to check take values the binding cannot express.** A function that needs an object
   it cannot build from plain inputs, stored state, the clock, a file or a service needs a wrapper that takes
   those as inputs. Otherwise its clauses stay `unchecked`.
 - **You want crashes found.** Use a fuzzer.
 - **You cannot run Docker.** `check`, `search` and a current `report` need it.
 - **You want a finished tool.** It is pre-release, not on a package registry, and has had no outside users
-  yet. The live search has not been run end to end ([user guide](user-guide.md#the-live-sampler)).
+  yet. The live search has not been run end to end ([user guide](user-guide.md#the-live-search)).
 - **You will accept examples without reading them.** Spec Ledger checks code against the examples a person
   accepted. It does not check that the person was right, and it cannot tell who wrote a record
   ([user guide](user-guide.md#-limits)).

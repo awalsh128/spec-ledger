@@ -22,3 +22,11 @@ select = ["E", "F", "I", "B", "UP", "SIM"]
 [lint.per-file-ignores]
 # B011: tests may use `assert False` to mark a branch that must not be reached.
 "tests/**" = ["B011"]
+
+[lint.isort]
+# Goes with skip-magic-trailing-comma below: imports that fit on one line are joined too.
+split-on-trailing-comma = false
+
+[format]
+# Join arguments and items that fit on one line, even when the last one has a trailing comma.
+skip-magic-trailing-comma = true

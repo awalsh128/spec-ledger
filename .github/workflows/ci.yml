@@ -1,6 +1,5 @@
-# Audits the locked dependencies, checks formatting, lint and types, and runs the full suite and the strict
-# oracle on every pull request, push to main, night and by hand. Trusts only this repository's code and the
-# pinned tools.
+# Audits the locked dependencies, checks formatting, lint and types, and runs every test on every pull
+# request, push to main, night and by hand. Trusts only this repository's code and the pinned tools.
 name: CI
 
 on:
@@ -24,7 +23,6 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read # Checkout only
-      issues: write # Development advisories are reported in one deduplicated issue
     env:
       PIP_AUDIT: pip-audit==2.10.1
 
@@ -42,47 +40,12 @@ jobs:
 
       - name: Export the locked dependencies
         run: |
-          # The binary group's bootloader and hooks ship inside every built binary, so it counts as runtime.
-          uv export --frozen --all-extras --no-dev --group binary --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/runtime.txt"
-          uv export --frozen --only-group dev --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/dev.txt"
+          uv export --frozen --all-extras --all-groups --no-emit-project --format requirements-txt -o "$RUNNER_TEMP/requirements.txt"
 
-      # Runtime dependencies ship to users, so any advisory fails the build.
-      - name: Audit runtime dependencies
-        run:
-          uvx "$PIP_AUDIT" -r "$RUNNER_TEMP/runtime.txt" --require-hashes --disable-pip --progress-spinner off
-
-      # Development tools never ship, so only high and critical advisories fail; the rest are reported.
-      - name: Audit development dependencies
-        env:
-          DEV_REPORT: ${{ runner.temp }}/dev-advisories.md
-        shell: bash
+      # Any advisory fails the build, in a development dependency as in one that ships.
+      - name: Audit the locked dependencies
         run: |
-          set -euo pipefail
-          report="$RUNNER_TEMP/dev-audit.json"
-          if ! uvx "$PIP_AUDIT" -r "$RUNNER_TEMP/dev.txt" --require-hashes --disable-pip --progress-spinner off \
-            -f json -o "$report"; then
-            [[ -s "$report" ]] || { echo "::error::pip-audit failed without a report."; exit 1; }
-          fi
-          python3 -I .github/scripts/audit_severity.py "$report" "$DEV_REPORT"
-
-      # Not on pull requests, whose branches may never merge.
-      - name: Report development advisories
-        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DEV_REPORT: ${{ runner.temp }}/dev-advisories.md
-          TITLE: pip-audit found advisories in development dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          [[ -f "$DEV_REPORT" ]] || { echo "No development advisories."; exit 0; }
-          issue="$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --search "\"$TITLE\" in:title" \
-            --json number,title --jq '[.[] | select(.title == env.TITLE)][0].number // ""')"
-          if [[ -z "$issue" ]]; then
-            gh issue create --repo "$GITHUB_REPOSITORY" --title "$TITLE" --body-file "$DEV_REPORT"
-          else
-            gh issue edit "$issue" --repo "$GITHUB_REPOSITORY" --body-file "$DEV_REPORT"
-          fi
+          uvx "$PIP_AUDIT" -r "$RUNNER_TEMP/requirements.txt" --require-hashes --disable-pip --progress-spinner off
 
   lint:
     runs-on: ubuntu-24.04
@@ -118,6 +81,9 @@ jobs:
       - name: Install development tools
         run: npm ci --ignore-scripts
 
+      - name: Audit development tools for high and critical advisories
+        run: npm audit --audit-level=high
+
       - name: Check formatting and lint
         run: sh tools/lint.sh
 
@@ -146,23 +112,21 @@ jobs:
       - name: Install dependencies
         run: uv sync --frozen --all-extras
 
-      # The container tests use this image and skip when Docker is missing, so a missing Docker must fail.
-      - name: Pull the container test image
-        run: docker pull python:3.12-slim
-
-      # Each kit's container tests need its pinned image locally; it is read from the kit, never copied.
-      - name: Pull the kit container test images
+      # The container tests skip when Docker is missing, so a missing Docker must fail here.
+      - name: Pull the container test images
         run: |
           uv run python -c '
           import glob, tomllib
+          from spec_ledger.runners.docker_runner import BASE_IMAGE
           paths = sorted(glob.glob("src/spec_ledger/kits/*/kit.toml"))
           kits = [tomllib.load(open(path, "rb")) for path in paths]
-          print("\n".join(sorted({kit["image"] for kit in kits if "image" in kit})))
+          print("\n".join(sorted({BASE_IMAGE, *(kit["image"] for kit in kits if "image" in kit)})))
           ' | while read -r image; do docker pull "$image"; done
         shell: bash
 
-      - name: Run the full suite
-        run: uv run pytest -rs 2>&1 | tee "$RUNNER_TEMP/suite.log"
+      # The strict oracle step runs these under their own settings.
+      - name: Run the suite without the oracle tests
+        run: uv run pytest --ignore=tests/oracle -rs 2>&1 | tee "$RUNNER_TEMP/suite.log"
         shell: bash
 
       - name: Run the strict oracle
@@ -309,6 +273,10 @@ jobs:
       - name: Audit runtime dependencies
         run: npm audit --omit=dev
 
+      # Development tools run with the job's token, so a high or critical advisory fails too.
+      - name: Audit all dependencies for high and critical advisories
+        run: npm audit --audit-level=high
+
       - name: Package
         run: |
           npm run bundle
@@ -390,17 +358,20 @@ jobs:
       - name: Run the editor smoke tests
         run: |
           set -euo pipefail
-          for release in $NEOVIM_RELEASES; do
-            version="${release%%=*}"
-            echo "Neovim $version and Emacs $(emacs --version | head -1)"
-            SPEC_LEDGER_NVIM="$RUNNER_TEMP/nvim-$version/nvim-linux-x86_64/bin/nvim" \
-            SPEC_LEDGER_EMACS="$(command -v emacs)" \
-              uv run pytest tests/test_editor_configs.py -rs 2>&1 | tee "$RUNNER_TEMP/editors-$version.log"
-            if grep -q "SKIPPED" "$RUNNER_TEMP/editors-$version.log"; then
+          smoke_test() {
+            uv run pytest tests/test_editor_configs.py -k "$1" -rs 2>&1 | tee "$RUNNER_TEMP/editor.log"
+            if grep -q "SKIPPED" "$RUNNER_TEMP/editor.log"; then
               echo "::error::An editor smoke test was skipped."
               exit 1
             fi
+          }
+          for release in $NEOVIM_RELEASES; do
+            version="${release%%=*}"
+            echo "Neovim $version"
+            SPEC_LEDGER_NVIM="$RUNNER_TEMP/nvim-$version/nvim-linux-x86_64/bin/nvim" smoke_test neovim
           done
+          emacs --version | head -1
+          smoke_test emacs
 
   # Checks every gradle-wrapper.jar in the repository against Gradle's published checksums. The JVM check tests
   # and the JetBrains plugin run the wrapper, so a JAR that was not downloaded from Gradle must fail here.

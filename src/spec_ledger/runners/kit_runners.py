@@ -51,10 +51,17 @@ class KitRunners:
     entry, so a project that cannot run Python code fails here as it always has. Any other kit that cannot be
     opened gives a runner whose every call says so, which the judge reports as a check that did not start."""
 
-    def __init__(self, project: Path, config: Config, build: bool = True):
+    def __init__(
+        self,
+        project: Path,
+        config: Config,
+        build: bool = True,
+        failed_builds: dict[str, CannotStart] | None = None,
+    ):
         self._project = project
         self._config = config
         self._build = build
+        self._failed_builds = failed_builds if failed_builds is not None else {}
         self._bindings = bindings_of_project(project, config)  # a kit's glue is written from these
         self._stack = ExitStack()
         self._runners: dict[str, Runner] = {}
@@ -77,7 +84,13 @@ class KitRunners:
     def _docker(self, kit: Kit) -> DockerRunner:
         mine = tuple(b for b in self._bindings if self._kit_of(b.call).name == kit.name)
         return DockerRunner(
-            self._project, self._config, build=self._build, kit=kit, compiled=self._compiled, bindings=mine
+            self._project,
+            self._config,
+            build=self._build,
+            kit=kit,
+            compiled=self._compiled,
+            bindings=mine,
+            failed_builds=self._failed_builds,
         )
 
     def _kit_of(self, call: str) -> Kit:

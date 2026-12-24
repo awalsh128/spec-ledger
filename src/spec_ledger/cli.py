@@ -37,14 +37,14 @@ from spec_ledger.doctor import (
 from spec_ledger.events import command_origin, log_event
 from spec_ledger.judging.checks import check_project, checked_count
 from spec_ledger.judging.judge import NO_EXAMPLE, PASS, ClauseCheck, binding_hash
-from spec_ledger.judging.report import Report, report_as_json, report_project
+from spec_ledger.judging.report import Report, removed_line, report_as_json, report_project
 from spec_ledger.review.links import REVIEW_URL_PREFIX
 from spec_ledger.review.server import make_server
 from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.setup import AGENT_LINE, check_choices, config_text, draft_binding, init_project
 from spec_ledger.spec.ledger import Binding, LedgerError, load_ledger
 from spec_ledger.spec.reader import ProposedClause, Reading, read_spec
-from spec_ledger.start import CI_SNIPPET, files_to_commit
+from spec_ledger.start import CI_SNIPPET, DONE, FAILED, SKIPPED, files_to_commit
 from spec_ledger.start import mark as mark_step
 
 UNREAD_LOCK_FILES = ("poetry.lock", "Pipfile.lock")
@@ -63,7 +63,6 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     read.add_argument("specs", nargs="+", type=Path)
 
     check = commands.add_parser("check", help="run the accepted examples against the code")
-    check.add_argument("project", nargs="?", type=Path, default=Path("."))
     check.add_argument(
         "--strict",
         action="store_true",
@@ -71,7 +70,6 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     )
 
     report = commands.add_parser("report", help="print the trust status of every clause")
-    report.add_argument("project", nargs="?", type=Path, default=Path("."))
     report.add_argument(
         "--fresh", action="store_true", help="run the checks again instead of trusting stored evidence"
     )
@@ -80,7 +78,6 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     )
 
     search = commands.add_parser("search", help="sample candidates and show where they disagree")
-    search.add_argument("project", nargs="?", type=Path, default=Path("."))
     search.add_argument("--candidates", type=int, default=CANDIDATES)
     search.add_argument("--yes", action="store_true", help="start the sessions without asking")
     search.add_argument(
@@ -91,15 +88,12 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     sign_in = commands.add_parser(
         "sign-in", help="build the search's agent image and print the sign-in command for you to run"
     )
-    sign_in.add_argument("project", nargs="?", type=Path, default=Path("."))
     sign_in.add_argument("--agent", choices=AGENTS, default="", help="the agent CLI to sign in to")
 
     review = commands.add_parser("review", help="serve the review page on this machine")
-    review.add_argument("project", nargs="?", type=Path, default=Path("."))
     review.add_argument("--port", type=int, default=0)
 
     init = commands.add_parser("init", help="write the configuration file")
-    init.add_argument("project", nargs="?", type=Path, default=Path("."))
     init.add_argument(
         "--spec", action="append", help="a spec file or pattern; with --detect, replaces the detected specs"
     )
@@ -119,13 +113,11 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     confirm.add_argument("ledger", type=Path)
 
     doctor = commands.add_parser("doctor", help="check this machine can run spec-ledger, and print each fix")
-    doctor.add_argument("project", nargs="?", type=Path, default=Path("."))
     doctor.add_argument("--json", action="store_true", help="print the results as JSON")
 
     start = commands.add_parser(
         "start", help="guided setup: check the machine, write the configuration, open the Set up page"
     )
-    start.add_argument("project", nargs="?", type=Path, default=Path("."))
     start.add_argument(
         "--yes",
         action="store_true",
@@ -137,6 +129,9 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
         help="print the steps as JSON (no page; needs --yes to write the configuration)",
     )
     start.add_argument("--port", type=int, default=0)
+
+    for command in (check, report, search, sign_in, review, init, doctor, start):
+        command.add_argument("project", nargs="?", type=Path, default=Path("."))
 
     commands.add_parser("lsp", help="serve the language server for editors, over stdin and stdout")
 
@@ -154,9 +149,10 @@ def main(argv: list[str] | None = None, runner: Runner | None = None, sampler: S
     if arguments.command == "report":
         return _report(arguments.project, arguments.fresh, arguments.json, runner)
     if arguments.command == "search":
-        return _search(
+        ended = _search(
             arguments.project, arguments.candidates, arguments.yes, sampler, arguments.agent, arguments.model
         )
+        return int(ended != DONE)
     if arguments.command == "sign-in":
         return _sign_in(arguments.project, arguments.agent)
     if arguments.command == "review":
@@ -205,10 +201,7 @@ def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sample
             print("\n".join(detect(project).notes))
             print(f"No {CONFIG_NAME} yet: review the proposal and write it on the Set up page.")
             return _guided(project, arguments.port, runner, sampler, checks)
-        detected = argparse.Namespace(
-            command="init", project=project, spec=None, source=None, yes=quiet, detect=True
-        )
-        if _init_for_start(detected, silent=arguments.json):
+        if _init_for_start(project, silent=arguments.json):
             record("config", "failed")
             return finish(1)
     record("config", "done")
@@ -218,12 +211,12 @@ def _start(arguments: argparse.Namespace, runner: Runner | None, sampler: Sample
     return _guided(project, arguments.port, runner, sampler, checks)
 
 
-def _init_for_start(detected: argparse.Namespace, silent: bool) -> int:
-    """`init --detect` as `start` runs it: errors go to stderr, and `silent` keeps its text off a
+def _init_for_start(project: Path, silent: bool) -> int:
+    """`init --detect --yes` as `start` runs it: errors go to stderr, and `silent` keeps its text off a
     JSON stdout."""
     try:
         with contextlib.redirect_stdout(io.StringIO()) if silent else contextlib.nullcontext():
-            return _init_detected(detected)
+            return _init_detected(project, None, None, confirmed=True)
     except (ConfigError, ValueError, OSError) as error:
         print(error, file=sys.stderr)
         return 1
@@ -277,12 +270,8 @@ def _offer_search(project: Path, sampler: Sampler | None) -> None:
     """The optional last step: sign in once, then the usual search question. Either may be declined."""
     if not sys.stdin.isatty():
         return  # nobody to ask: leave the step pending rather than record a choice
-    try:
-        answer = input("Sign in for the live search now (runs a container, interactive)? [y/N] ")
-    except (EOFError, KeyboardInterrupt):
-        answer = ""
-    if answer.strip().lower() != "y":
-        mark_step(project, "search", "skipped")
+    if not _confirmed("Sign in for the live search now (runs a container, interactive)? [y/N] "):
+        mark_step(project, "search", SKIPPED)
         print("Skipped the search. Run `spec-ledger search` later; demo/README.md shows a scripted one.")
         return
     try:
@@ -292,8 +281,7 @@ def _offer_search(project: Path, sampler: Sampler | None) -> None:
     except (ConfigError, CannotStart) as error:
         print(error, file=sys.stderr)
         signed_in = False
-    searched = signed_in and _search(project, CANDIDATES, False, sampler) == 0
-    mark_step(project, "search", "done" if searched else "failed")
+    mark_step(project, "search", _search(project, CANDIDATES, False, sampler) if signed_in else FAILED)
 
 
 def _configured_agent(project: Path) -> AgentCli:
@@ -348,11 +336,12 @@ class CheckRun:
 def _run_checks(project: Path, runner: Runner | None) -> CheckRun | None:
     """Run and log the checks. None when they could not start, after printing why."""
     try:
-        checks = check_project(project, runner)
+        failed_builds: dict[str, CannotStart] = {}
+        checks = check_project(project, runner, failed_builds=failed_builds)
         for check in checks:
             origin = command_origin()
             log_event(project, "check", origin, spec=check.spec, clause=check.clause, result=check.result)
-        return CheckRun(checks, report_project(project, runner, ran_checks=True))
+        return CheckRun(checks, report_project(project, runner, failed_builds=failed_builds))
     except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
         log_event(project, "check", command_origin(), result="not_started")
@@ -369,7 +358,10 @@ def _check(project: Path, strict: bool, runner: Runner | None) -> int:
     if unread:
         locked = (project / "uv.lock").is_file()
         source = "uv.lock" if locked else "requirements and pyproject.toml"
-        print(f"Not used: {', '.join(unread)}. Dependencies come from {source}.")
+        print(
+            f"Not used: {', '.join(unread)}. Dependencies come from {source}. "
+            "An edit to an unused lock file still makes earlier results out of date."
+        )
     for check in run.checks:
         print(f"{check.spec} {check.clause}: {check.result or 'not checked'}  {check.reason}".rstrip())
         if check.unchecked_fields:
@@ -411,11 +403,7 @@ def _report(project: Path, fresh: bool, as_json: bool, runner: Runner | None) ->
         flags = f" [{', '.join(status.flags)}]" if status.flags else ""
         print(f"{status.spec} {status.clause}: {status.line}{flags}")
     for failure in report.removed:
-        names = ", ".join(failure.failed)
-        print(
-            f"removed clause {failure.clause}: recorded {failure.result} ({names}),"
-            " awaiting your confirmation"
-        )
+        print(f"removed clause {removed_line(failure)}")
     for error in report.errors:
         print(f"error: {error}")
     return report.exit_code
@@ -452,14 +440,14 @@ def _setup(arguments: argparse.Namespace) -> int:
         if arguments.command == "bind":
             print(draft_binding(arguments.project, arguments.call), end="")
         elif arguments.detect:
-            return _init_detected(arguments)
+            return _init_detected(arguments.project, arguments.spec, arguments.source, arguments.yes)
         else:
             if not arguments.spec or not arguments.source:
                 raise ValueError("init needs --spec and --source, or --detect")
             path = init_project(arguments.project, arguments.spec, arguments.source)
             log_event(arguments.project, "init", command_origin(), result="ok")
             _print_written(path)
-    except (ConfigError, ValueError, OSError, SyntaxError) as error:
+    except (ConfigError, ValueError, OSError) as error:
         print(error, file=sys.stderr)
         if arguments.command == "init":
             log_event(arguments.project, "init", command_origin(), result="failed")
@@ -475,12 +463,11 @@ def _print_written(path: Path) -> None:
     )
 
 
-def _init_detected(arguments: argparse.Namespace) -> int:
+def _init_detected(project: Path, specs: list[str] | None, roots: list[str] | None, confirmed: bool) -> int:
     """Show the proposed configuration, validate it, and write it only after a yes."""
-    project = arguments.project
     proposal = detect(project)
-    specs = arguments.spec or list(proposal.specs)
-    roots = arguments.source or list(proposal.source_roots)
+    specs = specs or list(proposal.specs)
+    roots = roots or list(proposal.source_roots)
     print("\n".join(proposal.notes))
     if (project / CONFIG_NAME).exists():
         raise ValueError(f"{project / CONFIG_NAME} already exists")
@@ -493,7 +480,7 @@ def _init_detected(arguments: argparse.Namespace) -> int:
         f"\nProposed {CONFIG_NAME}:\n{config_text(specs, roots)}\n"
         f"These match {len(config.specs)} spec file(s): {shown}\n"
     )
-    if not arguments.yes and not _confirmed(f"Write {CONFIG_NAME}? [y/N] "):
+    if not confirmed and not _confirmed(f"Write {CONFIG_NAME}? [y/N] "):
         print("Nothing written. Pass --yes to write without asking.")
         return 1
     path = init_project(project, specs, roots)
@@ -503,9 +490,10 @@ def _init_detected(arguments: argparse.Namespace) -> int:
 
 
 def _confirmed(question: str) -> bool:
+    """Whether the person answered yes. Closing the prompt without an answer is a no."""
     try:
         return input(question).strip().lower() in ("y", "yes")
-    except EOFError:
+    except (EOFError, KeyboardInterrupt):
         return False
 
 
@@ -515,30 +503,31 @@ QUESTIONS_SHOWN = 3
 
 def _search(
     project: Path, count: int, confirmed: bool, sampler: Sampler | None, agent: str = "", model: str = ""
-) -> int:
+) -> str:
+    """Search, and say how it ended: DONE, SKIPPED when the person declined, or FAILED."""
     try:
         choice = choose_agent(load_config(project).sampler, agent, model)
         cli = agent_named(choice.agent)
         functions = searchable(project)
         if not functions:
             print("Nothing to search: no clause has a confirmed binding.")
-            return 1
+            return FAILED
         sessions = count * sum(not function.problem for function in functions)
         if cli.caveat:
             print(f"{cli.label} is {cli.caveat}.")
         print(f"A search runs up to {sessions} sessions of {cli.label}, which may count against your usage.")
-        if not confirmed and input("Start them? [y/N] ").strip().lower() != "y":
-            return 1
+        if not confirmed and not _confirmed("Start them? [y/N] "):
+            return SKIPPED
         log_event(project, "search_started", command_origin(), sessions=sessions)
         results = search_project(project, sampler or AgentSampler(choice), count)
-    except (ConfigError, LedgerError, CannotStart, EOFError) as error:
+    except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
         log_event(project, "search_finished", command_origin(), state="not_started")
-        return 1
+        return FAILED
     for result in results:
         print_search(result, cli.tools_claim)
         _log_search(project, result)
-    return int(any(result.state != COMPLETED for result in results))
+    return DONE if all(result.state == COMPLETED for result in results) else FAILED
 
 
 def _log_search(project: Path, result: SearchResult) -> None:

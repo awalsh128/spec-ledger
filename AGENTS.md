@@ -1,7 +1,8 @@
 # spec-ledger
 
-Guidance for agents working in this repository. The proposal is in [docs/proposal.md](docs/proposal.md) and
-the Phase 1 design in [docs/design.md](docs/design.md).
+Guidance for agents working in this repository. How the code works today is in
+[docs/dev-guide.md](docs/dev-guide.md), the proposal in [docs/history/proposal.md](docs/history/proposal.md)
+and the Phase 1 design in [docs/design.md](docs/design.md).
 
 ## Project
 
@@ -41,9 +42,9 @@ npm ci                  # the formatters and linters, and the pre-commit check
 Before reporting a change, run what CI's lint and test jobs run:
 
 ```sh
-npm run check    # formatting, and the lint of the Python code and the kits; npm run format fixes
-uvx pyright
-uv run pytest
+npm run check    # formatting, doc links, and the lint of the Python code and the kits; npm run format fixes
+uvx pyright==1.1.414    # the version in .github/workflows/ci.yml
+uv run pytest --ignore=tests/oracle
 uv run pytest -c tests/oracle/pytest.ini tests/oracle   # the strict oracle
 ```
 
@@ -52,7 +53,8 @@ rewrite them. Prettier also skips the specs, the ledgers and the demos (see `.pr
 
 ## Scope
 
-Phase 1 targets Python only. Do not build a new spec language or a C back end yet.
+The tool is written in Python and checks Python, TypeScript, Java, Kotlin, C++ and Go code through language
+kits. Do not build a new spec language or a C back end yet.
 
 ## Project decisions
 
@@ -63,9 +65,9 @@ scope and phases, gate thresholds, the file format, licensing, and any new compo
 accepted decision (wording, structure, naming) proceed without asking.
 
 If the owner defers a decision, open a GitHub issue titled `Decision: <question>` with the options, a
-recommendation, a default and a deadline, and add it to the open questions table in `docs/proposal.md`. A
-default is what happens if nothing is decided by the deadline; until the owner accepts it, documents describe
-it as proposed.
+recommendation, a default and a deadline, and add it to the open questions in `docs/decisions.md`. A default
+is what happens if nothing is decided by the deadline; until the owner accepts it, documents describe it as
+proposed.
 
 ## Research
 

@@ -48,13 +48,17 @@ def decode(encoded):
     if kind == "dict":
         return {name: decode(item) for name, item in value.items()}
     readers = {
+        "bool": bool,
+        "str": str,
         "int": int,
         "decimal": decimal.Decimal,
         "float": float,
         "date": datetime.date.fromisoformat,
         "datetime": datetime.datetime.fromisoformat,
     }
-    return readers.get(kind, lambda same: same)(value)
+    if kind not in readers:
+        raise TypeError(f"unknown value type {kind}")
+    return readers[kind](value)
 
 
 def encode(value):
@@ -80,10 +84,7 @@ def encode(value):
     if dataclasses.is_dataclass(value) and not isinstance(value, type):
         value = {part.name: getattr(value, part.name) for part in dataclasses.fields(value)}
     if isinstance(value, dict) and all(isinstance(name, str) for name in value):
-        return {
-            "type": "dict",
-            "value": {name: encode(item) for name, item in value.items()},
-        }
+        return {"type": "dict", "value": {name: encode(item) for name, item in value.items()}}
     raise TypeError(type(value).__name__)
 
 
@@ -203,10 +204,7 @@ def run_case(function, inputs, case_seconds):
         if signature is not None:
             signature.bind(**arguments)
     except Exception as error:
-        return {
-            "outcome": "crash",
-            "detail": f"the inputs do not fit the function: {error}",
-        }
+        return {"outcome": "crash", "detail": f"the inputs do not fit the function: {error}"}
 
     started = time.monotonic()
     signal.setitimer(signal.ITIMER_REAL, case_seconds)

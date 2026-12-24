@@ -1,11 +1,12 @@
-# Set up spec-ledger with a coding agent
+# Set up Spec Ledger with a coding agent
 
 This file is for a coding agent. A person hands it over with a line such as _Read
 https://github.com/awalsh128/spec-ledger/blob/main/docs/agent-setup.md and set up spec-ledger in this
 project_. Follow it step by step. People can read it too; the [user guide](user-guide.md) is written for them.
 
-spec-ledger reads Markdown specs into clauses, runs examples against Python code in Docker, and records how
-each clause is known to hold. It is early and pre-release, and is not on PyPI ([README](../README.md)).
+Spec Ledger reads Markdown specs into clauses, runs examples against Python, TypeScript, Java, Kotlin, C++ or
+Go code in Docker, and records how each clause is known to hold. It is early and pre-release, and is not on
+PyPI ([README](../README.md)).
 
 ## 1. Hard stops
 
@@ -46,13 +47,14 @@ Expect one JSON object, indented over several lines (parse the whole output, not
 `blocking` is true for a check that stops the tool when it fails; read it from each failed check rather than
 from this table.
 
-| `name`    | When it fails                                      | What to do                                                                                                       |
-| --------- | -------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `python`  | Python is older than 3.12. Blocks                  | Run the `fix` it prints (`uv run --python 3.12 ...`)                                                             |
-| `git`     | The project is not a git repository. Warns only    | Ask before running `git init`: the records are meant to be committed                                             |
-| `docker`  | Docker is not installed or not running. Blocks     | Stop. Show the person `detail` and `fix`. The fix may name `sudo systemctl start docker`; do not run it yourself |
-| `image`   | `python:3.12-slim` is not present. Blocks          | Run the `fix`, `docker pull python:3.12-slim`; it needs the network once                                         |
-| `network` | Only checked when the image is missing. Warns only | If the pull then fails, tell the person to check their connection or proxy                                       |
+| `name`         | When it fails                                                                          | What to do                                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `python`       | Python is older than 3.12. Blocks                                                      | Run the `fix` it prints (`uv run --python 3.12 ...`)                                                                |
+| `git`          | The project is not a git repository. Warns only                                        | Ask before running `git init`: the records are meant to be committed                                                |
+| `docker`       | Docker is not installed or not running. Blocks                                         | Stop. Show the person `detail` and `fix`. The fix may name `sudo systemctl start docker`; do not run it yourself    |
+| `image`        | `python:3.12-slim` is not present. Blocks                                              | Run the `fix`, `docker pull python:3.12-slim`; it needs the network once                                            |
+| `network`      | Only checked when the image is missing. Warns only                                     | If the pull then fails, tell the person to check their connection or proxy                                          |
+| Any other name | The project's language or search agent needs something, such as `Go image` or `go.mod` | Read `blocking`, `detail` and `fix` from the check. A `docker pull` is fine to run; ask before changing the project |
 
 Go on when `ok` is true. Without Docker you can still run `init`, `read`, `bind` and `binding-hash`, but not
 `check`, `search` or a current `report`.
@@ -111,8 +113,8 @@ Read it this way:
 | `doctor_checks` | Only when `doctor` blocked: the same checks as step 2, each with its `fix`                                                                                                                                                                                     |
 
 If `config` failed, the layout was not found. The reason is on stderr, for example
-`Nothing to propose yet. Pass --spec and --source.` Find the specs and the Python source folder, then write
-the configuration yourself and run `start --yes --json` again:
+`Nothing to propose yet. Pass --spec and --source.` Find the specs and the source folder, then write the
+configuration yourself and run `start --yes --json` again:
 
 ```sh
 spec-ledger init --spec 'specs/*/spec.md' --source src
@@ -127,7 +129,8 @@ Layouts that `start` and `init --detect` find on their own:
 | [OpenSpec](https://openspec.dev/)              | `openspec/specs/**/spec.md`           | Change proposals under `openspec/changes/` are not read                           |
 | Plain Markdown                                 | A root `SPEC.md`, else `docs/**/*.md` | `docs/**/*.md` may pick up documents that are not specs; show the person the list |
 
-Source roots come from `pyproject.toml`, then a `src` folder. Packages at the project's top are not guessed;
+Source roots are found for all six languages, from the usual folders of each
+([the list](user-guide.md#1-write-the-configuration)). Python packages at the project's top are not guessed;
 pass `--source .` only if the person agrees, because it copies the specs and tests into the container too. To
 see what detection found without writing anything, run `spec-ledger init --detect` and read its output (it
 asks before writing, and writes nothing when no one answers).
@@ -265,7 +268,7 @@ they choose one.
 
 `search` prints the same sign-in command when it cannot start a session. Run `search` only with the person's
 OK, and pass `--yes` only then. Its questions are answered on the page's Questions view, by the person. The
-live sampler has not been run end to end yet ([user guide](user-guide.md#the-live-sampler)).
+live search has not been run end to end yet ([user guide](user-guide.md#the-live-search)).
 
 ## 10. Report back to the person
 

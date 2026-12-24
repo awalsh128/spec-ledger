@@ -6,8 +6,7 @@ import pytest
 from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.runners.glue import generate
 from spec_ledger.runners.runner import CannotStart
-from spec_ledger.spec.ledger import Binding
-from spec_ledger.spec.values import ValueType
+from support import make_binding
 
 PRICING = """\
 package pricing
@@ -42,13 +41,7 @@ def project(tmp_path):
 
 
 def binding(call, *inputs, errors=()):
-    return Binding(
-        call=call,
-        inputs={name: ValueType("int") for name in inputs},
-        outputs={"out": ValueType("int")},
-        errors=errors,
-        confirmed=None,
-    )
+    return make_binding(call, dict.fromkeys(inputs, "int"), {"out": "int"}, errors)
 
 
 def source_for(project, *bindings, roots=(".",)):

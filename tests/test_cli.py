@@ -1,28 +1,30 @@
 """The command line, and the milestones' end-to-end scenarios."""
 
+import json
 import subprocess
 from importlib.metadata import version
 
 import pytest
 
+from shop_project import INCLUSIVE, FakeSampler, write_shop
 from spec_ledger import cli
 from spec_ledger.ambiguity.grouping import ReadingGroup
-from spec_ledger.ambiguity.sampler import Sample
 from spec_ledger.ambiguity.search import COMPLETED, Disagreement, SearchResult
 from spec_ledger.cli import QUESTIONS_SHOWN, main, print_search
-from spec_ledger.judging.checks import binding_hash
+from spec_ledger.runners.runner import CannotStart
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.reader import read_spec
 from support import (
     BINDING,
     DEMO_EXAMPLE,
     INVARIANT,
-    NeverStartsFirst,
+    ClosedPage,
+    FunctionRunner,
     Project,
     double,
-    first_binding,
     needs_docker,
     right,
+    write_project,
 )
 
 
@@ -137,26 +139,6 @@ def test_main_check_pass_with_an_unchecked_field_fails_only_when_strict(tmp_path
     assert exit_code == expected
 
 
-def write_project(root, source, invariant="out == n * 2", input_type="{ type: int, min: 0, max: 1000000 }"):
-    (root / "src").mkdir(parents=True)
-    (root / "src" / "maths.py").write_text(source, encoding="utf-8")
-    (root / "spec-ledger.yaml").write_text("specs: [maths.md]\nsource_roots: [src]\n", encoding="utf-8")
-    (root / "maths.md").write_text("Doubling doubles.\n", encoding="utf-8")
-    anchor = read_spec("Doubling doubles.\n").clauses[0].hash
-    ledger = root / "maths.ledger.yaml"
-    text = (
-        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
-        f"    anchor: {{ file: maths.md, headings: [], hash: {anchor} }}\n    binding:\n"
-        "      call: maths:double\n"
-        f"      inputs: {{ n: {input_type} }}\n      outputs: {{ out: {{ type: int }} }}\n"
-        f"CONFIRMEDinvariants:\n  - {{ id: i1, clause: c1, text: '{invariant}' }}\n"
-    )
-    ledger.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(ledger))
-    ledger.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
-    return root
-
-
 @needs_docker
 # An end-to-end scenario by design: milestone M4's done-when, so it acts several times.
 def test_check_property_failure_in_a_container_is_shrunk_replayed_and_cleared(tmp_path, capsys):
@@ -174,6 +156,20 @@ def test_check_property_failure_in_a_container_is_shrunk_replayed_and_cleared(tm
     assert "failures: []" in (root / "maths.failures.yaml").read_text()
 
 
+class NeverStartsFirst(FunctionRunner):
+    """The first run cannot start; every later one can."""
+
+    def __init__(self, function):
+        super().__init__(function)
+        self.refused = False
+
+    def run(self, requests, seeds):
+        if not self.refused:
+            self.refused = True
+            raise CannotStart("Docker was not ready")
+        return super().run(requests, seeds)
+
+
 @pytest.mark.parametrize(("arguments", "expected"), [([], 0), (["--strict"], 1)], ids=["default", "strict"])
 def test_main_check_strict_fails_when_accepted_examples_did_not_run(tmp_path, arguments, expected):
     project = Project(tmp_path / "project")
@@ -186,29 +182,13 @@ def test_main_check_strict_fails_when_accepted_examples_did_not_run(tmp_path, ar
 
 
 RIGHT = "from helper import factor\n\ndef double(n):\n    return n * factor()\n"
+DOUBLES_21 = "examples:\n  - { id: e1, clause: c1, given: { n: 21 }, expect: { out: 42 }, source: human }\n"
 
 
 @pytest.fixture
 def demo(tmp_path):
-    root = tmp_path / "demo"
-    (root / "src").mkdir(parents=True)
-    (root / "src" / "maths.py").write_text(RIGHT, encoding="utf-8")
+    root = write_project(tmp_path / "demo", RIGHT, records=DOUBLES_21, input_type="{ type: int }")
     (root / "src" / "helper.py").write_text("def factor():\n    return 2\n", encoding="utf-8")
-    (root / "spec-ledger.yaml").write_text("specs: [maths.md]\nsource_roots: [src]\n", encoding="utf-8")
-    (root / "maths.md").write_text("Doubling doubles.\n", encoding="utf-8")
-    anchor = read_spec("Doubling doubles.\n").clauses[0].hash
-    ledger = root / "maths.ledger.yaml"
-    text = (
-        "version: 1\nclauses:\n  - id: c1\n    text: Doubling doubles.\n"
-        f"    anchor: {{ file: maths.md, headings: [], hash: {anchor} }}\n    binding:\n"
-        "      call: maths:double\n"
-        "      inputs: { n: { type: int } }\n      outputs: { out: { type: int } }\n"
-        "CONFIRMED"
-        "examples:\n  - { id: e1, clause: c1, given: { n: 21 }, expect: { out: 42 }, source: human }\n"
-    )
-    ledger.write_text(text.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(ledger))
-    ledger.write_text(text.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
     return root
 
 
@@ -245,56 +225,9 @@ def test_report_without_changes_after_a_second_check_stays_verified(demo, capsys
     assert "example-verified" in capsys.readouterr().out
 
 
-LEDGER = """\
-version: 1
-clauses:
-  - id: c1
-    text: Orders of 100 or more ship free.
-    anchor: { file: shipping.md, headings: [], hash: HASH }
-    binding:
-      call: shipping:fee
-      inputs:
-        total: { type: int, min: 0, max: 1000 }
-      outputs:
-        fee: { type: int }
-      errors: [BadTotal]
-CONFIRMEDexamples:
-  - { id: e1, clause: c1, given: { total: 50 }, expect: { fee: 5 }, source: human }
-"""
-
-
-INCLUSIVE = "def fee(total):\n    return 0 if total >= 100 else 5\n"
-
-
 @pytest.fixture
 def shop(tmp_path):
-    root = tmp_path / "shop"
-    root.mkdir()
-    (root / "shipping.md").write_text("Orders of 100 or more ship free.\n", encoding="utf-8")
-    (root / "spec-ledger.yaml").write_text("specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8")
-    ledger = root / "shipping.ledger.yaml"
-    anchor = read_spec("Orders of 100 or more ship free.\n").clauses[0].hash
-    written = LEDGER.replace("HASH", anchor)
-    ledger.write_text(written.replace("CONFIRMED", ""), encoding="utf-8")
-    digest = binding_hash(first_binding(ledger))
-    ledger.write_text(written.replace("CONFIRMED", f"      confirmed: {digest}\n"), encoding="utf-8")
-    return root
-
-
-class FakeSampler:
-    """Hands out the given sources in turn, as fenced code."""
-
-    identity = "fake"
-
-    def __init__(self, *sources, tool_calls=()):
-        self.sources = sources
-        self.tool_calls = tool_calls
-        self.prompts = []
-
-    def sample(self, prompt):
-        source = self.sources[len(self.prompts) % len(self.sources)]
-        self.prompts.append(prompt)
-        return Sample(f"Here it is.\n```python\n{source}```\n", self.tool_calls)
+    return write_shop(tmp_path)
 
 
 @pytest.mark.parametrize(("agent", "times"), [("copilot", 1), ("codex", 1), ("claude", 0)])
@@ -377,18 +310,6 @@ def after_the_setup_page(shop, monkeypatch):
         commands.append(command)
         return subprocess.CompletedProcess(command, 0, b"", b"")
 
-    class ClosedPage:
-        url = "http://127.0.0.1/?token=t"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_):
-            return None
-
-        def serve_forever(self):
-            raise KeyboardInterrupt
-
     answers = iter(["y", "n"])
     monkeypatch.setattr("spec_ledger.cli.run_doctor", lambda *_: [])
     monkeypatch.setattr("spec_ledger.cli.make_server", lambda *_, **__: ClosedPage())
@@ -405,6 +326,39 @@ def test_main_start_builds_the_agent_image_before_the_sign_in_that_needs_it(afte
 
     docker = [command[:2] for command in commands if command[0] == "docker"]
     assert docker == [["docker", "build"], ["docker", "run"]]
+
+
+def test_main_start_search_declined_after_signing_in_is_skipped_not_failed(after_the_setup_page):
+    project, _ = after_the_setup_page
+
+    main(["start", str(project)])
+
+    assert (
+        json.loads((project / ".spec-ledger" / "start.json").read_text(encoding="utf-8"))["search"]
+        == "skipped"
+    )
+
+
+def test_main_search_yes_in_full_starts_it(shop, monkeypatch):
+    searched = []
+    monkeypatch.setattr("spec_ledger.cli.search_project", lambda project, *_: searched.append(project) or [])
+    monkeypatch.setattr("builtins.input", lambda _: "yes")
+
+    main(["search", str(shop)], sampler=FakeSampler(INCLUSIVE))
+
+    assert searched == [shop]
+
+
+@pytest.mark.parametrize("ending", [EOFError, KeyboardInterrupt], ids=["end-of-input", "ctrl-c"])
+def test_main_search_prompt_closed_without_an_answer_is_a_no(shop, monkeypatch, capsys, ending):
+    def closed(_):
+        raise ending
+
+    monkeypatch.setattr("builtins.input", closed)
+
+    exit_code = main(["search", str(shop)], sampler=FakeSampler(INCLUSIVE))
+
+    assert exit_code == 1 and capsys.readouterr().err == ""
 
 
 def test_main_sign_in_without_a_flag_uses_the_configured_agent(tmp_path, monkeypatch, capsys):

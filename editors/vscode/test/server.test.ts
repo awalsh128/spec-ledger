@@ -1,4 +1,4 @@
-import { posix, win32 } from "node:path";
+import { posix } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -11,7 +11,6 @@ function fakeMachine(executables: readonly string[], overrides: Partial<Machine>
   const present = new Set(executables);
   return {
     path: `/usr/bin:${BIN}`,
-    platform: "linux",
     isExecutable: (file) => present.has(file),
     ...overrides,
   };
@@ -58,28 +57,6 @@ describe("findServer", () => {
     expect(isFound(found) && found.command).toBe("/usr/bin/spec-ledger");
   });
 
-  it("finds spec-ledger.exe on Windows", () => {
-    const host = fakeMachine([win32.join("C:\\tools", "spec-ledger.exe")], {
-      path: "C:\\tools",
-      platform: "win32",
-    });
-
-    const found = findServer("", ROOT, host);
-
-    expect(isFound(found) && found.command).toBe(win32.join("C:\\tools", "spec-ledger.exe"));
-  });
-
-  it("skips a spec-ledger.cmd on Windows, which Node cannot run without a shell", () => {
-    const host = fakeMachine([win32.join("C:\\tools", "spec-ledger.cmd")], {
-      path: "C:\\tools",
-      platform: "win32",
-    });
-
-    const found = findServer("", ROOT, host);
-
-    expect(isFound(found)).toBe(false);
-  });
-
   it.each([
     ["an empty PATH", ""],
     ["no PATH", undefined],
@@ -113,28 +90,29 @@ describe("serverVersion", () => {
     expect(calls).toEqual([[COMMAND, "--version"]]);
   });
 
-  it("accepts a pre-release version", async () => {
-    const { run } = ran("1.3.0rc1\n");
+  it.each([
+    ["a pre-release version", "1.3.0rc1"],
+    ["a version with a local label", "1.3.0+local"],
+  ])("accepts %s", async (_case, printed) => {
+    const { run } = ran(`${printed}\n`);
 
     const reported = await serverVersion(COMMAND, run);
 
-    expect(reported).toEqual({ version: "1.3.0rc1" });
+    expect(reported).toEqual({ version: printed });
   });
 
-  it("accepts a version with a local label", async () => {
-    const { run } = ran("1.3.0+local\n");
+  it.each([
+    ["a version with two numbers", "1.3"],
+    [
+      "output that is not a version, as from a release without --version",
+      "usage: spec-ledger [-h] {read,check}",
+    ],
+  ])("rejects %s", async (_case, printed) => {
+    const { run } = ran(`${printed}\n`);
 
     const reported = await serverVersion(COMMAND, run);
 
-    expect(reported).toEqual({ version: "1.3.0+local" });
-  });
-
-  it("rejects a version with two numbers", async () => {
-    const { run } = ran("1.3\n");
-
-    const reported = await serverVersion(COMMAND, run);
-
-    expect(reported).toEqual({ problem: 'it printed "1.3" instead of a version' });
+    expect(reported).toEqual({ problem: `it printed "${printed}" instead of a version` });
   });
 
   it("reports a command that could not run", async () => {
@@ -143,16 +121,6 @@ describe("serverVersion", () => {
     const reported = await serverVersion(COMMAND, run);
 
     expect(reported).toEqual({ problem: "spawn /usr/local/bin/spec-ledger ENOENT" });
-  });
-
-  it("reports output that is not a version, as from a release without --version", async () => {
-    const { run } = ran("usage: spec-ledger [-h] {read,check}\n");
-
-    const reported = await serverVersion(COMMAND, run);
-
-    expect(reported).toEqual({
-      problem: 'it printed "usage: spec-ledger [-h] {read,check}" instead of a version',
-    });
   });
 });
 

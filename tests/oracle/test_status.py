@@ -5,7 +5,7 @@ from decimal import Decimal
 import pytest
 from conftest import DEMO_EXAMPLE
 from functions import FunctionRunner
-from projects import CODE_1, CODE_2, SECOND_EXAMPLE, Project, right, wrong
+from projects import CODE_1, CODE_2, SECOND_EXAMPLE, right, wrong
 
 from spec_ledger.judging.status import Facts, headline
 
@@ -37,11 +37,6 @@ def test_headline_the_earlier_of_two_rows_wins(earlier, later):
 
 def test_headline_nothing_is_unchecked():
     assert headline(facts()) == "unchecked"
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def test_report_before_any_check_says_not_checked(project):

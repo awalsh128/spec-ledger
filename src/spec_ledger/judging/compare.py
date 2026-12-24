@@ -24,10 +24,7 @@ def encode(value_type: ValueType, value: Value) -> dict:
         case "optional":
             return encode(value_type.inner_type, value)
         case "list":
-            return {
-                "type": "list",
-                "value": [encode(value_type.item_type, item) for item in value],
-            }
+            return {"type": "list", "value": [encode(value_type.item_type, item) for item in value]}
         case "record":
             parts = {name: encode(part, value[name]) for name, part in value_type.fields.items()}
             return {"type": "dict", "value": parts}
@@ -130,7 +127,4 @@ def _canonical_float(value_type: ValueType, value: float) -> Decimal:
         return exact
     with localcontext() as context:
         context.prec = FLOAT_DIGITS
-        return exact.quantize(
-            Decimal(1).scaleb(-value_type.places),
-            rounding=ROUND_HALF_EVEN,
-        )
+        return exact.quantize(Decimal(1).scaleb(-value_type.places), rounding=ROUND_HALF_EVEN)

@@ -158,3 +158,28 @@ def test_caveats_name_only_the_untried_agents():
     for label in ("GitHub Copilot CLI", "Codex CLI"):
         assert f"{label} is not yet tried with a real account." in caveats()
     assert "Claude Code" not in caveats()
+
+
+@pytest.mark.parametrize(
+    ("failure", "hinted"),
+    [
+        (subprocess.CompletedProcess([], 1, b"", b"Invalid API key"), True),
+        (subprocess.TimeoutExpired("docker", 300), False),
+        (FileNotFoundError("docker"), False),
+    ],
+    ids=["session-failed", "timed-out", "no-docker"],
+)
+def test_sample_failed_session_names_the_sign_in_only_when_it_may_help(monkeypatch, failure, hinted):
+    def run(command, **options):
+        if command[:2] == ["docker", "rm"]:
+            return subprocess.CompletedProcess(command, 0, b"", b"")
+        if isinstance(failure, Exception):
+            raise failure
+        return failure
+
+    monkeypatch.setattr(subprocess, "run", run)
+
+    with pytest.raises(CannotStart) as raised:
+        AgentSampler(CLAUDE, image="sampling-image").sample("write it")
+
+    assert ("If you have not signed in, do it once with: " in str(raised.value)) == hinted

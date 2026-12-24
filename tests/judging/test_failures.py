@@ -54,11 +54,6 @@ def test_load_failures_unusable_replay_is_a_damaged_file(tmp_path, sequence):
         load_failures(project.failures)
 
 
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
-
-
 def duplicated_entry(text):
     head, _, entry = text.partition("failures:\n")
     return f"{head}failures:\n{entry}{entry}"

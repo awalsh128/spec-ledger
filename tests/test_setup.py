@@ -3,12 +3,13 @@
 import pytest
 
 from spec_ledger.cli import main
-from spec_ledger.config import ConfigError
+from spec_ledger.config import ConfigError, load_config
 from spec_ledger.setup import check_choices
 
 
 def test_main_init_new_project_writes_the_configuration_and_says_what_to_add(tmp_path, capsys):
     (tmp_path / "a.md").write_text("A.\n")
+    (tmp_path / "src").mkdir()
 
     exit_code = main(["init", str(tmp_path), "--spec", "a.md", "--source", "src"])
 
@@ -42,12 +43,16 @@ def test_main_bind_drafts_from_the_signature_without_running_the_module(tmp_path
 
 def test_main_init_quotes_a_name_holding_a_quote(tmp_path):
     (tmp_path / "bob's.md").write_text("A.\n")
+    (tmp_path / "src").mkdir()
 
     assert main(["init", str(tmp_path), "--spec", "bob's.md", "--source", "src"]) == 0
+    assert load_config(tmp_path).specs == ("bob's.md",)
 
 
 def test_main_init_pattern_matching_nothing_fails_and_writes_no_configuration(tmp_path, capsys):
     # Regression: a failed init left an invalid file behind, and a second init then refused to run.
+    (tmp_path / "src").mkdir()
+
     exit_code = main(["init", str(tmp_path), "--spec", "nothing/*.md", "--source", "src"])
 
     assert exit_code == 1
@@ -57,11 +62,26 @@ def test_main_init_pattern_matching_nothing_fails_and_writes_no_configuration(tm
 
 def test_main_init_after_a_failed_init_succeeds_with_corrected_patterns(tmp_path):
     (tmp_path / "a.md").write_text("A.\n")
+    (tmp_path / "src").mkdir()
     main(["init", str(tmp_path), "--spec", "nothing/*.md", "--source", "src"])
 
     exit_code = main(["init", str(tmp_path), "--spec", "a.md", "--source", "src"])
 
     assert exit_code == 0
+
+
+@pytest.mark.parametrize("source", ["missing", "../outside", "a.md"])
+def test_main_init_source_that_is_not_a_folder_inside_the_project_writes_nothing(tmp_path, capsys, source):
+    project = tmp_path / "project"
+    project.mkdir()
+    (project / "a.md").write_text("A.\n")
+    (tmp_path / "outside").mkdir()
+
+    exit_code = main(["init", str(project), "--spec", "a.md", "--source", source])
+
+    assert exit_code == 1
+    assert f"source root {source}: not a folder inside the project" in capsys.readouterr().err
+    assert not (project / "spec-ledger.yaml").exists()
 
 
 def _bare(root):

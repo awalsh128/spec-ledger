@@ -6,22 +6,22 @@ any value other than the intended ones would come out different, or the file cha
 
 import copy
 import io
+import tempfile
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
 from ruamel.yaml import YAML, YAMLError
 
-from spec_ledger.spec.ledger import FORMAT_VERSION, LedgerError, load_ledger
+from spec_ledger.judging.failures import failures_path, load_failures
+from spec_ledger.spec.ledger import FORMAT_VERSION, Ledger, LedgerError, load_ledger
+from spec_ledger.spec.records import record_errors
 from spec_ledger.store import locked, replace_file
 
 
-def edit_ledger(
-    path: Path,
-    change: Callable[[dict], None],
-    read: str | None = None,
-) -> None:
+def edit_ledger(path: Path, change: Callable[[dict], None], read: str | None = None) -> None:
     """Apply `change` to the document; a missing file starts as an empty ledger.
 
     `change` is applied twice, to the document that is written and to a plain reading of the old one,
@@ -39,12 +39,26 @@ def edit_ledger(
         replace_file(path, written.replace("\n", "\r\n") if windows else written)
 
 
-def _changed_text(
-    path: Path,
-    before: str | None,
-    text: str,
-    change: Callable[[dict], None],
-) -> str:
+@contextmanager
+def ledger_copy(path: Path, read: str) -> Iterator[Path]:
+    """A throwaway copy of the ledger at `path`, holding the text `read`, to try a change on."""
+    with tempfile.TemporaryDirectory() as folder:
+        copy_path = Path(folder) / path.name
+        copy_path.write_text(read, encoding="utf-8")
+        yield copy_path
+
+
+def errors_after(path: Path, change: Callable[[dict], None]) -> list[str]:
+    """Applies `change` to the ledger, a copy, and gives the record errors it then has. Raises ValueError when
+    the changed ledger cannot be written or loaded."""
+    try:
+        edit_ledger(path, change)
+        return record_errors(load_ledger(path))
+    except LedgerError as error:
+        raise ValueError(str(error)) from error
+
+
+def _changed_text(path: Path, before: str | None, text: str, change: Callable[[dict], None]) -> str:
     """`text` with the change applied. Raises LedgerError when more than the change would differ."""
     writer = YAML()
     writer.preserve_quotes = True
@@ -65,13 +79,9 @@ def _changed_text(
     writer.dump(document, output)
     written = _as_it_was(text, output.getvalue())
     if _plain(written) != _as_text(copy.deepcopy(expected)):
-        raise LedgerError(
-            f"{path}: writing would change other values; edit the file by hand",
-        )
+        raise LedgerError(f"{path}: writing would change other values; edit the file by hand")
     if _comments(written) < _comments(text):
-        raise LedgerError(
-            f"{path}: writing would lose a comment; edit the file by hand",
-        )
+        raise LedgerError(f"{path}: writing would lose a comment; edit the file by hand")
     return written
 
 
@@ -89,6 +99,20 @@ def append(document: dict, section: str, record: dict) -> None:
     if section not in document:
         document[section] = []
     document[section].append(copy.deepcopy(record))
+
+
+def next_id(prefix: str, root: Path, spec: str, ledger: Ledger | None) -> str:
+    """The id for a new record: `prefix` and one more than the highest number in use. In use is every record's
+    id, every clause a record names, and every name a recorded failure holds, so none of those is given again.
+    Raises FailuresError when the failures file cannot be read."""
+    used = set()
+    if ledger:
+        named = (*ledger.examples, *ledger.invariants, *ledger.decisions)
+        used = {record.id for record in (*ledger.clauses, *named)} | {record.clause for record in named}
+    for entry in load_failures(failures_path(root, spec)):
+        used |= {entry.clause, *entry.failed, *entry.deleted}
+    numbers = [each.removeprefix(prefix) for each in used if each.startswith(prefix)]
+    return f"{prefix}{max((int(number) for number in numbers if number.isdecimal()), default=0) + 1}"
 
 
 def _as_it_was(before: str, after: str) -> str:

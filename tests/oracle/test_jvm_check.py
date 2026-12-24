@@ -1,4 +1,4 @@
-"""PR 5 (proposed): `check` runs bindings to Java and Kotlin functions through the JVM kits.
+"""PR 5: `check` runs bindings to Java and Kotlin functions through the JVM kits.
 
 The same end-to-end shape as test_typescript_check.py: a real project, the project's own Gradle wrapper, the
 pinned JDK image, one result per clause. The build step fetches the Gradle distribution, the Kotlin plugin and
@@ -7,18 +7,16 @@ the JDK's dependencies with the network; check itself runs with none.
 Needs Docker, the pinned `eclipse-temurin:21-jdk` image already pulled locally, and network access for the
 build step. Without Docker these are skipped, and a skipped run is reported as not run, never as passed.
 
-Not yet approved: written for owner approval before any code. The Gradle wrapper files come from
-tests/oracle/fixtures/jvm-gradle-wrapper (Gradle 9.6.0).
+The Gradle wrapper files come from tests/oracle/fixtures/jvm-gradle-wrapper (Gradle 9.6.0).
 """
 
 import shutil
 from pathlib import Path
 
 import pytest
+from projects import write_confirmed_ledger
 
 from spec_ledger.judging.checks import check_project
-from spec_ledger.judging.judge import binding_hash
-from spec_ledger.spec.ledger import load_ledger
 
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
@@ -181,24 +179,8 @@ def write_ledger(root: Path) -> None:
             f"  - {{ id: e-{name}, clause: {name}, given: {given}, expect: {{ {output}: {expected} }}, "
             "source: human }"
         )
-    path = root / "spec.ledger.yaml"
     text = "version: 1\nclauses:\n" + "".join(clauses) + "examples:\n" + "\n".join(examples) + "\n"
-    path.write_text(text, encoding="utf-8")
-    ledger = load_ledger(path)
-    confirmed = {clause.id: binding_hash(clause.binding) for clause in ledger.clauses}
-    path.write_text(_with_confirmations(text, confirmed), encoding="utf-8")
-
-
-def _with_confirmations(text: str, confirmed: dict[str, str]) -> str:
-    """Adds each clause's `confirmed` digest beneath its binding."""
-    out, current = [], None
-    for line in text.splitlines():
-        if line.startswith("  - id: "):
-            current = line.removeprefix("  - id: ")
-        out.append(line)
-        if line.startswith("      outputs: ") and current is not None:
-            out.append(f"      confirmed: {confirmed[current]}")
-    return "\n".join(out) + "\n"
+    write_confirmed_ledger(root / "spec.ledger.yaml", text)
 
 
 def test_check_runs_each_java_and_kotlin_binding_in_its_kit(project):

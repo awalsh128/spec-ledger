@@ -1,5 +1,7 @@
 # Side-by-side trial: results
 
+> [!NOTE] Results of a trial run before the tool was built, with a throwaway script.
+
 Status: the three methods were run on three specs on 2026-11-28, and on a
 [fourth, simpler spec](#a-fourth-spec-parking-permits) on 2026-11-30 (Q-97). The owner judged all 16 sampled
 [parking findings](#what-the-owner-judged) (Q-97), one of them later (Q-99). The first three specs are **not
@@ -7,8 +9,10 @@ scored**: the owner marked 13 of the 16 sampled loan findings, with low confiden
 Findings are matched to methods one by one for the parking spec only. Counts by method for every spec are
 shown below, so judging further findings after reading them would not be fully blind.
 
-The steps are in the [trial plan](side-by-side-trial.md). The figures below come from one agent's run; the raw
-outputs sit in the working copy, outside version control, and are not committed.
+The steps are in the
+[trial plan](https://github.com/awalsh128/spec-ledger/blob/e42b42ec02f0e8123003f11084a9576b5eda19f5/docs/side-by-side-trial.md).
+The figures below come from one agent's run; the raw outputs sit in the working copy, outside version control,
+and are not committed.
 
 ## How it was run
 
@@ -20,7 +24,7 @@ outputs sit in the working copy, outside version control, and are not committed.
 - An agent ran the trial: it wrote the signatures and probes, grouped the disagreements, merged the findings
   and rewrote them for judging. The signatures and probes were written before any method produced output.
 - Method B gave all 8 sessions for a function one identical prompt, which told them to choose the behavior
-  they judged intended. The design's [prompt variants](design.md#candidate-sampling) were not used, and the
+  they judged intended. The design's [prompt variants](../design.md#candidate-sampling) were not used, and the
   sessions ran on the host in a sandbox, not in the design's sampling container.
 - The plan also asked for setup and waiting time for each spec and a list of what each method missed. Setup
   and waiting time were not recorded separately, and no such list was made. Finding counts are after merging:
@@ -98,8 +102,9 @@ copy of the spec, in places beyond the answers. One session tried an edit throug
 The owner was not familiar enough with the loan spec to judge it with confidence, and asked for a simpler spec
 related to the United States (Q-97). The agent picked a
 [demo parking permit spec](https://github.com/jlhpacheco/kiroween-skeleton-crew/blob/0cd5462963e792ab304b128717540c69a024e008/.kiro/specs/app2-parking-permits/requirements.md)
-from the [second search](trial-specs.md#a-simpler-us-spec). The figures are kept apart from the totals above,
-and the settings are the same.
+from the
+[second search](https://github.com/awalsh128/spec-ledger/blob/e42b42ec02f0e8123003f11084a9576b5eda19f5/docs/trial-specs.md#a-simpler-us-spec).
+The figures are kept apart from the totals above, and the settings are the same.
 
 | Found by       | Findings |
 | -------------- | -------- |
@@ -125,7 +130,7 @@ and the settings are the same.
   gave 2 distinct splits, both on one function, and none on the other two. Of 20 further inputs run afterwards
   to explain the splits and test related points, all 8 candidates agreed on 14. Both splits came from strings
   we wrote by hand, padded zone names and a ligature character, which the random plate generator did not
-  contain; in our judgment the design's [probe sources](design.md#probe-inputs) may not produce them.
+  contain; in our judgment the design's [probe sources](../design.md#probe-inputs) may not produce them.
 - Our signature had candidates return reason codes in place of the plain-words reasons, so method B could not
   disagree about wording or order.
 - The clarify session asked 5 questions, reaching the limit, and every recommended answer was accepted. It
@@ -224,5 +229,5 @@ B raised and 9 of the invoice spec's 10 sampled A-only findings, drawn at random
 owner skipped marking it (Q-107), so those findings stay unjudged.
 
 The owner then chose the plain prompt as the
-[baseline for the later comparison](design.md#comparison-with-a-plain-prompt) (Q-59, Q-98), with the first
+[baseline for the later comparison](../design.md#comparison-with-a-plain-prompt) (Q-59, Q-98), with the first
 three specs still not scored.

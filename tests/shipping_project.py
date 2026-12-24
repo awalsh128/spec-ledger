@@ -4,11 +4,10 @@ question."""
 import pytest
 
 from spec_ledger.ambiguity.questions import Question, search_for, store_search
-from spec_ledger.judging.checks import binding_hash
 from spec_ledger.review.answers import Answer, answer_question
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.spec.reader import read_spec
-from support import first_binding
+from support import write_confirmed
 
 SPEC = "Orders of 100 or more ship free.\n\nFees are <never> negative.\n"
 
@@ -39,19 +38,20 @@ def project(tmp_path):
     (tmp_path / "spec-ledger.yaml").write_text(
         "specs: [shipping.md]\nsource_roots: [src]\n", encoding="utf-8"
     )
-    written = LEDGER.replace("HASH", read_spec(SPEC).clauses[0].hash)
-    path = tmp_path / "shipping.ledger.yaml"
-    path.write_text(written, encoding="utf-8")
-    digest = binding_hash(first_binding(path))
-    path.write_text(
-        written.replace(
-            "      outputs: { fee: { type: int } }\n",
-            f"      outputs: {{ fee: {{ type: int }} }}\n      confirmed: {digest}\n",
-        ),
-        encoding="utf-8",
-    )
-    store_search(tmp_path, "shipping.md", "c1", load_ledger(path), [QUESTION])
+    text = LEDGER.replace("HASH", read_spec(SPEC).clauses[0].hash)
+    text = text.replace("invariants:\n", "CONFIRMEDinvariants:\n")
+    ledger = write_confirmed(tmp_path / "shipping.ledger.yaml", text)
+    store_search(tmp_path, "shipping.md", "c1", ledger, [QUESTION])
     return tmp_path
+
+
+def declare_total(project, declared):
+    """The input's type rewritten by hand, so the binding is no longer the one confirmed."""
+    path = project / "shipping.ledger.yaml"
+    written = "total: { type: int, min: 0, max: 1000 }"
+    text = path.read_text(encoding="utf-8")
+    assert written in text
+    path.write_text(text.replace(written, f"total: {declared}"), encoding="utf-8")
 
 
 def ledger_of(project):

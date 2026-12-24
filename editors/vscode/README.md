@@ -30,6 +30,8 @@ they were checked against; clicking it opens the review page (**spec-ledger: Ope
 
 ## Requirements
 
+- Linux or macOS. On Windows, open the project in [WSL](https://code.visualstudio.com/docs/remote/wsl), with
+  `spec-ledger` installed there.
 - `spec-ledger` with the `lsp` extra, on the `PATH` or set in `specLedger.server.path`:
   `uv tool install --from . 'spec-ledger[lsp]'` in a clone of the repository.
 - Docker, for statuses that say whether stored evidence is current.

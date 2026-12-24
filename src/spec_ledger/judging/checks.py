@@ -38,6 +38,9 @@ from spec_ledger.spec.ledger import Ledger, LedgerError, ledger_path, load_ledge
 from spec_ledger.spec.reader import MATCHED, match_clauses, spec_unreadable
 from spec_ledger.spec.records import record_errors
 
+# Why a spec has no clause to check, said by `check` and by a report.
+NO_LEDGER = "no ledger beside it yet"
+NO_CLAUSES = "no accepted clauses"
 log = logging.getLogger(__name__)
 
 
@@ -46,15 +49,17 @@ def check_project(
     runner: Runner | None = None,
     clock: Callable[[], datetime] | None = None,
     rng: random.Random | None = None,
+    failed_builds: dict[str, CannotStart] | None = None,
 ) -> list[ClauseCheck]:
     """Check every clause of every spec, then write the evidence and update the failures files. Each clause
-    runs in the container of the kit its module is written in, unless the caller gave one runner for all."""
+    runs in the container of the kit its module is written in, unless the caller gave one runner for all.
+    `failed_builds` receives the image builds that failed, for the report that follows."""
     config = load_config(root)
     clock = clock or (lambda: datetime.now(UTC))
     rng = rng or random.SystemRandom()
     started = clock()
     checks = []
-    with Fixed(runner) if runner else KitRunners(root, config) as opened:
+    with Fixed(runner) if runner else KitRunners(root, config, failed_builds=failed_builds) as opened:
         for spec in config.specs:
             found = _check_readable_spec(root, spec, opened, started, clock, rng)
             checks.extend(replace(check, spec=spec) for check in found)
@@ -102,70 +107,43 @@ def _check_spec(
         return [ClauseCheck("-", RECORD_ERROR, problem)]
     path = ledger_path(root, spec)
     if not path.exists():
-        return [ClauseCheck("-", None, "no ledger beside it yet")]
+        return [ClauseCheck("-", None, NO_LEDGER)]
     ledger = load_ledger(path)
     errors = record_errors(ledger)
     if not ledger.clauses:
         if errors:
             return [ClauseCheck("-", RECORD_ERROR, "; ".join(errors))]
-        return [ClauseCheck("-", None, "no accepted clauses")]
+        return [ClauseCheck("-", None, NO_CLAUSES)]
     try:
-        load_failures(failures_path(root, spec))
+        failures = load_failures(failures_path(root, spec))
     except FailuresError as error:
         return [ClauseCheck(clause.id, RECORD_ERROR, str(error)) for clause in ledger.clauses]
 
-    path = failures_path(root, spec)
-    entries = {e.clause: e for e in load_failures(path) if e.kind == PROPERTY}
+    entries = {e.clause: e for e in failures if e.kind == PROPERTY}
     checks, replayed = [], {}
     for clause in ledger.clauses:
         runner = runners.runner_for(call_of(ledger, clause))
         check = check_clause(ledger, clause.id, runner, rng)
         if any(i.clause == clause.id for i in ledger.invariants) and not errors:
             # Stored sequences first, then a full pass in the same run (Q-40).
-            replayed |= _replayed(
-                ledger,
-                clause.id,
-                entries.get(clause.id),
-                runner,
-                rng,
-            )
-            check = replace(
-                check,
-                properties=check_properties(ledger, clause.id, runner, rng=rng),
-            )
+            replayed |= _replayed(ledger, clause.id, entries.get(clause.id), runner, rng)
+            check = replace(check, properties=check_properties(ledger, clause.id, runner, rng=rng))
         checks.append(check)
     if not errors:
         try:
             _record(root, spec, ledger, checks, runners, started, replayed, clock)
         except (OSError, UnicodeDecodeError, FailuresError) as error:
-            checks.append(
-                ClauseCheck(
-                    "-",
-                    RECORD_ERROR,
-                    f"results could not be recorded: {error}",
-                ),
-            )
+            checks.append(ClauseCheck("-", RECORD_ERROR, f"results could not be recorded: {error}"))
     return checks
 
 
 def _replayed(
-    ledger: Ledger,
-    clause_id: str,
-    entry: Failure | None,
-    runner: Runner,
-    rng: random.Random,
+    ledger: Ledger, clause_id: str, entry: Failure | None, runner: Runner, rng: random.Random
 ) -> dict:
     """Whether each stored sequence of a recorded failure passes again."""
     stored = entry.replay if entry else {}
     return {
-        (clause_id, name): replays_clean(
-            ledger,
-            clause_id,
-            name,
-            sequences,
-            runner,
-            rng,
-        )
+        (clause_id, name): replays_clean(ledger, clause_id, name, sequences, runner, rng)
         for name, sequences in stored.items()
     }
 
@@ -214,13 +192,7 @@ def _record(
 
 
 def _recorded(
-    root,
-    spec,
-    ledger,
-    checks,
-    runners,
-    started,
-    replayed,
+    root, spec, ledger, checks, runners, started, replayed
 ) -> list[tuple[ClauseRun, ClauseCheck | PropertyCheck | None]]:
     """For each clause and kind of check: what the failures file needs, with the check it came from."""
     # Not caught: a spec that became unreadable since the check began records nothing (the caller notes it).
@@ -250,16 +222,7 @@ def _recorded(
         run = _ran(base, check, runner, kind=EXAMPLES, accepted=examples, verdicts=dict(check.verdicts),
                    detail=check.reason, sequences={}, stale=stale)  # fmt: skip
         recorded.append((run, check))
-        recorded.append(
-            _recorded_property(
-                ledger,
-                clause.id,
-                check.properties,
-                base,
-                runner,
-                replayed,
-            ),
-        )
+        recorded.append(_recorded_property(ledger, clause.id, check.properties, base, runner, replayed))
     return recorded
 
 
@@ -284,12 +247,7 @@ def _ran(base: ClauseRun, outcome, runner: Runner, **found) -> ClauseRun:
 
 
 def _recorded_property(
-    ledger: Ledger,
-    clause_id: str,
-    found,
-    base: ClauseRun,
-    runner: Runner,
-    replayed: dict,
+    ledger: Ledger, clause_id: str, found, base: ClauseRun, runner: Runner, replayed: dict
 ) -> tuple[ClauseRun, PropertyCheck | None]:
     # Recorded even with no invariant left, so a deleted one is marked deleted.
     invariants = tuple(i.id for i in ledger.invariants if i.clause == clause_id)

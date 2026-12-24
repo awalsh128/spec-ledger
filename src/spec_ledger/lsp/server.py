@@ -1,7 +1,8 @@
 """`spec-ledger lsp`: the language server over stdin and stdout, built on pygls.
 
-It reads the report the CLI prints (never with `--fresh`, so it runs no check and builds no image) and the
-spec as the editor holds it. It learns about changes on disk from the client's file watcher, and on save.
+It computes the report as `spec-ledger report` does (never with `--fresh`, so it runs no check and builds no
+image) and reads the spec as the editor holds it. It learns about changes on disk from the client's file
+watcher, and on save.
 """
 
 import asyncio

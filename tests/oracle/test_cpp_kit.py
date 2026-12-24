@@ -1,4 +1,4 @@
-"""PR 6 (proposed): the C++ kit, for drafting and suggestions.
+"""PR 6: the C++ kit, for drafting and suggestions.
 
 A binding names the module as the header path without its extension, then the function after the first colon:
 `pricing:price` is `pricing.h` under a source root. A function in a namespace is written with its qualified
@@ -7,8 +7,6 @@ anonymous namespace) are not drafted, because a call cannot reach them.
 
 Drafting tests read sources only and need no Docker. The check path, which compiles and runs the C++ in the
 pinned `gcc` image, is in test_cpp_check.py.
-
-Not yet approved: written for owner approval before code.
 """
 
 import pytest

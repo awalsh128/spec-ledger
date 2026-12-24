@@ -79,6 +79,24 @@ class FakeRunner:
 
 
 @pytest.fixture
+def project(tmp_path):
+    """One spec, its confirmed ledger and one source file on disk. A file may define its own `project`."""
+    from projects import Project  # here because projects.py imports this file
+
+    return Project(tmp_path / "project")
+
+
+@pytest.fixture
+def server(project):
+    """The project's review server, whose runner doubles. A file may define its own `server`."""
+    from functions import FunctionRunner, double  # here because both files import this one
+    from projects import serving
+
+    with serving(project.root, runner=FunctionRunner(double)) as found:
+        yield found
+
+
+@pytest.fixture
 def make_ledger(tmp_path):
     """Build a ledger through the real loader, with the binding confirmed unless told otherwise."""
 

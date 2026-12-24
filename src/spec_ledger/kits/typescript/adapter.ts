@@ -231,6 +231,7 @@ function requireDescriptor(descriptor: Descriptor | undefined): Descriptor {
   return descriptor;
 }
 
+/** Tags a value with a text type. The core judges whether the text is a decimal or a date. */
 function tagText(type: string, value: unknown, allowed?: string[]): unknown {
   if (typeof value !== "string") {
     throw new WireError(`expected text for ${type}`);
@@ -238,18 +239,6 @@ function tagText(type: string, value: unknown, allowed?: string[]): unknown {
 
   if (allowed !== undefined && !allowed.includes(value)) {
     throw new WireError(`${value} is not one of ${allowed.join(", ")}`);
-  }
-
-  if (type === "decimal" && !DECIMAL.test(value)) {
-    throw new WireError(`not a decimal number: ${value}`);
-  }
-
-  if (type === "date" && !DATE.test(value)) {
-    throw new WireError(`not a date: ${value}`);
-  }
-
-  if (type === "datetime" && !DATETIME.test(value)) {
-    throw new WireError(`not a date-time with an offset: ${value}`);
   }
 
   return { type, value };
@@ -461,7 +450,10 @@ class CaseRunner {
 
   private start(): Worker {
     // The worker runs this same file: Node's type stripping applies to it because the flag is inherited.
-    this.worker = new Worker(process.argv[1], { execArgv: process.execArgv });
+    // Its output is read and dropped, because ours carries the replies.
+    this.worker = new Worker(process.argv[1], { execArgv: process.execArgv, stdout: true, stderr: true });
+    this.worker.stdout.resume();
+    this.worker.stderr.resume();
     return this.worker;
   }
 }

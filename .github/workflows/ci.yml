@@ -588,8 +588,11 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read # Checkout only
-      checks: write # The action reports more than 10 annotations as a check run; a step reads annotations back
+      checks: write # The action reports more than 10 annotations as a check run
       actions: read # A step lists and downloads the run's artifacts; the upload itself needs no permission
+    outputs:
+      check-run-id: ${{ job.check_run_id }}
+      report-artifact-url: ${{ steps.failing.outputs.report-artifact-url }}
 
     steps:
       - name: Checkout code
@@ -631,11 +634,10 @@ jobs:
             fi
           done
 
-      - name: Check the failing project's report artifact and the notice that links it
+      - name: Check the failing project's report artifact
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          CHECK_RUN_ID: ${{ job.check_run_id }}
           ARTIFACT_URL: ${{ steps.failing.outputs.report-artifact-url }}
         shell: bash
         run: |
@@ -654,18 +656,6 @@ jobs:
             exit 1
           fi
           unzip -p "$RUNNER_TEMP/report.zip" report.md | grep -F "| shipping.md | 5 | c2 | failing |"
-
-          # GitHub can take a few seconds to show a finished step's annotations.
-          for _ in {1..10}; do
-            notices=$(gh api "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID/annotations" \
-              --jq '.[] | select(.annotation_level == "notice") | .message')
-            if grep -F "spec-ledger report: 1 failing of " <<< "$notices" | grep -F "$ARTIFACT_URL"; then
-              exit 0
-            fi
-            sleep 3
-          done
-          echo "::error::No notice links $ARTIFACT_URL (found: ${notices:-none})."
-          exit 1
 
       - name: Run the action on a project with 11 failing clauses
         id: many
@@ -754,6 +744,32 @@ jobs:
           fi
           if [ "$FAILING_CLAUSES/$FROM_REF_FAILING_CLAUSES" != "0/0" ]; then
             echo "::error::failing-clauses is $FAILING_CLAUSES, and $FROM_REF_FAILING_CLAUSES from a ref, not 0."
+            exit 1
+          fi
+
+  # GitHub publishes a job's annotations only when the job ends, so the notice needs a job of its own.
+  action-notice:
+    needs: action-on-a-failing-project
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      checks: read # Reads the other job's annotations
+
+    steps:
+      - name: Check the notice that links the failing project's report artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_RUN_ID: ${{ needs.action-on-a-failing-project.outputs.check-run-id }}
+          ARTIFACT_URL: ${{ needs.action-on-a-failing-project.outputs.report-artifact-url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          notices=$(gh api --paginate "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID/annotations" \
+            --jq '.[] | select(.annotation_level == "notice") | .message')
+          expected="spec-ledger report: 1 failing of 3 clauses. Full report: $ARTIFACT_URL"
+          if [ -z "$ARTIFACT_URL" ] || ! grep -qxF -- "$expected" <<< "$notices"; then
+            echo "::error::No notice reads '$expected' (found: ${notices:-none})."
             exit 1
           fi
 

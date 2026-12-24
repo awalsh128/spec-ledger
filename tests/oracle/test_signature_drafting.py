@@ -178,8 +178,8 @@ def test_functions_in_for_a_kit_without_a_signature_query_is_an_error(tmp_path):
     kit_dir = tmp_path / "bare"
     kit_dir.mkdir()
     (kit_dir / "kit.toml").write_text(
-        'name = "bare"\nextensions = [".py"]\nsource_roots = []\n'
-        'build = "true"\nrun = "true"\nartefact = "/out"\n',
+        'name = "bare"\nextensions = [".py"]\n'
+        'build = "true"\nrun = "true"\n',
         encoding="utf-8",
     )
     kit = load_kit(kit_dir)

@@ -1,7 +1,7 @@
-"""D-214 PR 1, proposed: a language kit is data in a directory, and the core runs any kit the same way.
+"""D-214 PR 1: a language kit is data in a directory, and the core runs any kit the same way.
 
 These tests pin the kit loader and the generic runner's command. The command is built, not run, so no Docker
-is needed. Not yet approved: they are written for owner approval before code.
+is needed.
 """
 
 from pathlib import Path

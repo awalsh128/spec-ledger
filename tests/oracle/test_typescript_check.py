@@ -1,8 +1,7 @@
-"""PR 4 (proposed): `check` runs bindings to TypeScript functions in the TypeScript kit's container.
+"""PR 4: `check` runs bindings to TypeScript functions in the TypeScript kit's container.
 
 The same end-to-end shape as test_container.py: a real project, a real container, one result per clause. A
-TypeScript module is judged by its own kit, from the pinned Node image, with no network. Not yet approved:
-written for owner approval before any code.
+TypeScript module is judged by its own kit, from the pinned Node image, with no network.
 
 Needs Docker and the pinned `node:22-slim` image already pulled locally (the runner never pulls). Without
 Docker these are skipped, and a skipped run is reported as not run, never as passed.

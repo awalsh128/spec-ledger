@@ -24,10 +24,9 @@ import shutil
 from pathlib import Path
 
 import pytest
+from projects import write_confirmed_ledger
 
 from spec_ledger.judging.checks import check_project
-from spec_ledger.judging.judge import binding_hash
-from spec_ledger.spec.ledger import load_ledger
 
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
@@ -348,24 +347,8 @@ def write_ledger(root: Path, kit: str) -> None:
                 f"  - {{ id: {example_id}, clause: {clause_id}, given: {{ value: {given} }}, "
                 f"expect: {{ out: {spec_text(value_type, expected)} }}, source: human }}"
             )
-    path = root / "spec.ledger.yaml"
     text = "version: 1\nclauses:\n" + "".join(clauses) + "examples:\n" + "\n".join(examples) + "\n"
-    path.write_text(text, encoding="utf-8")
-    ledger = load_ledger(path)
-    confirmed = {clause.id: binding_hash(clause.binding) for clause in ledger.clauses}
-    path.write_text(with_confirmations(text, confirmed), encoding="utf-8")
-
-
-def with_confirmations(text: str, confirmed: dict[str, str]) -> str:
-    """Adds each clause's `confirmed` digest beneath its binding."""
-    out, current = [], None
-    for line in text.splitlines():
-        if line.startswith("  - id: "):
-            current = line.removeprefix("  - id: ")
-        out.append(line)
-        if line.startswith("      outputs: ") and current is not None:
-            out.append(f"      confirmed: {confirmed[current]}")
-    return "\n".join(out) + "\n"
+    write_confirmed_ledger(root / "spec.ledger.yaml", text)
 
 
 @pytest.fixture(scope="module", params=list(KITS))

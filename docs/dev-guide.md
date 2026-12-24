@@ -261,9 +261,11 @@ kit's `retry_files` to the image before `build`. The JVM kits add an init script
 that reads Maven Central's files from Google's copy, because Maven Central answers 429 to some shared
 addresses, such as GitHub's runners. The script replaces a declared Maven Central where it stands and adds the
 mirror to a plugin list only when the project declares none, so no repository answers for a module the project
-kept from it. An image built on a retry carries a label with the hash of its recipe, and later checks keep it
+kept from it. That mirror is not asked for plugin markers, so the portal alone says which code a plugin id
+stands for. An image built on a retry carries a label with the hash of its recipe, and later checks keep it
 while that hash matches: building it again would change the environment hash and make the evidence stale. The
-reported reason is the first try's, and the last retry's is logged when it differs.
+reported reason is then the first try's, and the last retry's is logged when it differs; a kit without
+`retry_files` reports the last try's.
 
 **Language kits.** A kit is a directory holding a `kit.toml` and an adapter. `kits/__init__.py` requires six
 fields and rejects unknown ones: `name`, `extensions`, `source_roots`, `build`, `run`, `artefact`. The Python

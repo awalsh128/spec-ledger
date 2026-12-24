@@ -27,6 +27,8 @@ beforeSettings { settings ->
         pluginRepositories.maven {
             name = 'specLedgerCentralMirror'
             url = uri(mirror)
+            // A plugin id's marker says which code the id stands for, so only the portal may answer for it.
+            content { excludeModuleByRegex('.*', '.*\\.gradle\\.plugin') }
         },
         pluginRepositories.gradlePluginPortal { name = 'specLedgerPluginPortal' },
     ]

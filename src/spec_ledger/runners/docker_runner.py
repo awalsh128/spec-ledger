@@ -45,6 +45,7 @@ PYPI = "https://pypi.org/simple"
 DEPENDENCY_FILES = ("pyproject.toml", "requirements*.txt", "uv.lock", "poetry.lock", "Pipfile.lock")
 NOT_COPIED = ("*.ledger.yaml", "*.failures.yaml", "__pycache__", ".git", ".spec-ledger", ".venv")
 BUILD_STEP = re.compile(r"^#\d+ \d+(?:\.\d+)?(?: |$)", re.MULTILINE)  # BuildKit's step and time
+BLOCK_END = re.compile(r"\* |(#\d+ )?ERROR: |-{6}")  # Gradle's next heading, or Docker's summary
 TERMINAL_COLOR = re.compile(r"\x1b\[[0-9;]*m")  # Docker's legacy builder colors what a step prints
 # The line a kit's script prints to say why its step failed, which BuildKit may prefix with its step and time.
 KIT_MESSAGE = re.compile(r"(?:#\d+ \d+(?:\.\d+)? )?spec-ledger: (.+)")
@@ -423,31 +424,36 @@ class DockerRunner:
     def _docker_build(self, context: Path, attempts: int = 1) -> str:
         """Builds the image under its tag, trying again up to `attempts` times, each retry after its wait in
         BUILD_RETRY_SECONDS and from the retry recipe when the context has one, and returns that tag. The
-        first failure is the one reported, with the first error that build printed: a retry can fail on a
-        source the project never named. Output is not quieted, because --quiet would hide the step output
-        that holds it."""
+        last failure is the one reported, with the first error the build printed. With a retry recipe it is
+        the first failure, because a retry can fail on a source the project never named. Output is not
+        quieted, because --quiet would hide the step output that holds it."""
         tag = self._image_tag()
         if tag in self._failed_builds:
             raise self._failed_builds[tag]
         command = ["docker", "build", "--tag", tag, str(context)]
         retry_recipe = context / RETRY_RECIPE
+        retries_differ = retry_recipe.is_file()
         reasons: list[str] = []
         for attempt in range(attempts):
             if attempt:
                 time.sleep(BUILD_RETRY_SECONDS[attempt - 1])
-                if retry_recipe.is_file():
+                if retries_differ:
                     command = ["docker", "build", "--tag", tag, "--file", str(retry_recipe), str(context)]
             with _docker_must_run():
                 build = subprocess.run(command, capture_output=True)
             if build.returncode == 0:
-                if attempt and self.kit.retry_note:
+                if attempt and retries_differ:
                     log.warning("The %s image was built on a retry: %s", self.kit.label, self.kit.retry_note)
                 return tag
             reasons.append(_build_failure(build.stdout + build.stderr))
-        if reasons[-1] != reasons[0]:
-            log.warning("The last retry of the %s image build failed too: %s", self.kit.label, reasons[-1])
-        retried = f" ({attempts - 1} retries failed too)" if attempts > 1 else ""
-        self._failed_builds[tag] = CannotStart(f"the image did not build: {reasons[0]}{retried}")
+        reason = reasons[-1]
+        if retries_differ:
+            reason = f"{reasons[0]} (every retry failed too)"
+            if reasons[-1] != reasons[0]:
+                log.warning(
+                    "The last retry of the %s image build failed too: %s", self.kit.label, reasons[-1]
+                )
+        self._failed_builds[tag] = CannotStart(f"the image did not build: {reason}")
         raise self._failed_builds[tag]
 
     def _find_image(self) -> str:
@@ -510,7 +516,7 @@ def _build_failure(output: bytes) -> str:
     """Why a failed image build failed: the kit script's own `spec-ledger:` line, or else the first error the
     build printed, such as Gradle's 'What went wrong' or a 'Could not' message. Falls back to the last line,
     which is Docker's generic 'failed to solve' summary."""
-    text = BUILD_STEP.sub("", TERMINAL_COLOR.sub("", output.decode(errors="replace")))
+    text = TERMINAL_COLOR.sub("", output.decode(errors="replace"))
     marks = ("What went wrong", "error:", "Could not ")
     reason = _failure_reason(text, lambda line: any(mark in line for mark in marks))
     if "What went wrong" in reason:
@@ -519,13 +525,14 @@ def _build_failure(output: bytes) -> str:
 
 
 def _gradle_error(text: str) -> str:
-    """Gradle's first 'What went wrong' block on one line, which ends at a blank line or the next heading and
-    is clipped to a length a person can read. Gradle nests the cause, so it is not in the first lines."""
-    lines = [line.strip() for line in text.splitlines()]
+    """Gradle's first 'What went wrong' block on one line, without BuildKit's prefixes. It ends at a blank
+    line, the next heading or Docker's own summary, and is clipped to a length a person can read. Gradle
+    nests the cause, so it is not in the first lines."""
+    lines = [line.strip() for line in BUILD_STEP.sub("", text).splitlines()]
     start = next(index for index, line in enumerate(lines) if "What went wrong" in line)
     block = [lines[start]]
     for line in lines[start + 1 :]:
-        if not line or line.startswith("* "):
+        if not line or BLOCK_END.match(line):
             break
         block.append(line)
     whole = " ".join(block)

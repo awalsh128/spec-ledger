@@ -1,6 +1,8 @@
 """The kit runner's commands, and the compile step, with the process faked."""
 
 import io
+import re
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -298,9 +300,35 @@ class FakeImages:
         return subprocess.CompletedProcess(command, 0, b"", b"")
 
 
-def build_image(project, kit_name="java"):
-    with DockerRunner(project, load_config(project), kit=load_kit(kit_directory(kit_name))) as runner:
+def build_image(project, kit_name="java", kit=None):
+    kit = kit or load_kit(kit_directory(kit_name))
+    with DockerRunner(project, load_config(project), kit=kit) as runner:
         runner.environment_hash()
+
+
+# The recipe Java images were built from before retries had their own. A change here rebuilds every image.
+FIRST_RECIPE = """\
+FROM eclipse-temurin@sha256:a23dfdaf46f0fed2a5332565fe504fc02cfe0149ca68f6a58722ab96020cf68d
+LABEL spec-ledger.dependencies=DEPENDENCIES
+ENV GRADLE_USER_HOME="/opt/spec-ledger/gradle-home"
+WORKDIR /run/spec-ledger
+COPY project /run/spec-ledger/
+RUN if grep -qi kotlin build.gradle* settings.gradle*; then mkdir -p src/main/kotlin \
+&& echo 'fun warmup() = 0' > src/main/kotlin/Warmup.kt \
+&& sh ./gradlew --no-daemon --console=plain -Pkotlin.compiler.execution.strategy=in-process compileKotlin; \
+fi \
+&& sh ./gradlew --no-daemon --console=plain dependencies --configuration runtimeClasspath \
+&& rm -rf src build .gradle && chown -R 65534:65534 /opt/spec-ledger/gradle-home
+"""
+
+
+def test_the_first_try_of_a_java_image_build_has_a_fixed_recipe(gradle_project, monkeypatch):
+    images = FakeImages(monkeypatch, failures=0)
+
+    build_image(gradle_project)
+
+    (recipe,) = images.recipes
+    assert re.sub(r"dependencies=[0-9a-f]{64}\n", "dependencies=DEPENDENCIES\n", recipe) == FIRST_RECIPE
 
 
 @pytest.mark.parametrize("kit_name", ["java", "kotlin"])
@@ -328,17 +356,46 @@ def test_java_and_kotlin_retry_from_one_recipe_because_they_share_an_image_tag(g
     assert java.labels == kotlin.labels
 
 
-def test_an_image_built_on_a_retry_is_kept_until_what_it_was_built_from_changes(gradle_project, monkeypatch):
+def test_an_image_built_on_a_retry_is_kept_while_nothing_changes(gradle_project, monkeypatch):
     images = FakeImages(monkeypatch, failures=1)
     build_image(gradle_project)
 
     build_image(gradle_project)
-    builds_while_unchanged = len(images.recipes)
-    images.labels = dict.fromkeys(images.labels, "the hash of an older mirror script")
-    build_image(gradle_project)
 
-    assert builds_while_unchanged == 2
+    assert len(images.recipes) == 2
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new"),
+    [
+        pytest.param("central-mirror.gradle", "def mirror", "// changed\ndef mirror", id="mirror script"),
+        pytest.param("kit.toml", "rm -rf src build", "rm -rf src build out", id="recipe"),
+    ],
+)
+def test_an_image_built_on_a_retry_is_built_again_when_a_release_changes_its_source(
+    gradle_project, monkeypatch, tmp_path_factory, file, old, new
+):
+    images = FakeImages(monkeypatch, failures=1)
+    build_image(gradle_project)
+    changed_kit = tmp_path_factory.mktemp("release") / "java"
+    shutil.copytree(kit_directory("java"), changed_kit)
+    text = (changed_kit / file).read_text(encoding="utf-8")
+    (changed_kit / file).write_text(text.replace(old, new), encoding="utf-8")
+
+    build_image(gradle_project, kit=load_kit(changed_kit))
+
+    assert len(images.recipes) == 3
     assert "central-mirror.gradle" not in images.recipes[2]
+
+
+@pytest.mark.parametrize("kit_name", ["java", "kotlin"])
+def test_the_note_on_a_retried_image_names_the_mirror_the_script_uses(kit_name):
+    kit = load_kit(kit_directory(kit_name))
+    script = (kit.directory / "central-mirror.gradle").read_text(encoding="utf-8")
+
+    (mirror,) = re.findall(r"def mirror = '(.+)'", script)
+
+    assert kit.retry_note.endswith(f" {mirror}")
 
 
 def test_an_image_built_on_a_retry_says_where_its_files_came_from(gradle_project, monkeypatch, caplog):
@@ -358,17 +415,78 @@ def test_an_image_built_at_the_first_try_says_nothing(gradle_project, monkeypatc
     assert caplog.messages == []
 
 
-def test_a_kit_build_that_keeps_failing_reports_its_first_error_and_logs_the_last(
-    jvm_project, monkeypatch, caplog
+def failing_builds(monkeypatch, *errors):
+    """Fakes builds that fail in turn with these errors."""
+    fake_build(monkeypatch, iter([(1, b"", f"{error}\n".encode()) for error in errors]))
+
+
+def test_a_build_whose_retries_use_a_mirror_reports_its_first_error_and_logs_the_last(
+    gradle_project, monkeypatch, caplog
 ):
-    fake_build(monkeypatch, iter([(1, b"", b"typo\n"), (1, b"", b"mirror\n"), (1, b"", b"mirror\n")]))
-    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=java_kit())
+    fake_docker_build = iter([b"typo\n", b"mirror\n", b"mirror\n"])
+
+    def run(command, **kwargs):
+        if command[:2] == ["docker", "build"]:
+            return subprocess.CompletedProcess(command, 1, b"", next(fake_docker_build))
+        return subprocess.CompletedProcess(command, 1, b"", b"No such image\n")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    monkeypatch.setattr(docker_runner, "time", SimpleNamespace(sleep=lambda seconds: None))
+
+    with pytest.raises(CannotStart) as raised:
+        build_image(gradle_project)
+
+    assert str(raised.value) == "the image did not build: typo (every retry failed too)"
+    assert caplog.messages == ["The last retry of the Java image build failed too: mirror"]
+
+
+def test_a_failed_java_build_is_not_tried_again_for_kotlin_in_the_same_check(gradle_project, monkeypatch):
+    images = FakeImages(monkeypatch, failures=KIT_BUILD_ATTEMPTS)
+    config = load_config(gradle_project)
+    failed_builds = {}
+    reasons = []
+
+    for kit_name in ("java", "kotlin"):
+        kit = load_kit(kit_directory(kit_name))
+        with DockerRunner(gradle_project, config, kit=kit, failed_builds=failed_builds) as runner:
+            with pytest.raises(CannotStart) as raised:
+                runner.environment_hash()
+            reasons.append(str(raised.value))
+
+    assert len(images.recipes) == KIT_BUILD_ATTEMPTS
+    assert reasons == ["the image did not build: refused (every retry failed too)"] * 2
+
+
+@pytest.mark.parametrize("kit_name", ["go", "cpp", "typescript"])
+def test_a_build_that_only_repeats_itself_reports_its_last_error(jvm_project, monkeypatch, caplog, kit_name):
+    failing_builds(monkeypatch, "network reset", "network reset", "error: no such module")
+    kit = load_kit(kit_directory(kit_name))
+    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=kit)
 
     with runner, pytest.raises(CannotStart) as raised:
         runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
 
-    assert str(raised.value) == "the image did not build: typo (2 retries failed too)"
-    assert caplog.messages == ["The last retry of the Java image build failed too: mirror"]
+    assert str(raised.value) == "the image did not build: error: no such module"
+    assert caplog.messages == []
+
+
+def test_a_build_error_that_is_not_gradles_is_reported_as_docker_printed_it(jvm_project, monkeypatch):
+    reason = build_failure_reason(
+        jvm_project, monkeypatch, "#9 1.2 error: no such module\n#9 1.3 see above\n"
+    )
+
+    assert reason == "#9 1.2 error: no such module #9 1.3 see above"
+
+
+@pytest.mark.parametrize(
+    "summary", ["#9 ERROR: process failed", "------\n > [4/4] RUN", "ERROR: failed to solve"]
+)
+def test_a_gradle_error_with_no_closing_line_stops_before_dockers_summary(jvm_project, monkeypatch, summary):
+    output = f"#9 1.2 * What went wrong:\n#9 1.2 No such plugin.\n{summary}\n"
+
+    reason = build_failure_reason(jvm_project, monkeypatch, output)
+
+    assert reason == "* What went wrong: No such plugin."
 
 
 GRADLE_FAILURE = """\

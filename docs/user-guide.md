@@ -486,8 +486,18 @@ last commit. That is its git check, and it is why you commit these files.
     Maven Central's files read from
     [Google's copy](https://maven-central.storage-download.googleapis.com/maven2/), because Maven Central
     refuses addresses that ask too often, such as shared CI runners. The check then prints a line that says
-    so, and keeps that image until a build file changes. To build it from Maven Central again, remove the
-    project's `spec-ledger-deps` image.
+    so, and later checks keep that image. It is built again, from Maven Central first, when a build file
+    changes or when a new spec-ledger release changes how the image is built. Until that check has run,
+    `report` still reads the results against the old image. A project that declares `gradlePluginPortal()`
+    itself gets no help from the retry for plugin code: the portal redirects to Maven Central, and a refusal
+    there is a failure, not a missing file. To list the images built this way, and to remove them so that the
+    next check asks Maven Central first (until it runs, `report` says it cannot confirm the results):
+
+    ```sh
+    docker image ls --filter label=spec-ledger.retry
+    docker image rm $(docker image ls --quiet --filter label=spec-ledger.retry)
+    ```
+
   - **C++:** a project with a `CMakeLists.txt` in its top folder is built by CMake 3.31, at its own C++
     standard. The calls link against its library target; when it has several, name one in `spec-ledger.yaml`
     as `cmake: { target: shop }`. Libraries declared with FetchContent are downloaded once, when the image is

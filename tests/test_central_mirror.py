@@ -1,10 +1,11 @@
 """What the JVM kits' mirror script does to a project's repository lists, read from Gradle itself.
 
-Gradle runs offline in the kit's image, so no repository is asked for anything; only the wrapper fetches
-Gradle's distribution. Needs Docker; without it these are skipped.
+Gradle runs in the kit's image, offline or with its plugin hosts refusing connections, so nothing is fetched
+but the wrapper's Gradle distribution. Needs Docker; without it these are skipped.
 """
 
 import json
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -98,6 +99,21 @@ PROJECTS = {
     ),
 }
 
+IMPLEMENTATION_PLUGIN = (
+    "pluginManagement { resolutionStrategy { eachPlugin { "
+    'if (requested.id.id == "com.acme.build") useModule("com.acme:build-plugin:1") } } }\n'
+)
+
+# Each project whose lookup is let out, to hosts that refuse it: its two files, and the host asked first.
+LOOKUPS = {
+    "plugin marker": ("", BUILD_PLUGIN, "plugins.gradle.org"),
+    "plugin implementation": (
+        IMPLEMENTATION_PLUGIN,
+        BUILD_PLUGIN,
+        "maven-central.storage-download.googleapis.com",
+    ),
+}
+
 
 @pytest.fixture(scope="module")
 def outputs(tmp_path_factory) -> dict[str, str]:
@@ -105,7 +121,8 @@ def outputs(tmp_path_factory) -> dict[str, str]:
     folder = tmp_path_factory.mktemp("mirror")
     (folder / "probe.gradle").write_text(PROBE, encoding="utf-8")
     shutil.copy2(kit_directory("java") / "central-mirror.gradle", folder)
-    for number, (settings, build, _, _) in enumerate(PROJECTS.values()):
+    files = [project[:2] for project in [*PROJECTS.values(), *LOOKUPS.values()]]
+    for number, (settings, build) in enumerate(files):
         project = folder / str(number)
         shutil.copytree(WRAPPER, project)
         (project / "settings.gradle.kts").write_text(settings, encoding="utf-8")
@@ -113,15 +130,18 @@ def outputs(tmp_path_factory) -> dict[str, str]:
     script = (
         "cp -r /given /tmp/work; export GRADLE_USER_HOME=/tmp/home; for n in $(seq 0 $1); do "
         "cd /tmp/work/$n; echo PROJECT; "
-        "sh ./gradlew --offline -q -I ../central-mirror.gradle -I ../probe.gradle help 2>&1; done"
+        "mode='-q --offline'; [ $n -lt $2 ] || mode=--debug; "
+        "sh ./gradlew $mode -I ../central-mirror.gradle -I ../probe.gradle help 2>&1; done"
     )
     image = load_kit(kit_directory("java")).image
-    command = ["docker", "run", "--rm", "--volume", f"{folder}:/given:ro", image]
-    command += ["sh", "-c", script, "sh", str(len(PROJECTS) - 1)]
+    command = ["docker", "run", "--rm", "--volume", f"{folder}:/given:ro"]
+    for _, _, host in LOOKUPS.values():
+        command += ["--add-host", f"{host}:127.0.0.1"]
+    command += [image, "sh", "-c", script, "sh", str(len(files) - 1), str(len(PROJECTS))]
     finished = subprocess.run(command, capture_output=True, text=True, timeout=300)
     printed = finished.stdout.split("PROJECT\n")[1:]
-    assert len(printed) == len(PROJECTS), finished.stdout + finished.stderr
-    return dict(zip(PROJECTS, printed, strict=True))
+    assert len(printed) == len(files), finished.stdout + finished.stderr
+    return dict(zip([*PROJECTS, *LOOKUPS], printed, strict=True))
 
 
 @pytest.mark.parametrize("name", PROJECTS)
@@ -131,3 +151,12 @@ def test_mirror_script_repository_list_keeps_the_projects_own_order(outputs, nam
     lists = [json.loads(line[5:]) for line in outputs[name].splitlines() if line.startswith("LIST ")]
 
     assert [urls for shown, urls in lists if shown == wanted] == [expected], outputs[name]
+
+
+@pytest.mark.parametrize("name", LOOKUPS)
+def test_mirror_script_plugin_lookup_asks_the_portal_for_markers_and_the_mirror_for_code(outputs, name):
+    _, _, host = LOOKUPS[name]
+
+    asked = re.findall(r"Performing HTTP (?:GET|HEAD): https://([^/]+)/", outputs[name])
+
+    assert set(asked) == {host}

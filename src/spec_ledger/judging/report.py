@@ -205,7 +205,9 @@ def _cannot_run(
     only_python = all(runner is python for runner in needed.values())
     if cheap or only_python or _cannot_start(python, cheap=True):
         problem = _cannot_start(python, cheap)
-        return [f"cannot run checks: {problem}"] if problem else []
+        if problem or cheap:
+            return [f"cannot run checks: {problem}"] if problem else []
+        # A slow daemon can look down and still start an image, so each language is asked.
     problems = {label: _cannot_start(runner, cheap=False) for label, runner in needed.items()}
     return [
         f"cannot run checks: {problem} (needed for {label})" for label, problem in problems.items() if problem

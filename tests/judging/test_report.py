@@ -136,8 +136,10 @@ def test_report_clauses_in_two_languages_each_name_their_own_code_hash(project):
     assert report.code_hash is None
 
 
-def only_images_of(monkeypatch, *languages, daemon=True):
-    """Only the images of these languages can be built, and none is reached without the `daemon`."""
+def only_images_of(monkeypatch, *languages, daemon=True, daemon_answers=None):
+    """Only the images of these languages can be built, and none is reached without the `daemon`. A slow one
+    is up but `daemon_answers` False when asked."""
+    answers = daemon if daemon_answers is None else daemon_answers
 
     class KitRunner(HashedRunner):
         source_modules = ("pricing", "rates")
@@ -153,7 +155,7 @@ def only_images_of(monkeypatch, *languages, daemon=True):
             return None
 
         def unavailable(self):
-            return None if daemon else "Docker cannot be run"
+            return None if answers else "Docker cannot be run"
 
         def environment_hash(self):
             if not daemon:
@@ -276,16 +278,45 @@ def test_main_python_image_missing_with_nothing_to_check_in_python_passes(
     assert exit_code == 0
 
 
-def test_report_fresh_given_one_runner_that_cannot_start_is_one_error(project):
+@pytest.mark.parametrize("command", GATES)
+def test_main_only_language_is_not_python_and_its_image_is_missing_names_it(
+    project, monkeypatch, capsys, command
+):
+    add_go_clause(project)
+    keep_only_the_go_spec(project)
+    only_images_of(monkeypatch, "Python")
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    assert printed_errors(capsys) == ["cannot run checks: no Go image (needed for Go)"]
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_daemon_too_slow_to_answer_still_names_the_language_whose_image_is_missing(
+    project, monkeypatch, capsys, command
+):
+    add_go_clause(project)
+    only_images_of(monkeypatch, "Python", daemon_answers=False)
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    assert printed_errors(capsys) == ["cannot run checks: no Go image (needed for Go)"]
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_one_runner_for_all_that_cannot_start_is_one_error(project, capsys, command):
     class NoImage(HashedRunner):
         def environment_hash(self):
             raise CannotStart("no image")
 
     add_go_clause(project)
 
-    report = project.report(NoImage(RIGHT_REPLY), fresh=True)
+    exit_code = main([*command, str(project.root)], runner=NoImage(RIGHT_REPLY))
 
-    assert report.errors == ("cannot run checks: no image",)
+    assert exit_code == 1
+    assert printed_errors(capsys) == ["cannot run checks: no image"]
 
 
 def test_report_that_only_looks_asks_no_language_for_its_image(project, monkeypatch):

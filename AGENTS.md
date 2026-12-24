@@ -43,7 +43,7 @@ Before reporting a change, run what CI's lint and test jobs run:
 ```sh
 npm run check    # formatting, and the lint of the Python code and the kits; npm run format fixes
 uvx pyright
-uv run pytest
+uv run pytest --ignore=tests/oracle
 uv run pytest -c tests/oracle/pytest.ini tests/oracle   # the strict oracle
 ```
 

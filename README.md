@@ -84,10 +84,10 @@ files, so you can use it alongside them.
 
 ## Quick Start
 
-The [walkthrough](demo/README.md) takes one small project from spec to answered question, with no agent and no
-sign-in. It links on to demos for [Kiro](demo/kiro/README.md), [Spec Kit](demo/spec-kit/README.md) and
-[OpenSpec](demo/openspec/README.md), [later changes](demo/life/README.md) and
-[all six languages](demo/tour/README.md).
+- **Try it**: the [walkthrough](demo/README.md) takes one small project from spec to answered question, with
+  no agent and no sign-in. It links to the other demos.
+- **Your own project**: the steps below, then the [user guide](docs/user-guide.md).
+- **Why this and not unit tests, fuzzing or another tool**: the [FAQ](docs/faq.md).
 
 To use it on your own project, install from source, then run the guided setup:
 
@@ -107,9 +107,6 @@ spec-ledger start                      # doctor, detected config, then a guided 
 
 To have a coding agent do the setup, point it at the [agent setup guide](docs/agent-setup.md);
 [llms.txt](llms.txt) indexes the docs for agents.
-
-To add it to a project that already has code and specs, see the [user guide](docs/user-guide.md). To see how
-it compares with unit tests, mutation testing, fuzzing and other tools, read the [FAQ](docs/faq.md).
 
 ## Requirements
 
@@ -144,33 +141,14 @@ any command lists its options.
 | `init`         | Write the configuration file; `--detect` proposes it from the folder's layout                        |
 | `bind`         | Draft a binding from a function's signature                                                          |
 | `binding-hash` | Print the value that confirms each binding                                                           |
-| `check`        | Run the accepted examples against the code                                                           |
+| `check`        | Run the accepted examples and invariants against the code                                            |
 | `search`       | Sample candidates and show where they disagree                                                       |
 | `sign-in`      | Build the search agent's image and print the sign-in command for you to run                          |
 | `report`       | Print the trust status of every clause                                                               |
 | `review`       | Serve the review page on this machine                                                                |
 | `lsp`          | Serve the language server for editors (needs the `lsp` extra); it only reads                         |
 
-## Testing
+## Developing
 
-```sh
-uv run pytest
-```
-
-Container tests need Docker and are reported as not run without it.
-
-For how the code is laid out and how to change it, read the [developer guide](docs/dev-guide.md).
-
-Install the development tools once per clone; this also turns on the pre-commit check:
-
-```sh
-npm ci
-```
-
-The check is `npm run check`, and `npm run format` fixes what it can. It runs Ruff and Prettier over the repo,
-checks that every link in the docs leads somewhere, and formats and lints each language kit's sources. A kit's
-lint needs that kit's toolchain (Go, g++ or a JDK); the hook skips a kit whose toolchain is missing, and CI
-does not.
-
-Before contributing, read [AGENTS.md](AGENTS.md): only the deterministic oracle may mark a clause verified,
-and agents must not edit the approved tests in `tests/oracle/` while coding.
+The [developer guide](docs/dev-guide.md#6-tests) has the setup, the tests and how to change the code. Read
+[AGENTS.md](AGENTS.md) before contributing.

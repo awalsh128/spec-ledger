@@ -2,15 +2,18 @@
 
 import datetime
 import re
+from dataclasses import replace
 
 import pytest
 
+from spec_ledger.cli import main
 from spec_ledger.config import load_config
 from spec_ledger.judging.report import report_as_json, report_project
 from spec_ledger.review.pages import Page
+from spec_ledger.runners import kit_runners
 from spec_ledger.runners.kit_runners import KitRunners
 from spec_ledger.runners.runner import CannotStart
-from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, right, wrong
+from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, right, write_confirmed, wrong
 
 
 @pytest.mark.parametrize(
@@ -111,7 +114,8 @@ def add_go_clause(project):
     (project.root / "rates.md").write_text(project.spec.read_text(encoding="utf-8"), encoding="utf-8")
     ledger = project.ledger.read_text(encoding="utf-8").replace("file: pricing.md", "file: rates.md")
     ledger = ledger.replace("call: pricing:", "call: rates:")
-    (project.root / "rates.ledger.yaml").write_text(ledger, encoding="utf-8")
+    ledger = re.sub(r" *confirmed: .*\n", "CONFIRMED", ledger)
+    write_confirmed(project.root / "rates.ledger.yaml", ledger)
     (project.root / "spec-ledger.yaml").write_text(
         "specs: [pricing.md, rates.md]\nsource_roots: [src]\n", encoding="utf-8"
     )
@@ -128,6 +132,87 @@ def test_report_clauses_in_two_languages_each_name_their_own_code_hash(project):
     assert [each["code_hash"] for each in report_as_json(report)["clauses"]] == expected
     assert expected[0] != expected[1]
     assert report.code_hash is None
+
+
+def only_images_of(monkeypatch, *languages):
+    """Docker answers, but only the images of these languages can be built."""
+
+    class KitRunner(HashedRunner):
+        source_modules = ("pricing", "rates")
+
+        def __init__(self, project, config, *, kit, **options):
+            super().__init__(RIGHT_REPLY)
+            self.language = kit.label
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc_info):
+            return None
+
+        def unavailable(self):
+            return None
+
+        def environment_hash(self):
+            if self.language not in languages:
+                raise CannotStart("the image did not build")
+            return "image-1"
+
+        def run(self, requests, seeds):
+            self.environment_hash()
+            output = super().run(requests, seeds)
+            if self.language == "Python":
+                return output
+            # The Go clause is bound to the module `rates`, and a reply names the module it loaded.
+            return replace(output, lines=tuple(line.replace("pricing", "rates") for line in output.lines))
+
+    monkeypatch.setattr(kit_runners, "DockerRunner", KitRunner)
+
+
+GATES = [
+    pytest.param(["check"], id="check"),
+    pytest.param(["check", "--strict"], id="check-strict"),
+    pytest.param(["report", "--fresh"], id="report-fresh"),
+]
+
+
+@pytest.mark.parametrize("command", GATES)
+@pytest.mark.parametrize(("built", "missing"), [("Python", "Go"), ("Go", "Python")])
+def test_main_image_of_a_needed_language_missing_fails_and_names_it(
+    project, monkeypatch, capsys, command, built, missing
+):
+    add_go_clause(project)
+    only_images_of(monkeypatch, built)
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    errors = [line for line in capsys.readouterr().out.splitlines() if line.startswith("error: ")]
+    assert errors == [f"error: cannot run checks: the image did not build (needed for {missing})"]
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_image_of_a_language_nothing_needs_missing_passes(project, monkeypatch, capsys, command):
+    add_go_clause(project)
+    (project.root / "spec-ledger.yaml").write_text(
+        "specs: [rates.md]\nsource_roots: [src]\n", encoding="utf-8"
+    )
+    project.ledger.unlink()
+    only_images_of(monkeypatch, "Go")
+
+    exit_code = main([*command, str(project.root)])
+
+    assert "cannot run checks" not in capsys.readouterr().out
+    assert exit_code == 0
+
+
+def test_report_that_only_looks_asks_no_language_for_its_image(project, monkeypatch):
+    add_go_clause(project)
+    only_images_of(monkeypatch)
+
+    report = report_project(project.root)
+
+    assert (report.errors, report.exit_code) == ((), 0)
 
 
 def test_report_never_confirmed_binding_gives_the_reason_check_gives(project):

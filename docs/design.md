@@ -967,10 +967,10 @@ exit non-zero, with an error saying why, when a clause has a confirmed binding a
 Docker daemon cannot be reached (a plain `report` asks only the daemon and never builds an image: `check` tags
 the image it builds by the base image and dependency files, and a plain `report` only looks that image up,
 saying "run check" when there is none (D-183); `check` and `report --fresh` decide by what a check needs, so
-an image that cannot be built fails them too), so a gate on the exit code does not pass with nothing checked
-(Q-311). A recorded failure also stays visible, and keeps the exit code non-zero, when the clause's Markdown
-has changed and its headline reads "source changed" (Q-37). Treating other statuses as failures is a CI gate
-and belongs to later work.
+the image of any language they need fails them too when it cannot be built), so a gate on the exit code does
+not pass with nothing checked (Q-311). A recorded failure also stays visible, and keeps the exit code
+non-zero, when the clause's Markdown has changed and its headline reads "source changed" (Q-37). Treating
+other statuses as failures is a CI gate and belongs to later work.
 
 The review page is served on the loopback address with a one-time token and loads nothing from outside the
 machine. It has four views:

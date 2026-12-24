@@ -24,6 +24,7 @@ from spec_ledger.judging.failures import (
 )
 from spec_ledger.judging.judge import PASS, binding_hash, checkable_binding
 from spec_ledger.judging.status import UNCHECKED, Facts, headline
+from spec_ledger.kits import kit_for_module, parse_call
 from spec_ledger.runners.kit_runners import Fixed, KitRunners, RunnerChoice, call_of
 from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.spec.ledger import (
@@ -112,12 +113,13 @@ def report_project(
     errors: list[str] = []
     live: set[tuple[Path, str]] = set()
     still_failing = False
-    needs_runner = False
+    calls: list[str] = []  # of the bindings that `check` would run
     # Only a run of the checks may build the image; a plain report looks it up (D-183).
     with _opened(root, config, runner, build=fresh or ran_checks) as opened:
         for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
             if not record_errors(context.ledger):
-                needs_runner |= any(_would_run(context.ledger, clause) for clause in context.ledger.clauses)
+                clauses_run = [each for each in context.ledger.clauses if _would_run(context.ledger, each)]
+                calls.extend(call_of(context.ledger, each) for each in clauses_run)
             # Counted whatever headline the clauses get, and when there are none.
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
             if context.read_error:
@@ -130,11 +132,8 @@ def report_project(
             still_failing |= any(key[0] in ids for key in context.failures)
 
         # Nothing was checked or confirmed current, which a gate on the exit code must not read as a pass.
-        # The cannot-start check is the Python kit's: its run copy is always made.
+        errors.extend(_cannot_run(root, config, opened, calls, cheap=not (fresh or ran_checks)))
         python = opened.runner_for("") if opened else None
-        problem = _cannot_start(python, cheap=not (fresh or ran_checks)) if needs_runner else None
-        if problem:
-            errors.append(f"cannot run checks: {problem}")
         code_hash = shared_code_hash(clauses, otherwise=python.code_hash if python else None)
 
     clauses.extend(_without_records(root, config.specs))
@@ -186,6 +185,26 @@ def _would_run(ledger: Ledger, clause: Clause) -> bool:
     return bool(ledger.accepted_examples({clause.id})) or any(
         i.clause == clause.id for i in ledger.invariants
     )
+
+
+def _cannot_run(
+    root: Path, config: Config, runners: RunnerChoice | None, calls: list[str], cheap: bool
+) -> list[str]:
+    """One error for each language that `calls` need and that cannot run. When `cheap`, Docker is asked once
+    for all of them, because the daemon is the same whatever the language."""
+    if not calls:
+        return []
+    if runners is None or cheap:
+        problem = _cannot_start(runners.runner_for("") if runners else None, cheap)
+        return [f"cannot run checks: {problem}"] if problem else []
+    needed = {
+        kit_for_module(root, config.source_roots, parse_call(call).module).label: runners.runner_for(call)
+        for call in calls
+    }
+    problems = {label: _cannot_start(runner, cheap=False) for label, runner in needed.items()}
+    return [
+        f"cannot run checks: {problem} (needed for {label})" for label, problem in problems.items() if problem
+    ]
 
 
 def _cannot_start(runner: Runner | None, cheap: bool) -> str | None:

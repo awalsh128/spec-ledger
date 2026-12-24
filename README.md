@@ -19,6 +19,8 @@ candidate implementations, finds the inputs where they disagree, and records you
 decisions. It runs on [uv](https://docs.astral.sh/uv/) and runs code under test in
 [Docker](https://docs.docker.com/).
 
+New here? Start with the [walkthrough](demo/README.md).
+
 ## Why Spec Ledger
 
 When a coding agent builds from a Markdown spec, three things can go wrong quietly:
@@ -31,7 +33,7 @@ When a coding agent builds from a Markdown spec, three things can go wrong quiet
 
 Spec Ledger runs several candidate implementations of a clause and shows you the exact input where they
 disagree, so you settle it by picking an output instead of rewriting prose. Your pick becomes an example that
-runs against your real code, and every clause gets a status (failing, unchecked, example-verified,
+runs against your real code, and every clause gets a status (ambiguous, failing, unchecked, example-verified,
 property-checked) naming the code it was checked against. Your editor, the review page and CI all show the
 same status.
 
@@ -82,10 +84,10 @@ files, so you can use it alongside them.
 
 ## Quick Start
 
-New here? The [walkthrough](demo/README.md) takes one small project from spec to answered question, with no
-agent and no sign-in. It links on to demos for [Kiro](demo/kiro/README.md),
-[Spec Kit](demo/spec-kit/README.md) and [OpenSpec](demo/openspec/README.md),
-[later changes](demo/life/README.md) and [all six languages](demo/tour/README.md).
+The [walkthrough](demo/README.md) takes one small project from spec to answered question, with no agent and no
+sign-in. It links on to demos for [Kiro](demo/kiro/README.md), [Spec Kit](demo/spec-kit/README.md) and
+[OpenSpec](demo/openspec/README.md), [later changes](demo/life/README.md) and
+[all six languages](demo/tour/README.md).
 
 To use it on your own project, install from source, then run the guided setup:
 
@@ -111,7 +113,7 @@ it compares with unit tests, mutation testing, fuzzing and other tools, read the
 
 ## Requirements
 
-Python 3.12 or later and [uv](https://docs.astral.sh/uv/) for the tool. Docker for `check`, `search` and
+Python 3.12 or later, [uv](https://docs.astral.sh/uv/) and git for the tool. Docker for `check`, `search` and
 `report`, and a [Claude Code](https://code.claude.com/docs/en/overview) sign-in inside a container for
 `search`. GitHub Copilot CLI or OpenAI Codex CLI can take its place, but neither is yet tried with a real
 account.
@@ -144,6 +146,7 @@ any command lists its options.
 | `binding-hash` | Print the value that confirms each binding                                                           |
 | `check`        | Run the accepted examples against the code                                                           |
 | `search`       | Sample candidates and show where they disagree                                                       |
+| `sign-in`      | Build the search agent's image and print the sign-in command for you to run                          |
 | `report`       | Print the trust status of every clause                                                               |
 | `review`       | Serve the review page on this machine                                                                |
 | `lsp`          | Serve the language server for editors (needs the `lsp` extra); it only reads                         |

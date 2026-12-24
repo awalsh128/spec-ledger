@@ -7,7 +7,7 @@ How to start using spec-ledger, and how to add it to a project that already has 
 > except where a section says otherwise.
 
 > [!TIP] New here? Start with the [walkthrough](../demo/README.md): one small project from spec to answered
-> question, with nothing to set up but Docker.
+> question, with no agent and no sign-in. It needs a clone of this repository, uv and Docker.
 
 > [!TIP] To see when Spec Ledger is the right tool and when another one is, read the [FAQ](faq.md).
 

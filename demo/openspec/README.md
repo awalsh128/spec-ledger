@@ -6,11 +6,11 @@ A small project laid out as OpenSpec lays out a capability, and the steps to see
 - `project/openspec/specs/sessions/spec.ledger.yaml`: the records you would write by hand: the requirement and its two scenarios as three clauses sharing one binding, and one example for each scenario.
 - `project/src/sessions.py`: the code it describes, `signed_out(idle_minutes)`.
 - `project/spec-ledger.yaml`: the configuration that step 1 writes. The copy is made without it.
-- `../fake_search.py`: runs `search` with two scripted versions of the function, so it needs no agent and no sign-in.
+- `../fake_search.py`: runs `search` with scripted candidates, so it needs no agent and no sign-in.
 
 The ambiguity: the requirement signs a member out *after 15 minutes without activity*. Is a member idle for exactly 15 minutes signed out? The scenarios try 20 minutes and 5, so they do not say.
 
-New to spec-ledger? Start with the [walkthrough](../README.md): it explains each step, and [what you need](../README.md#-needs). This page shows what differs on a OpenSpec spec.
+New to spec-ledger? Start with the [walkthrough](../README.md): it explains each step, and [what you need](../README.md#-needs). This page shows what differs on an OpenSpec spec.
 
 ## 🧪 Steps
 

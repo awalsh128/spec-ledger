@@ -10,20 +10,14 @@ Public surface these tests pin (module `spec_ledger.review.bindings`):
 """
 
 import pytest
-from projects import Project
+from projects import post
 from test_binding_form import FORM, page_form, unbound
-from test_confirmations import post, server  # noqa: F401  (the page fixture and form helper)
 
 from spec_ledger.review.bindings import save_binding
 from spec_ledger.spec.ledger import load_ledger
 
 GO_FILE = "src/internal/rates/rates.go"
 CPP_FILE = "src/lib/price.h"
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def with_source(project, *files, source_roots="[src]"):
@@ -71,7 +65,7 @@ def test_save_binding_for_a_function_in_any_kits_language_writes_it_unconfirmed(
     assert binding.confirmed is None
 
 
-def test_page_save_with_the_token_writes_a_go_binding_unconfirmed(project, server):  # noqa: F811
+def test_page_save_with_the_token_writes_a_go_binding_unconfirmed(project, server):
     with_source(project, GO_FILE)
     fields = page_form({**FORM, "call": "internal/rates:Price"})
 

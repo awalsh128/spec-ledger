@@ -21,7 +21,4 @@ class Facts:
 
 def headline(facts: Facts) -> str:
     """The name of the first row that applies, else UNCHECKED."""
-    return next(
-        (row.name for row in fields(Facts) if getattr(facts, row.name)),
-        UNCHECKED,
-    )
+    return next((row.name for row in fields(Facts) if getattr(facts, row.name)), UNCHECKED)

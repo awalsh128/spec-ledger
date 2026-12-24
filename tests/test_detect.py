@@ -180,7 +180,7 @@ def test_main_init_detect_any_other_answer_writes_nothing(tmp_path, monkeypatch,
     assert not (tmp_path / CONFIG_NAME).exists()
 
 
-def test_main_init_detect_with_no_terminal_writes_nothing(tmp_path, monkeypatch):
+def test_main_init_detect_with_no_terminal_writes_nothing_and_says_how_to(tmp_path, monkeypatch, capsys):
     project(tmp_path)
 
     def no_input(prompt):
@@ -190,6 +190,7 @@ def test_main_init_detect_with_no_terminal_writes_nothing(tmp_path, monkeypatch)
 
     assert main(["init", str(tmp_path), "--detect"]) == 1
     assert not (tmp_path / CONFIG_NAME).exists()
+    assert "Pass --yes" in capsys.readouterr().out
 
 
 def test_main_init_detect_existing_configuration_is_left_alone(tmp_path, capsys):
@@ -247,24 +248,21 @@ def test_main_init_detect_source_override_that_is_not_a_folder_inside_the_projec
     assert not (tmp_path / CONFIG_NAME).exists()
 
 
-def test_main_init_detect_names_the_spec_files_the_patterns_matched(tmp_path, capsys):
-    touch(tmp_path, *[f"docs/{n}.md" for n in "abcdefg"], "src/x.py")
+@pytest.mark.parametrize(
+    ("names", "listed"),
+    [
+        ("abcd", "docs/a.md, docs/b.md, docs/c.md, docs/d.md\n"),
+        ("abcde", "docs/a.md, docs/b.md, docs/c.md, docs/d.md, docs/e.md\n"),
+        ("abcdef", "docs/a.md, docs/b.md, docs/c.md, docs/d.md, docs/e.md, ...\n"),
+    ],
+    ids=["below", "at", "above"],
+)
+def test_main_init_detect_names_at_most_the_first_five_specs_matched(tmp_path, capsys, names, listed):
+    touch(tmp_path, *[f"docs/{name}.md" for name in names], "src/x.py")
 
     main(["init", str(tmp_path), "--detect", "--yes"])
 
-    assert (
-        "match 7 spec file(s): docs/a.md, docs/b.md, docs/c.md, docs/d.md, docs/e.md, ..."
-        in capsys.readouterr().out
-    )
-
-
-def test_main_init_detect_declined_without_a_terminal_says_how_to_write(tmp_path, monkeypatch, capsys):
-    project(tmp_path)
-    monkeypatch.setattr("builtins.input", lambda prompt: (_ for _ in ()).throw(EOFError))
-
-    main(["init", str(tmp_path), "--detect"])
-
-    assert "Pass --yes" in capsys.readouterr().out
+    assert f"match {len(names)} spec file(s): {listed}" in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("source", FRAMEWORK_SOURCES, ids=lambda path: path.parent.name)

@@ -45,6 +45,15 @@ def project(tmp_path):
     return tmp_path
 
 
+def declare_total(project, declared):
+    """The input's type rewritten by hand, so the binding is no longer the one confirmed."""
+    path = project / "shipping.ledger.yaml"
+    written = "total: { type: int, min: 0, max: 1000 }"
+    text = path.read_text(encoding="utf-8")
+    assert written in text
+    path.write_text(text.replace(written, f"total: {declared}"), encoding="utf-8")
+
+
 def ledger_of(project):
     return load_ledger(project / "shipping.ledger.yaml")
 

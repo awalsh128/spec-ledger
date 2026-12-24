@@ -2,7 +2,7 @@
 
 import { execFile } from "node:child_process";
 import { accessSync, constants, statSync } from "node:fs";
-import { posix, win32 } from "node:path";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
 
 /** The command name looked up on the `PATH`. */
 export const COMMAND_NAME = "spec-ledger";
@@ -29,7 +29,6 @@ export interface ServerNotFound {
 /** What the lookup reads from the machine; the real one is `machine()`. */
 export interface Machine {
   readonly path: string | undefined;
-  readonly platform: NodeJS.Platform;
   isExecutable(file: string): boolean;
 }
 
@@ -42,10 +41,9 @@ export function findServer(
   workspaceRoot: string,
   host: Machine,
 ): ServerCommand | ServerNotFound {
-  const paths = host.platform === "win32" ? win32 : posix;
   const configured = configuredPath.trim();
   if (configured) {
-    const file = paths.isAbsolute(configured) ? configured : paths.resolve(workspaceRoot, configured);
+    const file = isAbsolute(configured) ? configured : resolve(workspaceRoot, configured);
     if (!host.isExecutable(file)) {
       return { reason: "setting-not-executable", detail: file };
     }
@@ -100,19 +98,12 @@ export async function serverVersion(command: string, run: RunCommand): Promise<S
 
 /** Runs a command without a shell, with `VERSION_TIMEOUT_MS` to finish. */
 export function runCommand(command: string, args: readonly string[]): Promise<CommandOutput> {
-  return new Promise((resolve) => {
-    execFile(
-      command,
-      [...args],
-      { timeout: VERSION_TIMEOUT_MS, windowsHide: true },
-      (error, stdout, stderr) => {
-        const lastLine = stderr.trim().split("\n").at(-1) ?? "";
-        const failure = error
-          ? [error.message.split("\n")[0], lastLine].filter(Boolean).join(": ")
-          : undefined;
-        resolve({ stdout, failure });
-      },
-    );
+  return new Promise((settle) => {
+    execFile(command, [...args], { timeout: VERSION_TIMEOUT_MS }, (error, stdout, stderr) => {
+      const lastLine = stderr.trim().split("\n").at(-1) ?? "";
+      const failure = error ? [error.message.split("\n")[0], lastLine].filter(Boolean).join(": ") : undefined;
+      settle({ stdout, failure });
+    });
   });
 }
 
@@ -120,26 +111,15 @@ export function runCommand(command: string, args: readonly string[]): Promise<Co
 export function machine(): Machine {
   return {
     path: process.env["PATH"],
-    platform: process.platform,
     isExecutable,
   };
 }
 
 function onPath(name: string, host: Machine): string | undefined {
-  const paths = host.platform === "win32" ? win32 : posix;
-  const directories = (host.path ?? "").split(paths.delimiter).filter((directory) => directory !== "");
-  // On Windows the install is `spec-ledger.exe`. A `.cmd` or `.bat` is skipped: Node runs neither without a
-  // shell (CVE-2024-27980), so the server could not start from one.
-  const suffixes = host.platform === "win32" ? ["", ".exe"] : [""];
-  for (const directory of directories) {
-    for (const suffix of suffixes) {
-      const candidate = paths.join(directory, name + suffix);
-      if (host.isExecutable(candidate)) {
-        return candidate;
-      }
-    }
-  }
-  return undefined;
+  const directories = (host.path ?? "").split(delimiter).filter((directory) => directory !== "");
+  return directories
+    .map((directory) => join(directory, name))
+    .find((candidate) => host.isExecutable(candidate));
 }
 
 function isExecutable(file: string): boolean {

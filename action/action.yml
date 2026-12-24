@@ -19,7 +19,7 @@ inputs:
     required: false
     default: ""
   github-token:
-    description: "Token used to report more than 10 annotations as a check run; it needs checks: write. Empty reports only the 10 errors and 10 warnings a step shows."
+    description: "Token used to report more than 10 errors or 10 warnings as a check run; it needs checks: write. Empty reports only the 10 errors and 10 warnings a step shows."
     required: false
     default: ${{ github.token }}
 

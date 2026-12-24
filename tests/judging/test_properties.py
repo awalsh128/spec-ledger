@@ -2,6 +2,7 @@
 
 import datetime
 import random
+from decimal import Decimal
 
 import pytest
 
@@ -163,6 +164,96 @@ def test_check_properties_given_a_seeded_random_source_repeats_its_cases_and_see
         check_properties(ledger, "c1", runner, rng=random.Random(7))
 
     assert (first.batches, first.seeds) == (second.batches, second.seeds)
+
+
+HUGE = 10**400  # larger than a float can hold
+
+
+@pytest.mark.parametrize(
+    ("declared", "wrong", "shown"),
+    [
+        pytest.param("{ type: int, min: 0, max: 10000 }", lambda n: n > 100, 126, id="int"),
+        pytest.param("{ type: int, min: -1000000000, max: 0 }", lambda n: n < -50, -59, id="negative-int"),
+        pytest.param("{ type: float }", lambda n: n > 100, 500.0, id="float"),
+        pytest.param("{ type: decimal, places: 2, min: 5.25 }", lambda n: True, Decimal(6), id="decimal-min"),
+        pytest.param(
+            "{ type: date, min: 2030-01-01 }", lambda n: True, datetime.date(2030, 1, 1), id="date-min"
+        ),
+        pytest.param(
+            "{ type: decimal, places: 2, min: 0, max: 10000 }", lambda n: n > 100, Decimal(500), id="decimal"
+        ),
+        pytest.param(
+            "{ type: list, items: { type: int, min: 0, max: 9 } }", lambda n: 7 in n, [7], id="list"
+        ),
+        pytest.param("{ type: date }", lambda n: n.year > 2020, datetime.date(2069, 1, 1), id="date"),
+        pytest.param("{ type: optional, of: { type: int } }", lambda n: True, None, id="optional"),
+        pytest.param(
+            "{ type: optional, of: { type: int, min: 5, max: 1000 } }",
+            lambda n: n is not None and n > 3,
+            8,  # 4 fails too, but is below the minimum
+            id="optional-min",
+        ),
+        pytest.param("{ type: enum, values: [a, b, c] }", lambda n: n != "a", "b", id="enum"),
+        pytest.param("{ type: bool }", lambda n: True, False, id="bool"),
+        pytest.param("{ type: str }", lambda n: True, "", id="str"),
+        pytest.param(f"{{ type: int, min: {HUGE} }}", lambda n: True, HUGE, id="int-past-a-float"),
+    ],
+)
+def test_check_properties_shows_a_simple_input_that_still_fails(make_ledger, declared, wrong, shown):
+    binding = BINDING.replace("{ type: int, min: 0, max: 1000000 }", declared)
+    ledger = make_ledger(binding=binding, examples=f"  []\n{invariant('out == 0')}")
+
+    found = check_properties(ledger, "c1", FunctionRunner(lambda n: int(wrong(n))), seed=1)
+
+    assert found.result == "fail"
+    assert found.invariants[0].failing_case == {"n": shown}
+
+
+def shown_input(found):
+    """The input `n` of the failing case shown for the first invariant."""
+    case = found.invariants[0].failing_case
+    assert case is not None
+    return case["n"]
+
+
+def test_check_properties_does_not_try_a_text_that_sorts_before_the_minimum(make_ledger):
+    binding = BINDING.replace("{ type: int, min: 0, max: 1000000 }", "{ type: str, min: b }")
+    ledger = make_ledger(binding=binding, examples=f"  []\n{invariant('out == 0')}")
+    runner = FunctionRunner(lambda n: int(n > "b" and len(n) > 1))
+
+    found = check_properties(ledger, "c1", runner, seed=1)
+
+    tried = [batch[0]["n"] for batch in runner.batches[3:]]
+    assert tried and min(tried) >= "b"  # neither "" nor "a", the first two for any other text
+    assert shown_input(found) >= "b"
+
+
+def test_check_properties_shrinks_the_whole_number_before_another_input_uses_the_runs(make_ledger):
+    binding = BINDING.replace(
+        "n: { type: int, min: 0, max: 1000000 }",
+        "price: { type: decimal, places: 2 }\n        n: { type: int, min: 0, max: 1000000000 }",
+    )
+    ledger = make_ledger(binding=binding, examples=f"  []\n{invariant('out == 0')}")
+    runner = FunctionRunner(lambda price, n: int(n > 100))
+
+    found = check_properties(ledger, "c1", runner, seed=1, shrink_runs=3)
+
+    ((original,), *tried) = runner.batches[2:]  # after the two orders, the failing case alone
+    price, n = original["price"], original["n"]
+    assert tried == [[{"price": price, "n": each}] for each in (0, n // 2, n // 4)]
+    assert shown_input(found) == n // 4
+
+
+def test_check_properties_that_keeps_finding_simpler_inputs_stops_at_the_shipped_cap(make_ledger):
+    binding = BINDING.replace("max: 1000000", f"max: {HUGE}")
+    ledger = make_ledger(binding=binding, examples=f"  []\n{invariant('out == 0')}")
+    limit = 10**300  # hundreds of halvings below the first failing input
+    runner = FunctionRunner(lambda n: int(n > limit))
+
+    found = check_properties(ledger, "c1", runner, seed=1)
+
+    assert len(runner.batches) == 3 + SHRINK_RUNS
+    assert shown_input(found) > 2 * limit + 1  # could still be halved
 
 
 # The shrink cap at three points. Over the whole domain 0..3 only 3 is wrong, so shrinking has two

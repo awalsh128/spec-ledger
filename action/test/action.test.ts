@@ -15,6 +15,7 @@ import {
   errorMessage,
   type RunContext,
 } from "../src/action.js";
+import type { Report } from "../src/report.js";
 
 const REPORT = readFileSync(new URL("fixtures/report.json", import.meta.url), "utf8");
 const CONTEXT: RunContext = {
@@ -92,7 +93,11 @@ function fakeOctokit(failure?: Error): ChecksOctokit & { annotations: number } {
   return octokit;
 }
 
-function reportWith(count: number, status: string): string {
+function reportWith(
+  count: number,
+  status: string,
+  problems: Partial<Pick<Report, "removed" | "errors">> = {},
+): string {
   const clauses = Array.from({ length: count }, (_, index) => ({
     spec: "pricing.md",
     clause: `c${String(index)}`,
@@ -100,7 +105,14 @@ function reportWith(count: number, status: string): string {
     status,
     reason: "recorded fail",
   }));
-  return JSON.stringify({ code_hash: null, counts: { [status]: count }, clauses });
+  return JSON.stringify({
+    code_hash: null,
+    counts: { [status]: count },
+    clauses,
+    removed: [],
+    errors: [],
+    ...problems,
+  });
 }
 
 async function run(
@@ -143,6 +155,34 @@ describe("ActionRunner.run", () => {
     expect(calls).toContainEqual(
       expect.objectContaining({ kind: "warning", properties: { file: "project/pricing.md", startLine: 7 } }),
     );
+  });
+
+  it("annotates a clause whose text is gone from the spec as a warning on the first line", async () => {
+    const clause = {
+      spec: "pricing.md",
+      clause: "c1",
+      line: null,
+      status: "orphaned",
+      reason: "not checked",
+    };
+    const stdout = JSON.stringify({
+      code_hash: null,
+      counts: { orphaned: 1 },
+      clauses: [clause],
+      removed: [],
+      errors: [],
+    });
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 0, stdout, stderr: "" },
+    });
+
+    const { calls } = await run(commands);
+
+    expect(calls).toContainEqual({
+      kind: "warning",
+      message: "c1: orphaned: not checked",
+      properties: { file: "project/pricing.md", startLine: 1 },
+    });
   });
 
   it("annotates neither verified nor unchecked clauses", async () => {
@@ -243,27 +283,31 @@ describe("ActionRunner.run", () => {
     await expect(run(commands)).rejects.toThrow("report exited with 1: no spec-ledger.yaml");
   });
 
-  it("explains a failing report without a failing clause with the text report's problem lines", async () => {
+  it.each([
+    { name: "with a failing clause", status: "failing" },
+    { name: "without a failing clause", status: "unchecked" },
+  ])("annotates and summarizes the errors and removed clauses $name", async ({ status }) => {
+    const stdout = reportWith(1, status, {
+      removed: ["c9: recorded fail (e1), awaiting your confirmation"],
+      errors: ["a.ledger.yaml: bad"],
+    });
     const commands = commandsWith({
-      "spec-ledger report --fresh --json": { exitCode: 1, stdout: reportWith(1, "unchecked"), stderr: "" },
-      "spec-ledger report --fresh": {
-        ...OK,
-        exitCode: 1,
-        stdout: "a.md c0: unchecked\nerror: a.ledger.yaml: bad\n",
-      },
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout, stderr: "" },
     });
 
     const { result, calls } = await run(commands);
 
-    expect(calls).toContainEqual({
-      kind: "error",
-      message: "error: a.ledger.yaml: bad",
-      properties: undefined,
-    });
-    expect(result.summary).toContain("- error: a.ledger.yaml: bad");
+    const problems = [
+      "removed clause c9: recorded fail (e1), awaiting your confirmation",
+      "error: a.ledger.yaml: bad",
+    ];
+    for (const message of problems) {
+      expect(calls).toContainEqual({ kind: "error", message, properties: undefined });
+      expect(result.summary).toContain(`- ${message}`);
+    }
   });
 
-  it("says the report failed when the text report names no problem", async () => {
+  it("says the report failed when the report names no reason", async () => {
     const commands = commandsWith({
       "spec-ledger report --fresh --json": { exitCode: 1, stdout: reportWith(1, "unchecked"), stderr: "" },
     });
@@ -291,6 +335,31 @@ describe("ActionRunner.run", () => {
     await run(commands, { octokit });
 
     expect(octokit.annotations).toBe(reported);
+  });
+
+  it("opens no check run for 8 errors and 5 warnings, which a step shows in full", async () => {
+    const octokit = fakeOctokit();
+    const clauses = Array.from({ length: 13 }, (_, index) => ({
+      spec: "pricing.md",
+      clause: `c${String(index)}`,
+      line: index + 1,
+      status: index < 8 ? "failing" : "source_changed",
+      reason: "recorded fail",
+    }));
+    const stdout = JSON.stringify({
+      code_hash: null,
+      counts: { failing: 8, source_changed: 5 },
+      clauses,
+      removed: [],
+      errors: [],
+    });
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout, stderr: "" },
+    });
+
+    await run(commands, { octokit });
+
+    expect(octokit.annotations).toBe(0);
   });
 
   it("warns and carries on when the check run cannot be created", async () => {

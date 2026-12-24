@@ -2,7 +2,7 @@
 
 import subprocess
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -10,9 +10,9 @@ from pathlib import Path
 from typing import cast
 
 from spec_ledger.ambiguity.questions import SEARCHED, Question, records_hash, search_for
-from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
+from spec_ledger.config import CONFIG_NAME, Config, load_config, walk_project
 from spec_ledger.judging import evidence, status
-from spec_ledger.judging.checks import check_project
+from spec_ledger.judging.checks import NO_CLAUSES, NO_LEDGER, check_project
 from spec_ledger.judging.evidence import Evidence, Keys, check_hash, load_evidence
 from spec_ledger.judging.failures import (
     EXAMPLES,
@@ -24,8 +24,9 @@ from spec_ledger.judging.failures import (
 )
 from spec_ledger.judging.judge import PASS, binding_hash, checkable_binding
 from spec_ledger.judging.status import UNCHECKED, Facts, headline
+from spec_ledger.kits import kit_for_module, parse_call
 from spec_ledger.runners.kit_runners import Fixed, KitRunners, RunnerChoice, call_of
-from spec_ledger.runners.runner import CannotStart, Runner, RunnerOutput, Seeds
+from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.spec.ledger import (
     CONFIRMING_OUTCOMES,
     DECISION_SOURCE_PREFIX,
@@ -46,16 +47,23 @@ NOT_COMPARABLE = "record changes cannot be checked"
 
 @dataclass(frozen=True)
 class ClauseStatus:
-    """One clause's trust status. `line` is the headline, what the checks found or that none ran, and the
-    state of the search."""
+    """One clause's trust status. `evidence` is the headline and what the checks found or that none ran."""
 
     spec: str
     clause: str
     headline: str
-    line: str
+    evidence: str
     flags: tuple[str, ...] = ()
     questions: tuple[Question, ...] = ()  # what the last search found, settled ones included
     spec_line: int | None = None  # 1-based line of the block the clause stands for; None when there is none
+    search: str | None = None  # the state of the search; None for a spec with no accepted clause
+    # Of the code as its binding's language kit hashes it. None without a binding or a run copy.
+    code_hash: str | None = None
+
+    @property
+    def line(self) -> str:
+        """The evidence and the state of the search, as the text report prints them."""
+        return f"{self.evidence}; search: {self.search}" if self.search else self.evidence
 
 
 @dataclass(frozen=True)
@@ -67,7 +75,15 @@ class Report:
     removed: tuple[Failure, ...]  # failures whose clause is gone, awaiting confirmation
     errors: tuple[str, ...]  # files that cannot be read, and records that are invalid
     exit_code: int
-    code_hash: str | None = None  # of the code the statuses were checked against; None without a run copy
+    # Of the code the statuses were checked against. None without a run copy, and when the clauses are bound
+    # to code in several languages: each then has its own.
+    code_hash: str | None = None
+
+
+def shared_code_hash(clauses: Sequence[ClauseStatus], otherwise: str | None) -> str | None:
+    """The code hash of the clauses that have one: None when they differ, `otherwise` when none has one."""
+    hashes = {clause.code_hash for clause in clauses if clause.code_hash} or {otherwise}
+    return hashes.pop() if len(hashes) == 1 else None
 
 
 def report_project(
@@ -75,19 +91,20 @@ def report_project(
     runner: Runner | None = None,
     fresh: bool = False,
     clock: Callable[[], datetime] | None = None,
-    ran_checks: bool = False,
+    failed_builds: dict[str, CannotStart] | None = None,
 ) -> Report:
-    """With `fresh`, run the oracle first and count only what that run recorded. `ran_checks` says the caller
-    just tried to run them, so "cannot run checks" is decided by what a check needs, the image included, and
-    not by a cheap question to the daemon."""
+    """With `fresh`, run the oracle first and count only what that run recorded. A caller that just
+    ran the checks gives the `failed_builds` of that run: "cannot run checks" is then decided by what a check
+    needs, the image included, and not by a cheap question to the daemon."""
     config = load_config(root)
     since = None
     if fresh:
         clock = clock or (lambda: datetime.now(UTC))
         since = clock()
+        failed_builds = {}
         # On CannotStart nothing newer than `since` exists, so nothing stored is counted.
         with suppress(CannotStart):
-            check_project(root, runner, clock)
+            check_project(root, runner, clock, failed_builds=failed_builds)
 
     stored = load_evidence(root)
     if since:
@@ -97,11 +114,13 @@ def report_project(
     errors: list[str] = []
     live: set[tuple[Path, str]] = set()
     still_failing = False
-    needs_runner = False
+    calls: list[str] = []  # of the bindings that `check` would run
     # Only a run of the checks may build the image; a plain report looks it up (D-183).
-    with _opened(root, config, runner, build=fresh or ran_checks) as opened:
+    with _opened(root, config, runner, failed_builds) as opened:
         for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
-            needs_runner |= any(_would_run(context.ledger, clause) for clause in context.ledger.clauses)
+            if not record_errors(context.ledger):
+                clauses_run = [each for each in context.ledger.clauses if _would_run(context.ledger, each)]
+                calls.extend(call_of(context.ledger, each) for each in clauses_run)
             # Counted whatever headline the clauses get, and when there are none.
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
             if context.read_error:
@@ -114,12 +133,9 @@ def report_project(
             still_failing |= any(key[0] in ids for key in context.failures)
 
         # Nothing was checked or confirmed current, which a gate on the exit code must not read as a pass.
-        # The code hash and cannot-start check are the Python kit's: its run copy is always made.
+        errors.extend(_cannot_run(root, config, opened, calls, cheap=failed_builds is None))
         python = opened.runner_for("") if opened else None
-        problem = _cannot_start(python, cheap=not (fresh or ran_checks)) if needs_runner else None
-        if problem:
-            errors.append(f"cannot run checks: {problem}")
-        code_hash = python.code_hash if python else None
+        code_hash = shared_code_hash(clauses, otherwise=python.code_hash if python else None)
 
     clauses.extend(_without_records(root, config.specs))
     clauses.sort(key=lambda each: config.specs.index(each.spec))
@@ -131,8 +147,9 @@ def report_project(
 
 
 def report_as_json(report: Report) -> dict:
-    """The report as one JSON object: the code hash, the count of clauses by status, and one entry per
-    clause. An entry's `reason` is its status line without the leading label."""
+    """The report as one JSON object: the code hash, the count of clauses by status, one entry per
+    clause, the removed clauses and the errors. An entry's `reason` is its status line without the leading
+    label."""
     counts = Counter(status.headline for status in report.clauses)
     clauses = [
         {
@@ -141,23 +158,60 @@ def report_as_json(report: Report) -> dict:
             "line": status.spec_line,
             "status": status.headline,
             "reason": status.line.partition(": ")[2],
+            "code_hash": status.code_hash,
         }
         for status in report.clauses
     ]
-    return {"code_hash": report.code_hash, "counts": dict(counts), "clauses": clauses}
+    return {
+        "code_hash": report.code_hash,
+        "counts": dict(counts),
+        "clauses": clauses,
+        "removed": [removed_line(failure) for failure in report.removed],
+        "errors": list(report.errors),
+    }
+
+
+def removed_line(failure: Failure) -> str:
+    """The removed clause, and why it still counts against the project."""
+    names = ", ".join(failure.failed)
+    return f"{failure.clause}: recorded {failure.result} ({names}), awaiting your confirmation"
 
 
 def _would_run(ledger: Ledger, clause: Clause) -> bool:
-    """Whether `check` would run something for the clause: no record error, a binding it may run, and an
-    example or invariant."""
-    if record_errors(ledger):
-        return False
+    """Whether `check` would run something for the clause of a ledger without record errors: a binding it may
+    run, and an example or invariant."""
     binding, _ = checkable_binding(ledger, clause.id)
     if binding is None:
         return False
     return bool(ledger.accepted_examples({clause.id})) or any(
         i.clause == clause.id for i in ledger.invariants
     )
+
+
+def _cannot_run(
+    root: Path, config: Config, runners: RunnerChoice | None, calls: list[str], cheap: bool
+) -> list[str]:
+    """One error for each language that `calls` need and that cannot run. One for all, naming no language,
+    when `cheap`, when Docker itself is down, or when the Python runner is the only one needed."""
+    if not calls:
+        return []
+    python = runners.runner_for("") if runners else None
+    by_module = {parse_call(call).module: call for call in calls}
+    needed = {
+        kit_for_module(root, config.source_roots, module).label: runners.runner_for(call)
+        for module, call in by_module.items()
+        if runners
+    }
+    only_python = all(runner is python for runner in needed.values())
+    if cheap or only_python or _cannot_start(python, cheap=True):
+        problem = _cannot_start(python, cheap)
+        if problem or cheap:
+            return [f"cannot run checks: {problem}"] if problem else []
+        # A slow daemon can look down and still start an image, so each language is asked.
+    problems = {label: _cannot_start(runner, cheap=False) for label, runner in needed.items()}
+    return [
+        f"cannot run checks: {problem} (needed for {label})" for label, problem in problems.items() if problem
+    ]
 
 
 def _cannot_start(runner: Runner | None, cheap: bool) -> str | None:
@@ -185,7 +239,7 @@ def _without_records(root: Path, specs: tuple[str, ...]) -> list[ClauseStatus]:
             continue
         path = ledger_path(root, spec)
         if not path.exists():
-            reason = "no ledger beside it yet"
+            reason = NO_LEDGER
         else:
             try:
                 accepted = load_ledger(path).clauses
@@ -193,77 +247,28 @@ def _without_records(root: Path, specs: tuple[str, ...]) -> list[ClauseStatus]:
                 continue
             if accepted:
                 continue
-            reason = "no accepted clauses"
+            reason = NO_CLAUSES
         lines.append(ClauseStatus(spec, "-", UNCHECKED, f"{UNCHECKED}: not checked: {reason}"))
     return lines
 
 
-def _label(name: str) -> str:
+def status_label(name: str) -> str:
+    """The headline as every status line prints it, such as `example-verified`."""
     return "source changed" if name == "source_changed" else name.replace("_", "-")
 
 
 @contextmanager
-def _opened(root: Path, config: Config, runner: Runner | None, build: bool) -> Iterator[RunnerChoice | None]:
-    """The runners that say what is current, or None when no run copy can be made. Unless `build`, the real
-    ones only look up the images `check` built, and never build one."""
+def _opened(
+    root: Path, config: Config, runner: Runner | None, failed_builds: dict[str, CannotStart] | None
+) -> Iterator[RunnerChoice | None]:
+    """The runners that say what is current, or None when no run copy can be made. Without `failed_builds`,
+    the real ones only look up the images `check` built, and never build one."""
+    build = failed_builds is not None
     try:
-        with Fixed(runner) if runner else KitRunners(root, config, build=build) as opened:
-            yield _RememberedRunners(opened)
+        with Fixed(runner) if runner else KitRunners(root, config, build, failed_builds) as opened:
+            yield opened
     except CannotStart:
         yield None
-
-
-class _AskedOnce:
-    """A runner whose environment is asked for at most once per report, since the Docker runner answers with
-    a subprocess. Everything else is the wrapped runner's, `unavailable()` included where it has one."""
-
-    def __init__(self, runner: Runner):
-        self._runner = runner
-        self._environment: str | CannotStart | None = None
-
-    def __getattr__(self, name: str) -> object:
-        return getattr(self._runner, name)
-
-    @property
-    def run_root(self) -> str:
-        return self._runner.run_root
-
-    @property
-    def source_modules(self) -> tuple[str, ...]:
-        return self._runner.source_modules
-
-    @property
-    def code_hash(self) -> str:
-        return self._runner.code_hash
-
-    @property
-    def build_hash(self) -> str:
-        return self._runner.build_hash
-
-    def environment_hash(self) -> str:
-        if self._environment is None:
-            try:
-                self._environment = self._runner.environment_hash()
-            except CannotStart as error:
-                self._environment = error
-        if isinstance(self._environment, CannotStart):
-            raise self._environment
-        return self._environment
-
-    def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
-        return self._runner.run(requests, seeds)
-
-
-class _RememberedRunners:
-    """The runners of `choice`, each wrapped so its environment is asked for once."""
-
-    def __init__(self, choice: RunnerChoice):
-        self._choice = choice
-        self._wrapped: dict[int, _AskedOnce] = {}
-
-    def runner_for(self, call: str) -> Runner:
-        runner = self._choice.runner_for(call)
-        return self._wrapped.setdefault(id(runner), _AskedOnce(runner))
 
 
 def _spec_contexts(
@@ -298,9 +303,7 @@ def _removed_failures(root: Path, live: set[tuple[Path, str]], errors: list[str]
     """Recorded failures of clauses no longer there, from every failures file, so that deleting a
     ledger or dropping a spec hides nothing (Q-42)."""
     removed = []
-    for path in sorted(root.rglob("*.failures.yaml")):
-        if set(path.relative_to(root).parts) & set(NOT_SPECS):
-            continue
+    for path in sorted(walk_project(root, ".failures.yaml")):
         try:
             entries = load_failures(path)
         except FailuresError as error:
@@ -407,12 +410,16 @@ class _SpecContext:
             parts.extend(self._failure_parts(clause, binding, failure))
         if self.read_error:
             parts.insert(0, "the spec cannot be read")
-        line = f"{_label(name)}: {'; '.join(parts)}"
+        line = f"{status_label(name)}: {'; '.join(parts)}"
         if ambiguous:
             line = f"ambiguous: {open_questions} open question(s); beneath it, {line}"
             name = "ambiguous"
-        line = f"{line}; search: {self._search_line(binding, search)}"
-        return ClauseStatus(self.spec, clause.id, name, line, self.flags, questions, spec_line)
+        searched = self._search_line(binding, search)
+        runner = self.runners.runner_for(binding.call) if self.runners and binding else None
+        code_hash = runner.code_hash or None if runner else None
+        return ClauseStatus(
+            self.spec, clause.id, name, line, self.flags, questions, spec_line, searched, code_hash
+        )
 
     def _search_line(self, binding, search) -> str:
         if search is None:
@@ -433,7 +440,7 @@ class _SpecContext:
         return [f"invariants: {stale or found.detail}"]
 
     def _why_not_current(self, clause: Clause, found: Evidence) -> str:
-        """Empty when all four keys equal their current values."""
+        """Empty when every key equals its current value."""
         if self.runners is None:
             return "cannot confirm it is current: no run copy of the source can be made"
         runner = self.runners.runner_for(call_of(self.ledger, clause))
@@ -484,12 +491,11 @@ class _SpecContext:
         if binding.confirmed and binding.confirmed != binding_hash(binding):
             # Typically a merge or a hand edit; plain `report` keeps its exit code (D-207).
             return ["not checked: binding changed since it was confirmed; confirm it on the review page"]
-        return ["not checked"]
+        _, reason = checkable_binding(self.ledger, clause.id)
+        return [f"not checked: {reason}" if reason else "not checked"]
 
     def _failure_parts(self, clause: Clause, binding: Binding | None, failure: Failure) -> list[str]:
-        parts = [
-            f"recorded {failure.result} ({', '.join(failure.failed)}) at {failure.code_hash[:12]}",
-        ]
+        parts = [f"recorded {failure.result} ({', '.join(failure.failed)}) at {failure.code_hash[:12]}"]
         stale = [e.id for e in self.ledger.stale_examples({clause.id}) if e.id in failure.failed]
         if stale:
             parts.append(f"stale pick: {', '.join(stale)}")

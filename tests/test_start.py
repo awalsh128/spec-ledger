@@ -5,8 +5,9 @@ import json
 import pytest
 
 from spec_ledger.cli import main
+from spec_ledger.judging.evidence import Evidence, Keys, store_evidence
 from spec_ledger.start import DONE, FAILED, PENDING, SKIPPED, STEPS, files_to_commit, mark, step_states
-from support import BINDING, INVARIANT, FakeMachine, FunctionRunner, Project, double
+from support import BINDING, INVARIANT, ClosedPage, FakeMachine, FunctionRunner, Project, double
 
 SPEC = "# Pricing\n\n- Gold members get 10% off.\n"
 
@@ -29,21 +30,26 @@ def by_name(steps):
 
 
 def test_step_states_bare_project_has_everything_pending(project):
-    assert set(by_name(step_states(project, checked=False)).values()) == {PENDING}
+    assert set(by_name(step_states(project)).values()) == {PENDING}
 
 
 def test_step_states_after_config_marks_config_done_and_clauses_pending(project):
     main(["init", str(project), "--detect", "--yes"])
 
-    states = by_name(step_states(project, checked=False))
+    states = by_name(step_states(project))
 
     assert states["config"] == DONE and states["clauses"] == PENDING
 
 
-def test_step_states_checked_marks_check_done(project):
+def test_step_states_stored_evidence_marks_check_done(project):
     main(["init", str(project), "--detect", "--yes"])
+    keys = Keys("code", "check", "environment", "oracle")
+    evidence = Evidence(
+        "specs/a/spec.md", "c1", "pass", "", keys, runs=(), checked_at="2026-01-01T00:00:00+00:00"
+    )
+    store_evidence(project, [evidence])
 
-    assert by_name(step_states(project, checked=True))["check"] == DONE
+    assert by_name(step_states(project))["check"] == DONE
 
 
 def test_mark_skipped_is_remembered(project):
@@ -51,25 +57,23 @@ def test_mark_skipped_is_remembered(project):
     mark(project, "search", SKIPPED)
     mark(project, "clauses", SKIPPED)
 
-    states = by_name(step_states(project, checked=False))
+    states = by_name(step_states(project))
 
     assert states["search"] == SKIPPED and states["clauses"] == SKIPPED and states["config"] == DONE
 
 
 def test_step_states_a_saved_done_for_a_derived_step_does_not_outlive_its_files(project):
     main(["init", str(project), "--detect", "--yes"])
-    import json as _json
-
     (project / ".spec-ledger" / "start.json").write_text(
-        _json.dumps({"check": "done", "clauses": "done"}), encoding="utf-8"
+        json.dumps({"check": "done", "clauses": "done"}), encoding="utf-8"
     )
 
-    states = by_name(step_states(project, checked=False))
+    states = by_name(step_states(project))
 
     assert states["check"] == PENDING and states["clauses"] == PENDING
 
 
-@pytest.mark.parametrize("step", ["doctor", "config", "finish"])
+@pytest.mark.parametrize("step", ["doctor", "config"])
 def test_mark_skipped_for_a_step_that_cannot_be_skipped_is_refused(project, step):
     with pytest.raises(ValueError):
         mark(project, step, SKIPPED)
@@ -84,7 +88,21 @@ def test_step_states_unreadable_progress_file_is_ignored(project):
     main(["init", str(project), "--detect", "--yes"])
     (project / ".spec-ledger" / "start.json").write_text("not json", encoding="utf-8")
 
-    assert by_name(step_states(project, checked=False))["config"] == DONE
+    assert by_name(step_states(project))["config"] == DONE
+
+
+def test_mark_keeps_every_other_key_and_step_states_ignores_the_unreadable_ones(project):
+    path = project / ".spec-ledger" / "start.json"
+    path.parent.mkdir()
+    others = {"a_later_step": "done", "doctor": 1, "clauses": None, "bindings": SKIPPED}
+    path.write_text(json.dumps(others), encoding="utf-8")
+
+    mark(project, "search", SKIPPED)
+
+    assert json.loads(path.read_text(encoding="utf-8")) == {**others, "search": SKIPPED}
+    states = by_name(step_states(project))
+    assert tuple(states) == STEPS
+    assert [name for name, status in states.items() if status != PENDING] == ["bindings", "search"]
 
 
 def test_files_to_commit_lists_the_configuration_and_existing_records(project):
@@ -97,10 +115,11 @@ def test_files_to_commit_lists_the_configuration_and_existing_records(project):
 def test_main_start_json_reports_each_step_in_order(project, capsys):
     exit_code = main(["start", str(project), "--yes", "--json"], runner=_NoRun())
 
-    document = json.loads(capsys.readouterr().out)
+    document = json.loads(capsys.readouterr().out)  # raises when anything else was printed
     assert exit_code == 0 and document["ok"] is True
     assert [step["name"] for step in document["steps"]] == ["doctor", "config", "check"]
     assert set(STEPS) >= {step["name"] for step in document["steps"]}
+    assert "results" in document
 
 
 def test_main_start_json_without_yes_and_without_configuration_refuses_to_write(project, capsys):
@@ -111,16 +130,10 @@ def test_main_start_json_without_yes_and_without_configuration_refuses_to_write(
     assert json.loads(capsys.readouterr().out)["ok"] is False
 
 
-def test_main_start_json_keeps_stdout_to_the_json_alone(project, capsys):
-    main(["start", str(project), "--yes", "--json"], runner=_NoRun())
-
-    json.loads(capsys.readouterr().out)  # raises when anything else was printed
-
-
 def test_main_start_failed_first_check_is_a_failed_step(project, capsys, monkeypatch):
     from spec_ledger.runners.runner import CannotStart
 
-    def cannot(project, runner):
+    def cannot(project, runner, **options):
         raise CannotStart("Docker is not available")
 
     monkeypatch.setattr("spec_ledger.cli.check_project", cannot)
@@ -153,12 +166,6 @@ def test_main_start_json_failing_doctor_says_why(project, capsys, monkeypatch):
 
     document = json.loads(capsys.readouterr().out)
     assert any(check["name"] == "docker" and check["fix"] for check in document["doctor_checks"])
-
-
-def test_main_start_json_reports_what_the_check_found(project, capsys):
-    main(["start", str(project), "--yes", "--json"], runner=_NoRun())
-
-    assert "results" in json.loads(capsys.readouterr().out)
 
 
 @pytest.fixture
@@ -196,28 +203,14 @@ def test_main_start_yes_counts_no_clause_for_a_spec_without_a_ledger(project, ca
     assert "Checked 0 clause(s)." in capsys.readouterr().out
 
 
-class _PageServer:
-    """Stands in for the review server: records how it was made and stops at once, as Ctrl-C would."""
-
-    made: list = []
-
-    def __init__(self, project, runner=None, port=0, checks=None):
-        _PageServer.made.append({"project": project, "checks": checks})
-        self.url = "http://127.0.0.1:1/?token=t"
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *details):
-        return False
-
-    def serve_forever(self):
-        raise KeyboardInterrupt
-
-
 def test_main_start_guided_without_configuration_leaves_writing_it_to_the_page(project, capsys, monkeypatch):
-    _PageServer.made = []
-    monkeypatch.setattr("spec_ledger.cli.make_server", _PageServer)
+    shown = []
+
+    def make_server(project, runner, port, checks):
+        shown.extend(checks)
+        return ClosedPage()
+
+    monkeypatch.setattr("spec_ledger.cli.make_server", make_server)
     monkeypatch.setattr("builtins.input", lambda question: pytest.fail(f"asked in the terminal: {question}"))
 
     exit_code = main(["start", str(project)], runner=_NoRun())
@@ -225,4 +218,4 @@ def test_main_start_guided_without_configuration_leaves_writing_it_to_the_page(p
     assert exit_code == 0
     assert not (project / "spec-ledger.yaml").exists()
     assert "Set up page" in capsys.readouterr().out
-    assert [check.name for check in _PageServer.made[0]["checks"]][:3] == ["python", "git", "docker"]
+    assert [check.name for check in shown][:3] == ["python", "git", "docker"]

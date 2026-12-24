@@ -2,9 +2,10 @@
 
 import datetime
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 from typing import Any, NamedTuple, cast
 
 from spec_ledger.spec.ledger import Binding
@@ -54,9 +55,7 @@ class Split:
     @property
     def differing_fields(self) -> frozenset[str]:
         """The output fields on which the answering candidates differ."""
-        known = [o for o in self.outputs if o is not None]
-        names = {name for o in known for name in o}
-        return frozenset(n for n in names if any(o.get(n) != known[0].get(n) for o in known))
+        return differing_fields(self.outputs)
 
     def readings(self) -> list[ReadingGroup]:
         """(shown, output, candidates), the most supported first."""
@@ -112,12 +111,7 @@ def merge(splits: list[Split]) -> list[Merged]:
             alike.setdefault((split.groups, split.differing_fields), []).append(split)
     merged = [Merged(min(each, key=lambda split: split.length), len(each)) for each in alike.values()]
     return sorted(
-        merged,
-        key=lambda m: (
-            -m.probes,
-            max(n for _, _, n in m.witness.readings()),
-            m.witness.length,
-        ),
+        merged, key=lambda m: (-m.probes, max(n for _, _, n in m.witness.readings()), m.witness.length)
     )
 
 
@@ -137,27 +131,23 @@ def _simplified(
     return next((split for split in tried if split.same_dispute(witness)), best)
 
 
-def simpler_values(value_type: ValueType, value: object, used: list) -> list:
-    """Values in the domain strictly simpler than this one, so that shrinking always ends."""
+def simpler_values(value_type: ValueType, value: object, used: list, halve_ints: bool = False) -> list:
+    """Values in the domain strictly simpler than this one, so that shrinking always ends. With `halve_ints` a
+    whole number only gets 0 and its half, which ends near the limit it breaks and not at a round number."""
     if value_type.name == "optional":
         if value_type.of is None:
             return []
-        return [] if value is None else [None, *simpler_values(value_type.of, value, used)]
+        return [] if value is None else [None, *simpler_values(value_type.of, value, used, halve_ints)]
     match value_type.name:
         case "int" | "decimal" | "float":
             kind = {"int": int, "decimal": Decimal, "float": float}[value_type.name]
             if not isinstance(value, int | float | Decimal):
                 return []
-            near = [
-                0,
-                1,
-                10,
-                100,
-                1000,
-                int(value / 2),
-                int(value),
-                value - 1 if value > 0 else value + 1,
-            ]
+            half = int(Fraction(value) / 2)  # exact, and an int may be too large for a float
+            if halve_ints and value_type.name == "int":
+                bounds = value_type.bounds()
+                return [n for n in (0, half) if abs(n) < abs(value) and _inside_bounds(n, *bounds)]
+            near = [0, 1, 10, 100, 1000, half, int(value), value - 1 if value > 0 else value + 1]
             choices = [*used, *(kind(n) for n in near)]
         case "bool":
             choices = [False]
@@ -174,11 +164,7 @@ def simpler_values(value_type: ValueType, value: object, used: list) -> list:
         case "date":
             if not isinstance(value, datetime.date):
                 return []
-            choices = [
-                *used,
-                datetime.date(2000, 1, 1),
-                datetime.date(value.year, 1, 1),
-            ]
+            choices = [*used, datetime.date(2000, 1, 1), datetime.date(value.year, 1, 1)]
         case _:
             return []
     rank = _simplicity(value_type, used)
@@ -189,6 +175,13 @@ def simpler_values(value_type: ValueType, value: object, used: list) -> list:
         if inside and rank(choice) < rank(value) and choice not in found:
             found.append(choice)
     return found
+
+
+def differing_fields(outputs: Sequence[dict | None]) -> frozenset[str]:
+    """The fields on which the outputs differ. None stands for a missing output, which is left out."""
+    known = [output for output in outputs if output is not None]
+    names = {name for output in known for name in output}
+    return frozenset(name for name in names if any(o.get(name) != known[0].get(name) for o in known))
 
 
 def _inside_bounds(choice: object, low: object, high: object) -> bool:

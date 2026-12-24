@@ -9,7 +9,7 @@ import os
 
 import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE
-from projects import SECOND_EXAMPLE, Project, right, wrong
+from projects import SECOND_EXAMPLE, right, wrong
 
 from spec_ledger.ambiguity.questions import Question, store_search
 from spec_ledger.cli import main
@@ -22,11 +22,6 @@ from spec_ledger.spec.ledger import load_ledger
 WITNESS = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "21"}
 LOWER = {"total": "142.00", "discount": "58.00"}
 HIGHER = {"total": "143.00", "discount": "57.00"}
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def not_utf_8(project):

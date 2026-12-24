@@ -7,12 +7,13 @@ from spec_ledger.config import ConfigError, SamplerChoice, load_config
 
 @pytest.fixture
 def project(tmp_path):
-    def make(specs, *files):
+    def make(specs, *files, extra=""):
         for name in files:
             path = tmp_path / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("Rule.\n", encoding="utf-8")
-        (tmp_path / "spec-ledger.yaml").write_text(f"specs: {specs}\nsource_roots: [src]\n", encoding="utf-8")
+        text = f"specs: {specs}\nsource_roots: [src]\n{extra}"
+        (tmp_path / "spec-ledger.yaml").write_text(text, encoding="utf-8")
         return tmp_path
 
     return make
@@ -44,8 +45,9 @@ def test_load_config_pattern_expands_to_matching_files_in_a_stable_order(project
     assert config.specs == expected
 
 
-def test_load_config_file_named_twice_is_listed_once_where_first_named(project):
-    root = project("[b.md, '*.md']", "a.md", "b.md")
+@pytest.mark.parametrize("first", ["b.md", "./b.md"], ids=["same-name", "dot-slash"])
+def test_load_config_file_named_twice_is_listed_once_where_first_named(project, first):
+    root = project(f"[{first}, '*.md']", "a.md", "b.md")
 
     assert load_config(root).specs == ("b.md", "a.md")
 
@@ -98,27 +100,18 @@ def test_load_config_double_star_before_a_suffix_matches(project):
 
 
 def test_load_config_pattern_skips_ledgers_and_installed_packages(project):
-    root = project("['**/*']", "a.md", "a.ledger.yaml", ".venv/lib/readme.md", "node_modules/x/readme.md")
-    (root / "spec-ledger.yaml").write_text("specs: ['**/*.*']\nsource_roots: [src]\n", encoding="utf-8")
+    root = project("['**/*.*']", "a.md", "a.ledger.yaml", ".venv/lib/readme.md", "node_modules/x/readme.md")
 
     config = load_config(root)
 
     assert config.specs == ("a.md",)
 
 
-def test_load_config_same_file_written_two_ways_is_listed_once(project):
-    root = project("[./b.md, '*.md']", "a.md", "b.md")
-
-    assert load_config(root).specs == ("b.md", "a.md")
-
-
 @pytest.mark.parametrize(
     ("value", "accepted"), [(-1, False), (0, False), (1, True)], ids=["below", "zero", "one"]
 )
 def test_load_config_limit_must_be_at_least_one(project, value, accepted):
-    root = project("[a.md]", "a.md")
-    path = root / "spec-ledger.yaml"
-    path.write_text(path.read_text() + f"limits: {{ case_seconds: {value} }}\n", encoding="utf-8")
+    root = project("[a.md]", "a.md", extra=f"limits: {{ case_seconds: {value} }}\n")
 
     if accepted:
         assert load_config(root).limits.case_seconds == value
@@ -128,12 +121,8 @@ def test_load_config_limit_must_be_at_least_one(project, value, accepted):
 
 
 def test_load_config_cmake_target_is_read_and_is_none_without_the_section(project):
-    root = project("[a.md]", "a.md")
-    path = root / "spec-ledger.yaml"
-    without = load_config(root)
-    path.write_text(path.read_text() + "cmake: { target: shop }\n", encoding="utf-8")
-
-    chosen = load_config(root)
+    without = load_config(project("[a.md]", "a.md"))
+    chosen = load_config(project("[a.md]", "a.md", extra="cmake: { target: shop }\n"))
 
     assert (without.cmake_target, chosen.cmake_target) == (None, "shop")
 
@@ -144,9 +133,7 @@ def test_load_config_cmake_target_is_read_and_is_none_without_the_section(projec
     ids=["not-a-mapping", "no-target", "null", "empty", "number", "unknown-key"],
 )
 def test_load_config_cmake_section_without_one_target_name_is_an_error(project, section):
-    root = project("[a.md]", "a.md")
-    path = root / "spec-ledger.yaml"
-    path.write_text(path.read_text() + f"cmake: {section}\n", encoding="utf-8")
+    root = project("[a.md]", "a.md", extra=f"cmake: {section}\n")
 
     with pytest.raises(ConfigError, match="cmake: expected one key, target"):
         load_config(root)
@@ -163,9 +150,7 @@ def test_load_config_cmake_section_without_one_target_name_is_an_error(project, 
     ],
 )
 def test_load_config_sampler_names_an_agent_and_optionally_a_model(project, section, expected):
-    root = project("[a.md]", "a.md")
-    path = root / "spec-ledger.yaml"
-    path.write_text(path.read_text() + section + "\n", encoding="utf-8")
+    root = project("[a.md]", "a.md", extra=section + "\n")
 
     assert load_config(root).sampler == expected
 
@@ -184,9 +169,7 @@ def test_load_config_sampler_names_an_agent_and_optionally_a_model(project, sect
     ids=["not-a-mapping", "empty", "model-only", "null", "blank", "number", "unknown-key"],
 )
 def test_load_config_malformed_sampler_is_an_error(project, section):
-    root = project("[a.md]", "a.md")
-    path = root / "spec-ledger.yaml"
-    path.write_text(path.read_text() + f"sampler: {section}\n", encoding="utf-8")
+    root = project("[a.md]", "a.md", extra=f"sampler: {section}\n")
 
     with pytest.raises(ConfigError, match="sampler: expected agent"):
         load_config(root)

@@ -12,10 +12,10 @@ const SHORT_HASH_LENGTH = 12;
  * @param problems - Lines that explain a non-zero report exit without a failing clause.
  */
 export function summarize(report: Report, problems: readonly string[]): string {
-  const hash =
-    report.codeHash === undefined
-      ? "none: no run copy of the source could be made"
-      : `\`${report.codeHash.slice(0, SHORT_HASH_LENGTH)}\``;
+  const own = report.clauses.map((clause) => clause.codeHash);
+  const hashes = [...new Set([report.codeHash, ...own])].filter((hash) => hash !== undefined);
+  const shown = hashes.map((hash) => `\`${hash.slice(0, SHORT_HASH_LENGTH)}\``).join(", ");
+  const hash = shown || "none: no run copy of the source could be made";
   const lines = ["## spec-ledger", "", `Statuses checked against code hash ${hash}.`, ""];
   lines.push("| Status | Clauses |", "| --- | --- |");
   for (const [status, count] of report.counts) {

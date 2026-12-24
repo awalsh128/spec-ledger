@@ -145,10 +145,7 @@ def ensure_readable(root: Path, spec: str, allow_missing: bool = False) -> None:
 
 def match_reading(clauses: Sequence[Clause], reading: Reading) -> list:
     """`anchor_matches` for these clauses' anchors."""
-    return anchor_matches(
-        [(c.anchor.headings, c.anchor.hash) for c in clauses],
-        reading,
-    )
+    return anchor_matches([(c.anchor.headings, c.anchor.hash) for c in clauses], reading)
 
 
 def match_clauses(root: Path, spec: str, clauses: Sequence[Clause]) -> list:
@@ -169,14 +166,8 @@ def edit_changes(clauses: Sequence[Clause], saved: str, edited: str) -> tuple[Cl
     return tuple(changes)
 
 
-def anchor_states(anchors: list[tuple[tuple[str, ...], str]], reading: Reading) -> list[str]:
-    """For each (headings, hash) anchor, whether the spec still says what it said, in the same order."""
-    return [state for state, _ in anchor_matches(anchors, reading)]
-
-
 def anchor_matches(
-    anchors: list[tuple[tuple[str, ...], str]],
-    reading: Reading,
+    anchors: list[tuple[tuple[str, ...], str]], reading: Reading
 ) -> list[tuple[str, ProposedClause | None]]:
     """For each anchor, its state and the block of the spec it now stands for."""
     unmatched = list(reading.clauses)
@@ -228,10 +219,7 @@ def read_spec(markdown: str) -> Reading:
     tokens = MarkdownIt("commonmark").enable("table").parse(body)
     walker.walk(SyntaxTreeNode(tokens))
     # Anything the parser consumed without a node, such as a link definition, is still listed.
-    for number, line in enumerate(
-        lines[front_matter_lines:],
-        start=front_matter_lines + 1,
-    ):
+    for number, line in enumerate(lines[front_matter_lines:], start=front_matter_lines + 1):
         if line.strip() and number not in walker.read_lines:
             walker.skipped.append(SkippedBlock("unread line", number))
     skipped = sorted(walker.skipped, key=lambda block: block.line)
@@ -278,10 +266,7 @@ class _Walker:
 
     def _visit(self, node: SyntaxTreeNode, context: tuple[str, ...]) -> None:
         if node.type in ("heading", "paragraph", "hr", *SKIPPED_KINDS):
-            first, end = _span(node)
-            self.read_lines.update(
-                range(self.line_offset + first + 1, self.line_offset + end + 1),
-            )
+            self._mark_read(node)
         elif node.type == "list_item":
             self.read_lines.add(self._line_of(node))
 
@@ -293,9 +278,7 @@ class _Walker:
         elif node.type == "list_item":
             self._visit_list_item(node, context)
         elif node.type in SKIPPED_KINDS:
-            self.skipped.append(
-                SkippedBlock(SKIPPED_KINDS[node.type], self._line_of(node)),
-            )
+            self.skipped.append(SkippedBlock(SKIPPED_KINDS[node.type], self._line_of(node)))
         else:
             self.walk(node, context)
 
@@ -306,10 +289,7 @@ class _Walker:
         if paragraphs and self._add_block(paragraphs, context):
             under_item = (*context, self.clauses[-1].text)
         for paragraph in paragraphs:
-            first, end = _span(paragraph)
-            self.read_lines.update(
-                range(self.line_offset + first + 1, self.line_offset + end + 1),
-            )
+            self._mark_read(paragraph)
         for child in item.children:
             if child.type != "paragraph":
                 self._visit(child, under_item)
@@ -349,8 +329,7 @@ class _Walker:
         ):
             return False
         for step in steps:
-            first, end = _span(step)
-            self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
+            self._mark_read(step)
         path = tuple(heading for _, heading in self.headings)
         context: tuple[str, ...] = ()
         if self.requirement is not None and path[: len(self.requirement[0])] == self.requirement[0]:
@@ -375,6 +354,10 @@ class _Walker:
                 ),
             )
         )
+
+    def _mark_read(self, node: SyntaxTreeNode) -> None:
+        first, end = _span(node)
+        self.read_lines.update(range(self.line_offset + first + 1, self.line_offset + end + 1))
 
     def _line_of(self, node: SyntaxTreeNode) -> int:
         first_line, _ = _span(node)

@@ -10,11 +10,7 @@ SECOND = "  - { id: e2, clause: c1, given: { n: 1 }, expect: { out: 2 }, source:
 
 
 @pytest.mark.parametrize(
-    "binding",
-    [
-        pytest.param("", id="missing"),
-        pytest.param("    binding: c9\n", id="missing-reference"),
-    ],
+    "binding", [pytest.param("", id="missing"), pytest.param("    binding: c9\n", id="missing-reference")]
 )
 def test_required_binding_of_rejects_an_unbound_clause(tmp_path, binding):
     path = tmp_path / "maths.ledger.yaml"

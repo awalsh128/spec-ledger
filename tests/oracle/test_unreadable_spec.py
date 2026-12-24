@@ -1,14 +1,8 @@
 """Q-199: a spec file that cannot be read is an error `report` shows, and it ends non-zero."""
 
-import pytest
-from projects import Project, right
+from projects import right
 
 from spec_ledger.judging.report import report_project
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def test_report_spec_that_is_not_utf_8_is_an_error_and_exits_non_zero(project):

@@ -1,4 +1,4 @@
-"""D-183 (D3 of the IDE plan), proposed for the oracle: a report never builds the check image.
+"""The IDE plan: a report never builds the check image.
 
 A report that judges stored evidence must know the image the evidence was checked in. Until now it built
 that image when this machine had none, so `report` (and an editor asking for statuses) could start a

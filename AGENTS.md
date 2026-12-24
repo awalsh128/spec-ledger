@@ -1,8 +1,8 @@
 # spec-ledger
 
 Guidance for agents working in this repository. How the code works today is in
-[docs/dev-guide.md](docs/dev-guide.md), the proposal in [docs/proposal.md](docs/proposal.md) and the Phase 1
-design in [docs/design.md](docs/design.md).
+[docs/dev-guide.md](docs/dev-guide.md), the proposal in [docs/history/proposal.md](docs/history/proposal.md)
+and the Phase 1 design in [docs/design.md](docs/design.md).
 
 ## Project
 
@@ -42,8 +42,8 @@ npm ci                  # the formatters and linters, and the pre-commit check
 Before reporting a change, run what CI's lint and test jobs run:
 
 ```sh
-npm run check    # formatting, and the lint of the Python code and the kits; npm run format fixes
-uvx pyright
+npm run check    # formatting, doc links, and the lint of the Python code and the kits; npm run format fixes
+uvx pyright==1.1.414    # the version in .github/workflows/ci.yml
 uv run pytest --ignore=tests/oracle
 uv run pytest -c tests/oracle/pytest.ini tests/oracle   # the strict oracle
 ```
@@ -65,9 +65,9 @@ scope and phases, gate thresholds, the file format, licensing, and any new compo
 accepted decision (wording, structure, naming) proceed without asking.
 
 If the owner defers a decision, open a GitHub issue titled `Decision: <question>` with the options, a
-recommendation, a default and a deadline, and add it to the open questions table in `docs/proposal.md`. A
-default is what happens if nothing is decided by the deadline; until the owner accepts it, documents describe
-it as proposed.
+recommendation, a default and a deadline, and add it to the open questions in `docs/decisions.md`. A default
+is what happens if nothing is decided by the deadline; until the owner accepts it, documents describe it as
+proposed.
 
 ## Research
 

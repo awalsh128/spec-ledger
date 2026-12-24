@@ -7,7 +7,7 @@ or failures file resolved by hand after a merge is validated on read, with an er
 
 import pytest
 from conftest import DEMO_EXAMPLE
-from projects import SECOND_EXAMPLE, Project, right, wrong
+from projects import SECOND_EXAMPLE, right, wrong
 
 from spec_ledger.cli import main
 from spec_ledger.config import ConfigError
@@ -20,11 +20,6 @@ NEW_SPEC = "cost.md"
 OLD_LEDGER, NEW_LEDGER = "pricing.ledger.yaml", "cost.ledger.yaml"
 OLD_FAILURES, NEW_FAILURES = "pricing.failures.yaml", "cost.failures.yaml"
 CONFLICT_MARKERS = ("<<<<<<< HEAD\n", "=======\n", ">>>>>>> other-branch\n")
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def by_pattern(project):

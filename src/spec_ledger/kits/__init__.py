@@ -3,35 +3,11 @@ checks, and the adapter that runs inside the container. The core reads the kit; 
 
 import tomllib
 from collections.abc import Sequence
-from dataclasses import dataclass
-from dataclasses import field as dataclass_field
+from dataclasses import MISSING, dataclass, field, fields
 from fnmatch import fnmatch
+from functools import cache
 from pathlib import Path
-
-REQUIRED_FIELDS = ("name", "extensions", "source_roots", "build", "run", "artefact")
-# Needed only to draft bindings: the tree-sitter query file in the kit, and the grammar package that parses
-# it.
-OPTIONAL_FIELDS = (
-    "signatures",
-    "grammar",
-    "image",
-    "types",
-    "dependency_files",
-    "compile",
-    "compile_cache",
-    "environment",
-    "facade_suffix",
-    "refuse_overloads",
-    "async_functions",
-    "glue",
-    "module_separator",
-    "module_is_folder",
-    "not_modules",
-    "build_file",
-    "tools",
-    "label",
-    "project_files",
-)
+from typing import Any
 
 
 class KitError(Exception):
@@ -40,21 +16,21 @@ class KitError(Exception):
 
 @dataclass(frozen=True)
 class Kit:
-    """One loaded kit. `directory` is where its files sit; `run` is the command inside the container, which
-    the core runs with the kit directory mounted at /run/spec-ledger/kit."""
+    """One loaded kit. Each field but `directory`, where its files sit, is a kit.toml field, and is required
+    when it has no default. `run` is the command inside the container, which the core runs with the kit
+    directory mounted at /run/spec-ledger/kit."""
 
     name: str
     extensions: tuple[str, ...]
-    source_roots: tuple[str, ...]
     build: str
     run: str
-    artefact: str
     directory: Path
+    # Drafting: the tree-sitter query file in the kit, and the grammar package that parses it.
     signatures: str | None = None
     grammar: str | None = None
     image: str | None = None  # the base image both containers start from, pinned by digest
     # Drafting: the language's type names mapped to the spec type text a binding gets for them.
-    types: dict[str, str] = dataclass_field(default_factory=dict)
+    types: dict[str, str] = field(default_factory=dict)
     # Files in the project whose change rebuilds the check image, which then runs `build`. A kit without them
     # keeps the Python dependency path in the Docker runner.
     dependency_files: tuple[str, ...] = ()
@@ -65,7 +41,7 @@ class Kit:
     # A directory the compile writes to besides its output (a build tool's cache), copied from the image.
     compile_cache: str | None = None
     # Environment variables set in the image and in the compile container.
-    environment: dict[str, str] = dataclass_field(default_factory=dict)
+    environment: dict[str, str] = field(default_factory=dict)
     # A module can name the file that holds it through a suffix on its class: a Kotlin file `Discount.kt` has
     # the class `DiscountKt`. Empty for a kit whose module is its file.
     facade_suffix: str = ""
@@ -76,8 +52,7 @@ class Kit:
     # out.
     async_functions: bool = False
     # A generator the core runs to write a file the compile step needs from the ledger's bindings, named by
-    # the
-    # kit (`cpp`). Empty for a kit that needs none.
+    # the kit (`cpp`). Empty for a kit that needs none.
     glue: str = ""
     # What separates the parts of a module name in a binding: `.` for `com.example.Pricing`, `/` for a header
     # path such as `lib/price`.
@@ -94,6 +69,10 @@ class Kit:
     # A command run in the image build with the network, before any project file is copied in, to install what
     # the kit's `build` and `compile` need. It finds the kit's files in /opt/spec-ledger/kit.
     tools: str = ""
+    # Files in the kit, each mapped to where the image gets it before `build`, when a failed image build is
+    # tried again: a mirror's settings, say. `retry_note` tells the person what such an image was built from.
+    retry_files: dict[str, str] = field(default_factory=dict)
+    retry_note: str = ""
     # The language as a person names it (`C++`), in doctor's checks. The kit's name when the kit gives none.
     label: str = ""
     # Files that mark the kit as used in a project before it has sources (`go.mod`), matched by name in any
@@ -191,9 +170,16 @@ def python_kit_directory() -> Path:
     return kit_directory("python")
 
 
+FILE_FIELDS = {each.name: each for each in fields(Kit) if each.name != "directory"}
+REQUIRED = [
+    name for name, each in FILE_FIELDS.items() if each.default is MISSING and each.default_factory is MISSING
+]
+
+
+@cache
 def load_kit(directory: Path) -> Kit:
-    """The kit in `directory`. Raises KitError, naming the file and field, when kit.toml is missing, is not
-    TOML, has a field the kit format does not know, or lacks a required field."""
+    """The kit in `directory`, read once per process. Raises KitError, naming the file and field, when
+    kit.toml is missing, is not TOML, has a field the kit format does not know, or lacks a required field."""
     path = directory / "kit.toml"
     try:
         document = tomllib.loads(path.read_text(encoding="utf-8"))
@@ -202,68 +188,38 @@ def load_kit(directory: Path) -> Kit:
     except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError) as error:
         raise KitError(f"{path}: kit.toml cannot be read: {error}") from error
 
-    unknown = sorted(document.keys() - set(REQUIRED_FIELDS) - set(OPTIONAL_FIELDS))
+    unknown = sorted(document.keys() - FILE_FIELDS.keys())
     if unknown:
         raise KitError(f"{path}: unknown field {', '.join(unknown)}")
-    missing = [field for field in REQUIRED_FIELDS if field not in document]
+    missing = [name for name in REQUIRED if name not in document]
     if missing:
         raise KitError(f"{path}: missing field {', '.join(missing)}")
 
-    return Kit(
-        name=_text(path, document, "name"),
-        extensions=_texts(path, document, "extensions"),
-        source_roots=_texts(path, document, "source_roots"),
-        build=_text(path, document, "build"),
-        run=_text(path, document, "run"),
-        artefact=_text(path, document, "artefact"),
-        directory=directory,
-        signatures=_text(path, document, "signatures") if "signatures" in document else None,
-        grammar=_text(path, document, "grammar") if "grammar" in document else None,
-        image=_text(path, document, "image") if "image" in document else None,
-        types=_table(path, document, "types") if "types" in document else {},
-        dependency_files=_texts(path, document, "dependency_files") if "dependency_files" in document else (),
-        compile=_text(path, document, "compile") if "compile" in document else None,
-        compile_cache=_text(path, document, "compile_cache") if "compile_cache" in document else None,
-        environment=_table(path, document, "environment") if "environment" in document else {},
-        facade_suffix=_text(path, document, "facade_suffix") if "facade_suffix" in document else "",
-        refuse_overloads=_flag(path, document, "refuse_overloads"),
-        async_functions=_flag(path, document, "async_functions"),
-        glue=_text(path, document, "glue") if "glue" in document else "",
-        module_separator=_text(path, document, "module_separator") if "module_separator" in document else ".",
-        module_is_folder=_flag(path, document, "module_is_folder"),
-        not_modules=_texts(path, document, "not_modules") if "not_modules" in document else (),
-        build_file=_text(path, document, "build_file") if "build_file" in document else "",
-        tools=_text(path, document, "tools") if "tools" in document else "",
-        label=_text(path, document, "label") if "label" in document else _text(path, document, "name"),
-        project_files=_texts(path, document, "project_files") if "project_files" in document else (),
-    )
+    values: dict[str, Any] = {}
+    for name, each in FILE_FIELDS.items():
+        if name in document:
+            try:
+                values[name] = _value(each.type, document[name])
+            except ValueError as error:
+                raise KitError(f"{path}: {name} must be {error}") from error
+    values.setdefault("label", values["name"])
+    return Kit(directory=directory, **values)
 
 
-def _text(path: Path, document: dict, field: str) -> str:
-    value = document[field]
+def _value(kind: object, value: Any) -> object:
+    """The TOML value as a field of type `kind` holds it. Raises ValueError, saying what it must be."""
+    if kind is bool:
+        if not isinstance(value, bool):
+            raise ValueError("true or false")
+        return value
+    if kind == tuple[str, ...]:
+        if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
+            raise ValueError("a list of strings")
+        return tuple(value)
+    if kind == dict[str, str]:
+        if not isinstance(value, dict) or not all(isinstance(item, str) for item in value.values()):
+            raise ValueError("a table of strings")
+        return value
     if not isinstance(value, str):
-        raise KitError(f"{path}: {field} must be a string")
+        raise ValueError("a string")
     return value
-
-
-def _flag(path: Path, document: dict, field: str) -> bool:
-    if field not in document:
-        return False
-    value = document[field]
-    if not isinstance(value, bool):
-        raise KitError(f"{path}: {field} must be true or false")
-    return value
-
-
-def _table(path: Path, document: dict, field: str) -> dict[str, str]:
-    value = document[field]
-    if not isinstance(value, dict) or not all(isinstance(item, str) for item in value.values()):
-        raise KitError(f"{path}: {field} must be a table of strings")
-    return dict(value)
-
-
-def _texts(path: Path, document: dict, field: str) -> tuple[str, ...]:
-    value = document[field]
-    if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
-        raise KitError(f"{path}: {field} must be a list of strings")
-    return tuple(value)

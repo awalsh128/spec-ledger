@@ -1,4 +1,4 @@
-/** The output of `spec-ledger report`: the JSON form parsed into types, and the problem lines of the text form. */
+/** The output of `spec-ledger report --json`, parsed into types. */
 
 /** One clause's trust status, as `spec-ledger report --json` prints it. */
 export interface ClauseEntry {
@@ -12,15 +12,24 @@ export interface ClauseEntry {
   readonly status: string;
   /** The status line without its label. */
   readonly reason: string;
+  /** The hash of its language's code; undefined without a binding, and in reports that do not give it. */
+  readonly codeHash?: string | undefined;
 }
 
 /** The whole report. */
 export interface Report {
-  /** The hash of the code the statuses were checked against; undefined when no run copy could be made. */
+  /**
+   * The hash of the code the statuses were checked against; undefined when no run copy could be made, and when
+   * the clauses are bound to code in several languages, each with its own.
+   */
   readonly codeHash: string | undefined;
   /** The number of clauses with each status. */
   readonly counts: ReadonlyMap<string, number>;
   readonly clauses: readonly ClauseEntry[];
+  /** Clauses that are gone but whose recorded failure awaits the person's confirmation. */
+  readonly removed: readonly string[];
+  /** Records and files that cannot be read, and why checks cannot run. */
+  readonly errors: readonly string[];
 }
 
 /** The statuses that say the code was checked and passed. */
@@ -30,9 +39,8 @@ export const VERIFIED_STATUSES: ReadonlySet<string> = new Set(["example_verified
 export const FAILING = "failing";
 /** The status of a clause whose spec text changed since it was checked. */
 export const SOURCE_CHANGED = "source_changed";
-
-// Lines of the text report that make its exit code non-zero without a failing clause.
-const PROBLEM_PREFIXES = ["error: ", "removed clause "];
+/** The status of a clause whose text is gone from the spec. */
+export const ORPHANED = "orphaned";
 
 /**
  * Parses the output of `spec-ledger report --json`.
@@ -52,16 +60,10 @@ export function parseReport(text: string): Report {
     counts.set(status, count);
   }
   const clauses = field(parsed, "clauses", (v): v is unknown[] => Array.isArray(v)).map(parseClause);
+  const removed = field(parsed, "removed", isStringArray);
+  const errors = field(parsed, "errors", isStringArray);
   const codeHash = field(parsed, "code_hash", isStringOrNull) ?? undefined;
-  return { codeHash, counts, clauses };
-}
-
-/**
- * Returns the lines of the text report that explain a non-zero exit without a failing clause: records or
- * files that cannot be read, and failures of removed clauses awaiting confirmation.
- */
-export function problemLines(text: string): string[] {
-  return text.split("\n").filter((line) => PROBLEM_PREFIXES.some((prefix) => line.startsWith(prefix)));
+  return { codeHash, counts, clauses, removed, errors };
 }
 
 /**
@@ -80,6 +82,7 @@ function parseClause(value: unknown, index: number): ClauseEntry {
     line: line ?? undefined,
     status: field(value, "status", isString),
     reason: field(value, "reason", isString),
+    codeHash: isString(value["code_hash"]) ? value["code_hash"] : undefined,
   };
 }
 
@@ -102,6 +105,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function isString(value: unknown): value is string {
   return typeof value === "string";
+}
+
+function isStringArray(value: unknown): value is string[] {
+  return Array.isArray(value) && value.every(isString);
 }
 
 function isStringOrNull(value: unknown): value is string | null {

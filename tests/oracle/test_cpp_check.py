@@ -1,4 +1,4 @@
-"""PR 6 (proposed): `check` runs bindings to C++ functions through the C++ kit.
+"""PR 6: `check` runs bindings to C++ functions through the C++ kit.
 
 The same end-to-end shape as test_jvm_check.py: a real project with a header, sources and an include-path
 header,
@@ -10,18 +10,15 @@ Projects that need a build system, or a header that is missing, cannot start, an
 
 Needs Docker and the pinned `gcc` image already pulled locally. Without Docker these are skipped, and a
 skipped run is reported as not run, never as passed.
-
-Not yet approved: written for owner approval before any code.
 """
 
 import shutil
 from pathlib import Path
 
 import pytest
+from projects import write_confirmed_ledger
 
 from spec_ledger.judging.checks import check_project
-from spec_ledger.judging.judge import binding_hash
-from spec_ledger.spec.ledger import load_ledger
 
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
@@ -220,16 +217,14 @@ def write_project(root: Path, sources: dict[str, str], source_root: str = "src")
     return root
 
 
-@pytest.fixture
-def project(tmp_path):
-    """A C++ project with the pricing header, its source and an include-path header, and a ledger with a
-    clause for each of CLAUSES."""
-    write_project(
-        tmp_path,
-        {"pricing.h": PRICING_H, "pricing.cpp": PRICING_CPP, "lib/price.h": LIB_PRICE_H},
-    )
-    write_ledger(tmp_path)
-    return tmp_path
+@pytest.fixture(scope="module")
+def checks(tmp_path_factory):
+    """The checks of a C++ project with the pricing header, its source and an include-path header, and a ledger
+    with a clause for each of CLAUSES. Checked once, so it compiles once for the tests that read it."""
+    root = tmp_path_factory.mktemp("cpp")
+    write_project(root, {"pricing.h": PRICING_H, "pricing.cpp": PRICING_CPP, "lib/price.h": LIB_PRICE_H})
+    write_ledger(root)
+    return check_project(root)
 
 
 def write_ledger(root: Path) -> None:
@@ -248,53 +243,28 @@ def write_ledger(root: Path) -> None:
                 f"  - {{ id: {example_id}, clause: {name}, given: {given}, "
                 f"expect: {{ out: {expected} }}, source: human }}"
             )
-    path = root / "spec.ledger.yaml"
     text = "version: 1\nclauses:\n" + "".join(clauses) + "examples:\n" + "\n".join(examples) + "\n"
-    path.write_text(text, encoding="utf-8")
-    ledger = load_ledger(path)
-    confirmed = {clause.id: binding_hash(clause.binding) for clause in ledger.clauses}
-    path.write_text(_with_confirmations(text, confirmed), encoding="utf-8")
+    write_confirmed_ledger(root / "spec.ledger.yaml", text)
 
 
-def _with_confirmations(text: str, confirmed: dict[str, str]) -> str:
-    """Adds each clause's `confirmed` digest beneath its binding."""
-    out, current = [], None
-    for line in text.splitlines():
-        if line.startswith("  - id: "):
-            current = line.removeprefix("  - id: ")
-        out.append(line)
-        if line.startswith("      outputs: ") and current is not None:
-            out.append(f"      confirmed: {confirmed[current]}")
-    return "\n".join(out) + "\n"
-
-
-def test_check_runs_each_cpp_binding_in_its_kit(project):
-    # Act
-    checks = check_project(project)
-
-    # Assert: each clause's result, by the kit's rules (no network, per-case limits, declared outputs).
+def test_check_runs_each_cpp_binding_in_its_kit(checks):
+    # Each clause's result, by the kit's rules (no network, per-case limits, declared outputs).
     results = {check.clause: check.result for check in checks}
     assert results == {name: result for name, *_, result in CLAUSES}
 
 
-def test_an_overloaded_function_does_not_start_and_the_reason_says_so(project):
-    checks = check_project(project)
-
+def test_an_overloaded_function_does_not_start_and_the_reason_says_so(checks):
     reasons = {check.clause: check.reason for check in checks}
     assert "overload" in reasons["overloaded"]
 
 
-def test_a_segfault_does_not_stop_the_example_after_it(project):
-    checks = check_project(project)
-
+def test_a_segfault_does_not_stop_the_example_after_it(checks):
     reasons = {check.clause: check.reason for check in checks}
     assert "e-crash" in reasons["crash-batch"]
     assert "e-after-crash" not in reasons["crash-batch"]
 
 
-def test_a_timeout_does_not_stop_the_example_after_it(project):
-    checks = check_project(project)
-
+def test_a_timeout_does_not_stop_the_example_after_it(checks):
     reasons = {check.clause: check.reason for check in checks}
     assert "e-spin" in reasons["spin-batch"]
     assert "e-after-spin" not in reasons["spin-batch"]

@@ -16,11 +16,10 @@ import shutil
 from dataclasses import dataclass
 
 import pytest
-from test_conformance import ALL_TYPES, EDGE, WRONG, declared, spec_text, with_confirmations
+from projects import write_confirmed_ledger
+from test_conformance import ALL_TYPES, EDGE, WRONG, declared, spec_text
 
 from spec_ledger.judging.checks import check_project
-from spec_ledger.judging.judge import binding_hash
-from spec_ledger.spec.ledger import load_ledger
 
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
@@ -261,10 +260,7 @@ def checks(tmp_path_factory):
         + "".join(example_text(case) for case in CASES)
         + "invariants:\n  - { id: state-invariant, clause: state, text: out == n }\n"
     )
-    ledger = root / "spec.ledger.yaml"
-    ledger.write_text(text, encoding="utf-8")
-    confirmed = {clause.id: binding_hash(clause.binding) for clause in load_ledger(ledger).clauses}
-    ledger.write_text(with_confirmations(text, confirmed), encoding="utf-8")
+    write_confirmed_ledger(root / "spec.ledger.yaml", text)
     return {check.clause: check for check in check_project(root)}
 
 

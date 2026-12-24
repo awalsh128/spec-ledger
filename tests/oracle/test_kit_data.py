@@ -1,7 +1,7 @@
-"""D-214 PR 1, proposed: a language kit is data in a directory, and the core runs any kit the same way.
+"""D-214 PR 1: a language kit is data in a directory, and the core runs any kit the same way.
 
 These tests pin the kit loader and the generic runner's command. The command is built, not run, so no Docker
-is needed. Not yet approved: they are written for owner approval before code.
+is needed.
 """
 
 from pathlib import Path
@@ -11,15 +11,13 @@ import pytest
 from spec_ledger.kits import KitError, load_kit, python_kit_directory
 from spec_ledger.runners.kit_runner import kit_run_command
 
-REQUIRED = ("name", "extensions", "source_roots", "build", "run", "artefact")
+REQUIRED = ("name", "extensions", "build", "run")
 
 PYTHON_KIT_TOML = """\
 name = "python"
 extensions = [".py"]
-source_roots = ["src"]
 build = "pip install --target /out/deps -r requirements.txt"
 run = "python3 -I /run/adapter.py"
-artefact = "/out"
 """
 
 
@@ -41,7 +39,7 @@ def test_load_kit_reads_every_field_from_kit_toml(tmp_path):
     kit = load_kit(kit_dir)
 
     # Assert
-    assert (kit.name, kit.extensions, kit.source_roots) == ("python", (".py",), ("src",))
+    assert (kit.name, kit.extensions) == ("python", (".py",))
     assert kit.run == "python3 -I /run/adapter.py"
 
 
@@ -118,8 +116,8 @@ def test_a_new_kit_directory_needs_no_core_change(tmp_path):
     kit = load_kit(
         write_kit(
             tmp_path / "ruby",
-            'name = "ruby"\nextensions = [".rb"]\nsource_roots = ["lib"]\n'
-            'build = "bundle install"\nrun = "ruby /run/adapter.rb"\nartefact = "/out"\n',
+            'name = "ruby"\nextensions = [".rb"]\n'
+            'build = "bundle install"\nrun = "ruby /run/adapter.rb"\n',
         )
     )
     source = tmp_path / "run-copy"

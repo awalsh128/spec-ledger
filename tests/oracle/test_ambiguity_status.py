@@ -9,7 +9,7 @@ import shutil
 
 import pytest
 from conftest import DEMO_BINDING, DEMO_EXAMPLE
-from projects import CODE_1, SECOND_EXAMPLE, Project, right, wrong
+from projects import CODE_1, SECOND_EXAMPLE, right, wrong
 
 from spec_ledger.spec.ledger import load_ledger
 from spec_ledger.ambiguity.questions import Question, store_search
@@ -18,11 +18,6 @@ WITNESS = {"tier": "gold", "subtotal": "200.00", "coupon_pct": "21"}
 LOWER = {"total": "142.00", "discount": "58.00"}
 HIGHER = {"total": "143.00", "discount": "57.00"}
 QUESTION = Question(inputs=WITNESS, readings=(LOWER, HIGHER))
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def search(project, *questions):

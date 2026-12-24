@@ -58338,15 +58338,15 @@ class CheckRunTransport extends TransportStream {
     }
 }
 
-/** The output of `spec-ledger report`: the JSON form parsed into types, and the problem lines of the text form. */
+/** The output of `spec-ledger report --json`, parsed into types. */
 /** The statuses that say the code was checked and passed. */
 const VERIFIED_STATUSES = new Set(["example_verified", "property_checked"]);
 /** The status of a clause whose recorded check failed. */
 const FAILING = "failing";
 /** The status of a clause whose spec text changed since it was checked. */
 const SOURCE_CHANGED = "source_changed";
-// Lines of the text report that make its exit code non-zero without a failing clause.
-const PROBLEM_PREFIXES = ["error: ", "removed clause "];
+/** The status of a clause whose text is gone from the spec. */
+const ORPHANED = "orphaned";
 /**
  * Parses the output of `spec-ledger report --json`.
  *
@@ -58365,15 +58365,10 @@ function parseReport(text) {
         counts.set(status, count);
     }
     const clauses = field(parsed, "clauses", (v) => Array.isArray(v)).map(parseClause);
+    const removed = field(parsed, "removed", isStringArray);
+    const errors = field(parsed, "errors", isStringArray);
     const codeHash = field(parsed, "code_hash", isStringOrNull) ?? undefined;
-    return { codeHash, counts, clauses };
-}
-/**
- * Returns the lines of the text report that explain a non-zero exit without a failing clause: records or
- * files that cannot be read, and failures of removed clauses awaiting confirmation.
- */
-function problemLines(text) {
-    return text.split("\n").filter((line) => PROBLEM_PREFIXES.some((prefix) => line.startsWith(prefix)));
+    return { codeHash, counts, clauses, removed, errors };
 }
 /**
  * Parses one entry of the report's `clauses`.
@@ -58391,6 +58386,7 @@ function parseClause(value, index) {
         line: line ?? undefined,
         status: field(value, "status", isString),
         reason: field(value, "reason", isString),
+        codeHash: isString(value["code_hash"]) ? value["code_hash"] : undefined,
     };
 }
 /**
@@ -58411,6 +58407,9 @@ function isRecord(value) {
 function isString(value) {
     return typeof value === "string";
 }
+function isStringArray(value) {
+    return Array.isArray(value) && value.every(isString);
+}
 function isStringOrNull(value) {
     return value === null || typeof value === "string";
 }
@@ -58425,9 +58424,10 @@ const SHORT_HASH_LENGTH = 12;
  * @param problems - Lines that explain a non-zero report exit without a failing clause.
  */
 function summarize(report, problems) {
-    const hash = report.codeHash === undefined
-        ? "none: no run copy of the source could be made"
-        : `\`${report.codeHash.slice(0, SHORT_HASH_LENGTH)}\``;
+    const own = report.clauses.map((clause) => clause.codeHash);
+    const hashes = [...new Set([report.codeHash, ...own])].filter((hash) => hash !== undefined);
+    const shown = hashes.map((hash) => `\`${hash.slice(0, SHORT_HASH_LENGTH)}\``).join(", ");
+    const hash = shown || "none: no run copy of the source could be made";
     const lines = ["## spec-ledger", "", `Statuses checked against code hash ${hash}.`, ""];
     lines.push("| Status | Clauses |", "| --- | --- |");
     for (const [status, count] of report.counts) {
@@ -58455,12 +58455,13 @@ function escapeCell(text) {
 }
 
 /** The action's core: install spec-ledger, run `check` and `report`, and turn the report into annotations. */
-/** Workflow commands show at most this many error and warning annotations per step. */
+/** Workflow commands show at most this many error annotations, and as many warnings, per step. */
 const WORKFLOW_ANNOTATION_LIMIT = 10;
 /** The annotation each status gets; other statuses get none. */
 const ANNOTATION_LEVELS = new Map([
     [FAILING, "error"],
     [SOURCE_CHANGED, "warn"],
+    [ORPHANED, "warn"],
 ]);
 /** Runs spec-ledger on one project. It never reads `process.env` or `@actions/core`. */
 class ActionRunner {
@@ -58472,7 +58473,7 @@ class ActionRunner {
     }
     /**
      * Installs spec-ledger, runs `check` and then `report --fresh --json`, annotates the spec lines of failing and
-     * changed clauses, and builds the job summary.
+     * changed or orphaned clauses, and builds the job summary.
      *
      * @throws Error when spec-ledger cannot be installed or its report cannot be read.
      */
@@ -58530,9 +58531,8 @@ class ActionRunner {
     }
     /**
      * Reads `report --fresh --json`, which counts only what its own run of the checks found, so evidence
-     * committed to the branch cannot read as a pass (design Q-56). When the report exits non-zero with no
-     * failing clause, the reason is not in the JSON (unreadable records, removed clauses), so the text
-     * report's lines that say it are read too.
+     * committed to the branch cannot read as a pass (design Q-56). `problems` are the reasons besides a
+     * failing clause that the report exits non-zero.
      *
      * @throws Error when the report prints no JSON, or JSON that is not a report.
      */
@@ -58549,18 +58549,17 @@ class ActionRunner {
         for (const [status, count] of report.counts) {
             logger.info(`${status}: ${String(count)}`);
         }
+        const problems = [
+            ...report.removed.map((clause) => `removed clause ${clause}`),
+            ...report.errors.map((error) => `error: ${error}`),
+        ];
         const failing = report.clauses.some((clause) => clause.status === FAILING);
-        if (result.exitCode === 0 || failing) {
-            return { report, problems: [] };
-        }
-        const text = await commands.run(specLedger, ["report", "--fresh"], { cwd: project, silent: true });
-        const problems = problemLines(text.stdout);
-        if (problems.length === 0) {
+        if (result.exitCode !== 0 && !failing && problems.length === 0) {
             problems.push(`spec-ledger report exited with ${String(result.exitCode)} without a failing clause.`);
         }
         return { report, problems };
     }
-    /** An error for each failing clause and a warning for each clause whose spec text changed. */
+    /** An error for each failing clause and a warning for each clause whose spec text changed or is gone. */
     annotations(report, project) {
         const annotations = [];
         for (const clause of report.clauses) {
@@ -58569,16 +58568,16 @@ class ActionRunner {
                 continue;
             }
             const path = this.workspacePath(project, clause.spec);
-            annotations.push({ level, path, line: clause.line, message: annotationMessage(clause) });
+            annotations.push({ level, path, line: clause.line ?? 1, message: annotationMessage(clause) });
         }
         return annotations;
     }
     /** Logs the annotations, through a check run as well when there are more than the workflow shows. */
     async annotate(annotations) {
         const { logger, openCheckRun } = this.dependencies;
-        const checkRun = annotations.length > WORKFLOW_ANNOTATION_LIMIT && openCheckRun !== undefined
-            ? openCheckRun()
-            : undefined;
+        const errors = annotations.filter((annotation) => annotation.level === "error").length;
+        const mostOfOneLevel = Math.max(errors, annotations.length - errors);
+        const checkRun = mostOfOneLevel > WORKFLOW_ANNOTATION_LIMIT ? openCheckRun?.() : undefined;
         if (checkRun !== undefined) {
             // The rule misreads winston-transport's class declaration; CheckRunTransport extends TransportStream.
             // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment

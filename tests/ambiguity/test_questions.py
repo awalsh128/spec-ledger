@@ -146,8 +146,8 @@ def test_is_settled_dismissal_with_optional_and_nested_values(tmp_path, inputs, 
     assert is_settled(ledger, binding, inputs, readings) is settled
 
 
-@pytest.mark.parametrize("clause", ["[]", "{}"], ids=["list", "mapping"])
-def test_search_for_entry_whose_clause_is_not_text_is_skipped(tmp_path, clause):
+@pytest.mark.parametrize("clause", ["[]", "{}", '"c2"'], ids=["list", "mapping", "another_clause"])
+def test_search_for_entry_whose_clause_is_not_that_of_its_key_is_skipped(tmp_path, clause):
     path = tmp_path / "pricing.ledger.yaml"
     path.write_text(LEDGER, encoding="utf-8")
     ledger = load_ledger(path)
@@ -156,7 +156,9 @@ def test_search_for_entry_whose_clause_is_not_text_is_skipped(tmp_path, clause):
         f'{{"spec": "pricing.md", "clause": {clause}, "state": "searched", '
         '"questions": [], "records_hash": "", "summary": ""}'
     )
-    (tmp_path / ".spec-ledger" / "searches.json").write_text(f'{{"x": {entry}}}', encoding="utf-8")
+    (tmp_path / ".spec-ledger" / "searches.json").write_text(
+        f'{{"pricing.md::c1": {entry}}}', encoding="utf-8"
+    )
 
     binding = ledger.required_binding_of(ledger.clauses[0])
     assert search_for(tmp_path, "pricing.md", ledger, binding) is None

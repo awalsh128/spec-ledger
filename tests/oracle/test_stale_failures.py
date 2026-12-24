@@ -5,7 +5,7 @@ Q-186: a stale pick's example is not held to the binding's format.
 
 import pytest
 from conftest import DEMO_EXAMPLE
-from projects import Project, right
+from projects import right
 from test_stale_picks import PICKED_EXAMPLE, decision
 
 from spec_ledger.review.confirm import confirm_removed_check
@@ -14,11 +14,6 @@ from spec_ledger.spec.records import record_errors
 
 # `tier` is not one of the binding's values.
 MISFIT_EXAMPLE = PICKED_EXAMPLE.replace("tier: gold", "tier: bronze")
-
-
-@pytest.fixture
-def project(tmp_path):
-    return Project(tmp_path / "project")
 
 
 def write(project, stale, examples=DEMO_EXAMPLE + PICKED_EXAMPLE):

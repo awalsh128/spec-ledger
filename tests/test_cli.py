@@ -1,5 +1,6 @@
 """The command line, and the milestones' end-to-end scenarios."""
 
+import json
 import subprocess
 from importlib.metadata import version
 
@@ -17,6 +18,7 @@ from support import (
     BINDING,
     DEMO_EXAMPLE,
     INVARIANT,
+    ClosedPage,
     FunctionRunner,
     Project,
     double,
@@ -308,18 +310,6 @@ def after_the_setup_page(shop, monkeypatch):
         commands.append(command)
         return subprocess.CompletedProcess(command, 0, b"", b"")
 
-    class ClosedPage:
-        url = "http://127.0.0.1/?token=t"
-
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *_):
-            return None
-
-        def serve_forever(self):
-            raise KeyboardInterrupt
-
     answers = iter(["y", "n"])
     monkeypatch.setattr("spec_ledger.cli.run_doctor", lambda *_: [])
     monkeypatch.setattr("spec_ledger.cli.make_server", lambda *_, **__: ClosedPage())
@@ -336,6 +326,39 @@ def test_main_start_builds_the_agent_image_before_the_sign_in_that_needs_it(afte
 
     docker = [command[:2] for command in commands if command[0] == "docker"]
     assert docker == [["docker", "build"], ["docker", "run"]]
+
+
+def test_main_start_search_declined_after_signing_in_is_skipped_not_failed(after_the_setup_page):
+    project, _ = after_the_setup_page
+
+    main(["start", str(project)])
+
+    assert (
+        json.loads((project / ".spec-ledger" / "start.json").read_text(encoding="utf-8"))["search"]
+        == "skipped"
+    )
+
+
+def test_main_search_yes_in_full_starts_it(shop, monkeypatch):
+    searched = []
+    monkeypatch.setattr("spec_ledger.cli.search_project", lambda project, *_: searched.append(project) or [])
+    monkeypatch.setattr("builtins.input", lambda _: "yes")
+
+    main(["search", str(shop)], sampler=FakeSampler(INCLUSIVE))
+
+    assert searched == [shop]
+
+
+@pytest.mark.parametrize("ending", [EOFError, KeyboardInterrupt], ids=["end-of-input", "ctrl-c"])
+def test_main_search_prompt_closed_without_an_answer_is_a_no(shop, monkeypatch, capsys, ending):
+    def closed(_):
+        raise ending
+
+    monkeypatch.setattr("builtins.input", closed)
+
+    exit_code = main(["search", str(shop)], sampler=FakeSampler(INCLUSIVE))
+
+    assert exit_code == 1 and capsys.readouterr().err == ""
 
 
 def test_main_sign_in_without_a_flag_uses_the_configured_agent(tmp_path, monkeypatch, capsys):

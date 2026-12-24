@@ -3,6 +3,9 @@
 
 # Proposal: A spec language with ambiguity discovery and a trust ledger
 
+> [!NOTE] Written on 2026-11-26. The tool has since grown past it: the [README](../../README.md) says what it
+> does today.
+
 Nov 26, 2026 · @Andrew Walsh
 
 ## Summary
@@ -191,7 +194,7 @@ search may find different disagreements and the log used for measurement cannot 
 A clause that can be run also carries a binding: the function it describes, with that function's input and
 output types, input domain and valid errors. The tool drafts it and a person confirms it. Each clause also
 keeps an anchor to its Markdown text, an example may expect an error instead of outputs, and a decision
-records which kind of answer was given. The [Phase 1 design](design.md#record-formats) gives the formats.
+records which kind of answer was given. The [Phase 1 design](../design.md#record-formats) gives the formats.
 
 ```yaml
 # shortened sample: hashes are cut short and some fields omitted
@@ -270,7 +273,7 @@ statuses, property-checked and example-verified, and property-checked needs, for
 evaluated cases or every input of a domain smaller than 100, each one evaluated, with every accepted example
 passing too. Property-checked needs at least one invariant, and example-verified needs at least one accepted
 example, with all of them passing. The 100 here and the twenty runs below are the owner's choices, recorded in
-the [design's decisions table](design.md#owner-decisions).
+the [design's decisions table](../decisions.md).
 
 Evidence of a pass counts only while all four of its keys match, so when the code, the clause's text, anchor,
 binding, accepted examples or invariants, the environment or the oracle changes, the pass stops counting:
@@ -332,8 +335,8 @@ The agent CLI used for sampling runs in a separate container that has network ac
 repository nor the ledger. Phase 1 cannot stop an agent running with the user's permissions from editing the
 spec, the ledger or the failures file: the report flags uncommitted changes to them and to the configuration,
 and committed changes rely on pull request review. Continuous integration uses `report --fresh`, which ignores
-stored evidence. The [Phase 1 design](design.md#keeping-the-synthesizer-out) lists what is prevented, what is
-only detected and what is neither.
+stored evidence. The [Phase 1 design](../design.md#keeping-the-synthesizer-out) lists what is prevented, what
+is only detected and what is neither.
 
 ### Targets
 
@@ -374,7 +377,7 @@ flowchart LR
 
 | Phase                        | Weeks                             | Contents                                                                                                                                                                                        | Gate to leave                                                                                                     |
 | ---------------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| 1: find and record ambiguity | 1 to 6                            | A throwaway test in weeks 1 and 2, then the [Phase 1 design](design.md)                                                                                                                         | Gate 1: at least 50% of answered questions judged real, from at least 6 testers and 60 answers on their own specs |
+| 1: find and record ambiguity | 1 to 6                            | A throwaway test in weeks 1 and 2, then the [Phase 1 design](../design.md)                                                                                                                      | Gate 1: at least 50% of answered questions judged real, from at least 6 testers and 60 answers on their own specs |
 | 2: daily use                 | 7 to 14                           | Fix the top setup and noise problems, fit Spec Kit layouts and edit invariants and examples on the review page. Python only. Contents are confirmed at Gate 1 against where testers dropped off | Gate 2: at least 5 outside users who answer, check or search 28 or more days after first use                      |
 | 3: targets                   | Not scheduled until Gate 2 passes | Choose a lowering target and a spec format, only if usage asks                                                                                                                                  | None                                                                                                              |
 
@@ -394,31 +397,31 @@ third of their clauses handled without a wrapper. Every clause is in that count,
 functions are handled. The interview guide, kept outside the repository, gives the steps.
 
 On 2026-11-30 the owner chose how to recruit them (Q-113 to Q-119 and F-2 to F-5 in the
-[design's decisions table](design.md#owner-decisions)). Direct messages to people the owner knows, and their
-referrals, come first; authors of public spec files are added if fewer than 8 people have passed screening by
-2026-12-18. No incentive is offered. Invitations go out from 2026-12-07, with the aim of finishing the
-interviews by 2027-01-22. A participant must both write specs in files and have more agent-written code than
-they can read. The longer invitation asks for a readable copy of the files without requiring one, and both
-invitations say that notes and files stay private and anything written up from them is only unnamed counts and
-percentages. Someone who only shows the files on screen counts if every clause can be counted while they are
-visible. Both invitations say that it ends there for someone who cannot show the files, who is not
-interviewed. The recruiting plan, kept outside the repository, gives the messages, screening and tracking.
-Nothing has been sent.
+[design's decisions table](../decisions.md)). Direct messages to people the owner knows, and their referrals,
+come first; authors of public spec files are added if fewer than 8 people have passed screening by 2026-12-18.
+No incentive is offered. Invitations go out from 2026-12-07, with the aim of finishing the interviews by
+2027-01-22. A participant must both write specs in files and have more agent-written code than they can read.
+The longer invitation asks for a readable copy of the files without requiring one, and both invitations say
+that notes and files stay private and anything written up from them is only unnamed counts and percentages.
+Someone who only shows the files on screen counts if every clause can be counted while they are visible. Both
+invitations say that it ends there for someone who cannot show the files, who is not interviewed. The
+recruiting plan, kept outside the repository, gives the messages, screening and tracking. Nothing has been
+sent.
 
 The interviews share nothing from this proposal or the design. A prompt asking an agent for ambiguities, Spec
 Kit's clarify command and a hand-run comparison of candidates have been tried on four public specs
-([trial plan](side-by-side-trial.md), [results](side-by-side-results.md)). The owner judged the sample from
-one, a small demo spec: 8 of the prompt's 13 judged findings were worth asking, against 1 of the comparison's
-2 and 2 of the 5 from Spec Kit's command, and the comparison added none of its own. One of those marks was
-given after the results by method had been shown. The other three specs are not scored. In our judgment one
-spec cannot show which method is better, and nothing judged so far shows that comparing implementations finds
-what a prompt misses. The [Spec Kit and Kiro clarification docs have been read](clarification-features.md).
-The owner then chose the plain prompt as the comparison baseline. The owner will be the first tester. Other
-testers are drawn from the people interviewed. Their names and the date of their first access were deferred by
-the owner on 2026-12-01 ([issue 6](https://github.com/awalsh128/spec-ledger/issues/6)); neither is supplied
-yet. The throwaway test starts first and the six weeks start with it, with the interviews alongside (Q-122, in
-the design). The same people may take part in the throwaway test (the early look at the questions), Gate 1 and
-the comparison.
+([trial plan](https://github.com/awalsh128/spec-ledger/blob/e42b42ec02f0e8123003f11084a9576b5eda19f5/docs/side-by-side-trial.md),
+[results](side-by-side-results.md)). The owner judged the sample from one, a small demo spec: 8 of the
+prompt's 13 judged findings were worth asking, against 1 of the comparison's 2 and 2 of the 5 from Spec Kit's
+command, and the comparison added none of its own. One of those marks was given after the results by method
+had been shown. The other three specs are not scored. In our judgment one spec cannot show which method is
+better, and nothing judged so far shows that comparing implementations finds what a prompt misses. The
+[Spec Kit and Kiro clarification docs have been read](clarification-features.md). The owner then chose the
+plain prompt as the comparison baseline. The owner will be the first tester. Other testers are drawn from the
+people interviewed. Their names and the date of their first access were deferred by the owner on 2026-12-01
+([issue 6](https://github.com/awalsh128/spec-ledger/issues/6)); neither is supplied yet. The throwaway test
+starts first and the six weeks start with it, with the interviews alongside (Q-122, in the design). The same
+people may take part in the throwaway test (the early look at the questions), Gate 1 and the comparison.
 
 **Deferred on 2026-12-03.** The owner deferred all interview work, recruiting and tester naming, so the
 invitation dates above no longer stand, and started building a prototype with full tests ahead of the
@@ -473,18 +476,4 @@ them; the prototype exists to test that first.
 | Nondeterminism                   | Sampled candidates can vary between runs                                          | Cache sampled candidates; record the sampling settings the tool sets and the agent CLI reports                                                                                                                                                                     |
 | Limits of examples               | Performance, UX feel, and integration quirks do not fit examples                  | Out of scope for the first release; state it plainly in the docs                                                                                                                                                                                                   |
 
-Open questions for the first review, each judged by what it means for adoption:
-
-| Question                                        | Adoption stake                                                                                                                                                                 | How Phase 1 answers it                                                                                                                                                                                                                                                                                                                                                                                                    |
-| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Who tests beyond the owner, and from when?      | Gate 1 needs at least 6 testers, and the early look needs 3 users. Without them "not passed" cannot tell a weak product from missing testers.                                  | The owner is the first tester, and others are drawn from interviewees. Names and the first-access date are deferred; the proposed default and deadline (2026-12-11) are in [issue 6](https://github.com/awalsh128/spec-ledger/issues/6).                                                                                                                                                                                  |
-| What counts as a question worth asking?         | The largest risk. If the first questions feel trivial, users will drop the tool in their first session, so first-run quality sets retention.                                   | Interview target users before the build, run the throwaway test in weeks 1 and 2 and measure the share of questions people judge real (Gate 1); show only the top three on first run.                                                                                                                                                                                                                                     |
-| How fast does the first useful question appear? | A tool that needs setup before it shows value loses people before they see it. Time to the first real ambiguity on their own spec is the activation moment.                    | Record time from install to the first question the person confirms as real, against a target of 30 minutes including the image build and sampling, and where each started install stopped.                                                                                                                                                                                                                                |
-| Will anyone act on the ledger?                  | A trust status nobody consults is dead weight. It has to change a behavior, such as what gets reviewed or what a CI check blocks.                                              | Ask testers whether the ledger changed what they reviewed or merged.                                                                                                                                                                                                                                                                                                                                                      |
-| Which agent integration comes first?            | Users will not leave the agent they already use, so a tool that needs a new workflow is abandoned. Spec Kit's file layout has the widest reach among the tools reviewed above. | Phase 1 reads generic Markdown and is to be tried on Spec Kit-style files first; their layout has not been checked against the reader's rules. Fitting Spec Kit layouts is Phase 2 work. Work with Claude Code and Cursor through plain files, with no plugin. Sampling drives an agent CLI in a container: Claude Code first, then GitHub Copilot CLI and OpenAI Codex CLI, which are not yet tried with a real account. |
-| Repo or separate store for the decision log?    | Decisions in the repo are reviewed in pull requests and survive tool churn. A separate store adds an account and a service to trust.                                           | Plain files in the repo by default, with no account.                                                                                                                                                                                                                                                                                                                                                                      |
-| Solo engineer or team?                          | Solo use spreads by word of mouth but is easy to drop. Teams need shared ledgers, which raises setup cost before any value is shown.                                           | Start solo and local; note whether users ask for sharing unprompted.                                                                                                                                                                                                                                                                                                                                                      |
-
-The first two rows carry the most adoption risk. The first is looked at early, in the interviews before the
-build and in the throwaway test. The second, time to the first real question, is measured once testers answer
-questions. The stakes column is our judgment, not measured data, and Phase 1 is designed to test it.
+The open questions are in [decisions.md](../decisions.md#open-questions).

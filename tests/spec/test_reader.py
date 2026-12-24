@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from spec_ledger.spec.reader import anchor_states, ensure_readable, read_spec, spec_unreadable
+from spec_ledger.spec.reader import anchor_matches, ensure_readable, read_spec, spec_unreadable
 
 SPECS_DIR = Path(__file__).parent.parent / "fixtures" / "specs"
 FIXTURE_SPECS = sorted(SPECS_DIR.glob("*/spec.md"))
@@ -270,10 +270,10 @@ def test_read_spec_decorated_lead_in_is_still_part_of_the_hash(template):
         pytest.param("# A\n\nTwo.\n", ["orphaned", "matched"], id="one-removed"),
     ],
 )
-def test_anchor_states_say_what_happened_to_each_clause(now, states):
+def test_anchor_matches_say_what_happened_to_each_clause(now, states):
     anchors = [(c.headings, c.hash) for c in read_spec("# A\n\nOne.\n\nTwo.\n").clauses]
 
-    assert anchor_states(anchors, read_spec(now)) == states
+    assert [state for state, _ in anchor_matches(anchors, read_spec(now))] == states
 
 
 def test_spec_unreadable_a_readable_or_missing_spec_is_not_unreadable(tmp_path):

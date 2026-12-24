@@ -11,14 +11,51 @@ from spec_ledger.judging.checks import binding_hash, check_project
 from spec_ledger.judging.report import report_project
 from spec_ledger.runners.container_runner import decode, encode
 from spec_ledger.runners.runner import RunnerOutput
+from spec_ledger.setup import draft_binding
 from spec_ledger.spec.ledger import Binding, Ledger, load_ledger
 from spec_ledger.spec.reader import read_spec
+from spec_ledger.spec.values import ValueType
 
 
 def first_binding(path: Path) -> Binding:
     """The binding written under the first clause of the ledger at `path`."""
     ledger = load_ledger(path)
     return ledger.required_binding_of(ledger.clauses[0])
+
+
+def make_binding(call, inputs, outputs, errors=()):
+    """An unconfirmed binding whose `inputs` and `outputs` map each name to its kind."""
+    return Binding(
+        call=call,
+        inputs={name: ValueType(kind) for name, kind in inputs.items()},
+        outputs={name: ValueType(kind) for name, kind in outputs.items()},
+        errors=errors,
+        confirmed=None,
+    )
+
+
+def draft_from(root, file_name, source, call):
+    """The binding drafted for `call` in a new project whose one source file is `src/<file_name>`."""
+    (root / "src").mkdir()
+    (root / "src" / file_name).write_text(source, encoding="utf-8")
+    (root / "spec-ledger.yaml").write_text("specs: [spec.md]\nsource_roots: [src]\n", encoding="utf-8")
+    (root / "spec.md").write_text("# Text\n", encoding="utf-8")
+    return draft_binding(root, call)
+
+
+class ClosedPage:
+    """Stands in for the review server: stops at once, as Ctrl-C would."""
+
+    url = "http://127.0.0.1:1/?token=t"
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        return None
+
+    def serve_forever(self):
+        raise KeyboardInterrupt
 
 
 def write_confirmed(path: Path, text: str) -> Ledger:

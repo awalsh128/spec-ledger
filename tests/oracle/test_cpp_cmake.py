@@ -15,11 +15,10 @@ import shutil
 from pathlib import Path
 
 import pytest
+from projects import write_confirmed_ledger
 
 from spec_ledger.judging.checks import check_project
 from spec_ledger.judging.evidence import load_evidence
-from spec_ledger.judging.judge import binding_hash
-from spec_ledger.spec.ledger import load_ledger
 
 pytestmark = pytest.mark.skipif(shutil.which("docker") is None, reason="Docker is not installed")
 
@@ -96,18 +95,11 @@ def write_project(root: Path, cmake: str, label_cpp: str = PLAIN_LABEL_CPP, conf
         path = root / relative
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
-    write_ledger(root / "spec.ledger.yaml")
+    write_confirmed_ledger(root / "spec.ledger.yaml", ledger_text())
     return root
 
 
-def write_ledger(path: Path) -> None:
-    """The ledger for CLAUSES, written twice: the second time with each binding's own digest as `confirmed`."""
-    path.write_text(ledger_text({}), encoding="utf-8")
-    confirmed = {clause.id: binding_hash(clause.binding) for clause in load_ledger(path).clauses}
-    path.write_text(ledger_text(confirmed), encoding="utf-8")
-
-
-def ledger_text(confirmed: dict[str, str]) -> str:
+def ledger_text() -> str:
     clauses, examples = [], []
     for name, function, inputs, output_type, given, expected in CLAUSES:
         clauses.append(
@@ -116,8 +108,6 @@ def ledger_text(confirmed: dict[str, str]) -> str:
             f"    binding:\n      call: shop/label:{function}\n      inputs: {{ {inputs} }}\n"
             f"      outputs: {{ out: {{ type: {output_type} }} }}\n"
         )
-        if name in confirmed:
-            clauses.append(f"      confirmed: {confirmed[name]}\n")
         examples.append(
             f"  - {{ id: e-{name}, clause: {name}, given: {given}, expect: {{ out: {expected} }}, source: human }}\n"
         )

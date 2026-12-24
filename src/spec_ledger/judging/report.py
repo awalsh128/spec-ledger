@@ -25,7 +25,7 @@ from spec_ledger.judging.failures import (
 from spec_ledger.judging.judge import PASS, binding_hash, checkable_binding
 from spec_ledger.judging.status import UNCHECKED, Facts, headline
 from spec_ledger.runners.kit_runners import Fixed, KitRunners, RunnerChoice, call_of
-from spec_ledger.runners.runner import CannotStart, Runner, RunnerOutput, Seeds
+from spec_ledger.runners.runner import CannotStart, Runner
 from spec_ledger.spec.ledger import (
     CONFIRMING_OUTCOMES,
     DECISION_SOURCE_PREFIX,
@@ -238,62 +238,9 @@ def _opened(root: Path, config: Config, runner: Runner | None, build: bool) -> I
     ones only look up the images `check` built, and never build one."""
     try:
         with Fixed(runner) if runner else KitRunners(root, config, build=build) as opened:
-            yield _RememberedRunners(opened)
+            yield opened
     except CannotStart:
         yield None
-
-
-class _AskedOnce:
-    """A runner whose environment is asked for at most once per report, since the Docker runner answers with
-    a subprocess. Everything else is the wrapped runner's, `unavailable()` included where it has one."""
-
-    def __init__(self, runner: Runner):
-        self._runner = runner
-        self._environment: str | CannotStart | None = None
-
-    def __getattr__(self, name: str) -> object:
-        return getattr(self._runner, name)
-
-    @property
-    def run_root(self) -> str:
-        return self._runner.run_root
-
-    @property
-    def source_modules(self) -> tuple[str, ...]:
-        return self._runner.source_modules
-
-    @property
-    def code_hash(self) -> str:
-        return self._runner.code_hash
-
-    @property
-    def build_hash(self) -> str:
-        return self._runner.build_hash
-
-    def environment_hash(self) -> str:
-        if self._environment is None:
-            try:
-                self._environment = self._runner.environment_hash()
-            except CannotStart as error:
-                self._environment = error
-        if isinstance(self._environment, CannotStart):
-            raise self._environment
-        return self._environment
-
-    def run(self, requests: list[str], seeds: Seeds) -> RunnerOutput:
-        return self._runner.run(requests, seeds)
-
-
-class _RememberedRunners:
-    """The runners of `choice`, each wrapped so its environment is asked for once."""
-
-    def __init__(self, choice: RunnerChoice):
-        self._choice = choice
-        self._wrapped: dict[int, _AskedOnce] = {}
-
-    def runner_for(self, call: str) -> Runner:
-        runner = self._choice.runner_for(call)
-        return self._wrapped.setdefault(id(runner), _AskedOnce(runner))
 
 
 def _spec_contexts(

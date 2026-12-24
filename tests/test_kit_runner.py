@@ -416,8 +416,8 @@ def test_an_image_built_at_the_first_try_says_nothing(gradle_project, monkeypatc
 
 
 def failing_builds(monkeypatch, *errors):
-    """Fakes builds that fail in turn with these errors."""
-    fake_build(monkeypatch, iter([(1, b"", f"{error}\n".encode()) for error in errors]))
+    """Fakes builds that fail in turn with these errors. Returns the waits and the commands run."""
+    return fake_build(monkeypatch, iter([(1, b"", f"{error}\n".encode()) for error in errors]))
 
 
 def test_a_build_whose_retries_use_a_mirror_reports_its_first_error_and_logs_the_last(
@@ -457,16 +457,27 @@ def test_a_failed_java_build_is_not_tried_again_for_kotlin_in_the_same_check(gra
     assert reasons == ["the image did not build: refused (every retry failed too)"] * 2
 
 
-@pytest.mark.parametrize("kit_name", ["go", "cpp", "typescript"])
-def test_a_build_that_only_repeats_itself_reports_its_last_error(jvm_project, monkeypatch, caplog, kit_name):
-    failing_builds(monkeypatch, "network reset", "network reset", "error: no such module")
-    kit = load_kit(kit_directory(kit_name))
-    runner = DockerRunner(jvm_project, load_config(jvm_project), kit=kit)
+@pytest.mark.parametrize(
+    ("kit_name", "dependency_file", "text", "tries"),
+    [
+        ("go", "go.mod", "module example.com/shop\n", KIT_BUILD_ATTEMPTS),
+        ("cpp", "CMakeLists.txt", "project(shop)\n", KIT_BUILD_ATTEMPTS),
+        ("typescript", "package.json", "{}\n", KIT_BUILD_ATTEMPTS),
+        ("python", "requirements.txt", "shop==1.0\n", 1),
+    ],
+)
+def test_an_image_build_without_a_mirror_reports_its_last_error(
+    jvm_project, monkeypatch, caplog, kit_name, dependency_file, text, tries
+):
+    (jvm_project / dependency_file).write_text(text, encoding="utf-8")
+    errors = [f"error: try {number}" for number in range(1, tries + 1)]
+    _, commands = failing_builds(monkeypatch, *errors)
 
-    with runner, pytest.raises(CannotStart) as raised:
-        runner._docker_build(jvm_project, attempts=KIT_BUILD_ATTEMPTS)
+    with pytest.raises(CannotStart) as raised:
+        build_image(jvm_project, kit_name)
 
-    assert str(raised.value) == "the image did not build: error: no such module"
+    assert str(raised.value) == f"the image did not build: error: try {tries}"
+    assert [command[:2] for command in commands] == [["docker", "build"]] * tries
     assert caplog.messages == []
 
 

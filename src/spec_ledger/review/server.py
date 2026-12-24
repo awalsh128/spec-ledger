@@ -26,7 +26,7 @@ from spec_ledger.review.examples import ExampleOutcome, SubmitOnce, add_example
 from spec_ledger.review.pages import Page, form_lines
 from spec_ledger.review.proposals import accept_proposal, discard_proposal, discard_proposals
 from spec_ledger.runners.runner import CannotStart, Runner
-from spec_ledger.setup import AGENT_LINE, check_choices, init_project
+from spec_ledger.setup import AGENT_LINE, init_project
 from spec_ledger.spec.ledger import LedgerError
 from spec_ledger.start import DONE, FAILED, SKIPPED, Said, mark
 
@@ -261,7 +261,6 @@ def _write_config(page: Page, spec: None, form: dict) -> Said:
     `specs` and `source_roots` hold one entry per line."""
     root, specs, roots = page.root, form_lines(form, "specs"), form_lines(form, "source_roots")
     try:
-        check_choices(root, specs, roots)
         path = init_project(root, specs, roots)
     except (ValueError, ConfigError, OSError):
         log_event(root, "init", PAGE, result="failed", detected=True)

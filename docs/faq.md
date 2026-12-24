@@ -197,7 +197,7 @@ you need a record of who linked what. Use Spec Ledger when you need the link to 
 - **You want crashes found.** Use a fuzzer.
 - **You cannot run Docker.** `check`, `search` and a current `report` need it.
 - **You want a finished tool.** It is pre-release, not on a package registry, and has had no outside users
-  yet. The live search has not been run end to end ([user guide](user-guide.md#the-live-sampler)).
+  yet. The live search has not been run end to end ([user guide](user-guide.md#the-live-search)).
 - **You will accept examples without reading them.** Spec Ledger checks code against the examples a person
   accepted. It does not check that the person was right, and it cannot tell who wrote a record
   ([user guide](user-guide.md#-limits)).

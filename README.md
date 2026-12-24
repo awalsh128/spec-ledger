@@ -46,7 +46,7 @@ files, so you can use it alongside them.
 - ✍️ Settle it with one click; the answer becomes an example run against your code.
 - 🔒 Every clause says how it is known to hold, and against which code; nothing is "verified" on a feeling.
 - ⚠️ Editing a clause warns you, in your editor, that its evidence will need re-accepting.
-- 🚦 Gate pull requests on it with the [GitHub Action](action/action.yml).
+- 🚦 Gate pull requests on it with the [GitHub Action](action/README.md).
 
 <p align="center">
   <a href="https://kiro.dev/docs/specs/"><img src="https://kiro.dev/icon.svg" alt="Kiro" height="22"></a>&nbsp;
@@ -102,7 +102,7 @@ spec-ledger start                      # doctor, detected config, then a guided 
 ```
 
 `start --yes --json` runs the same setup without questions, for agents and CI. In GitHub Actions, the
-[action](action/action.yml) runs `check` and `report` and annotates the spec line of each failing clause; see
+[action](action/README.md) runs `check` and `report` and annotates the spec line of each failing clause; see
 [Using it in CI](docs/user-guide.md#-using-it-in-ci).
 
 To have a coding agent do the setup, point it at the [agent setup guide](docs/agent-setup.md);

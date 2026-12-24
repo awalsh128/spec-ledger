@@ -1,6 +1,6 @@
 # Demo: an OpenSpec requirement with a timeout boundary
 
-A small project laid out as OpenSpec lays out a capability, and the steps to see spec-ledger find where the spec can be read two ways and record your answer.
+A small project laid out as OpenSpec lays out a capability, and the steps to see Spec Ledger find where the spec can be read two ways and record your answer.
 
 - `project/openspec/specs/sessions/spec.md`: the spec, an OpenSpec capability with a purpose, one requirement written with SHALL, and two scenarios, for signing out an idle member.
 - `project/openspec/specs/sessions/spec.ledger.yaml`: the records you would write by hand: the requirement and its two scenarios as three clauses sharing one binding, and one example for each scenario.
@@ -10,7 +10,7 @@ A small project laid out as OpenSpec lays out a capability, and the steps to see
 
 The ambiguity: the requirement signs a member out *after 15 minutes without activity*. Is a member idle for exactly 15 minutes signed out? The scenarios try 20 minutes and 5, so they do not say.
 
-New to spec-ledger? Start with the [walkthrough](../README.md): it explains each step, and [what you need](../README.md#-needs). This page shows what differs on an OpenSpec spec.
+New to Spec Ledger? Start with the [walkthrough](../README.md): it explains each step, and [what you need](../README.md#-needs). This page shows what differs on an OpenSpec spec.
 
 ## 🧪 Steps
 

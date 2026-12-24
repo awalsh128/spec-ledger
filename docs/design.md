@@ -1131,18 +1131,8 @@ questions included. The search line keeps a deleted or stale search from reading
 
 ## CLI and review page
 
-Command names are provisional.
-
-| Command   | Does                                                         | Uses an agent CLI                                | Needs Docker                                                        |
-| --------- | ------------------------------------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------- |
-| `init`    | Choose spec files and source roots; create the configuration | No                                               | No                                                                  |
-| `read`    | Propose clauses and report anchor changes                    | No                                               | No                                                                  |
-| `bind`    | Draft bindings for review                                    | Only when a signature or type hints are missing  | Only then                                                           |
-| `search`  | Sample, probe, shrink and rank                               | Yes                                              | Yes                                                                 |
-| `review`  | Serve the review page                                        | Only for a search or wording the person asks for | To recompute questions after an answer, and for a search or wording |
-| `sign-in` | Build the agent's image and print its sign-in command        | Yes, to install it. It starts no session         | Yes                                                                 |
-| `check`   | Run the oracle, write evidence and update the failures files | No                                               | Yes                                                                 |
-| `report`  | Print the ledger, as text or JSON                            | No                                               | To confirm that evidence is current                                 |
+Command names are provisional. The [README](../README.md#commands) lists them, and the
+[user guide](user-guide.md#-the-daily-loop) gives their options and which need Docker.
 
 Without Docker, `report` shows no passing evidence as current; a failing clause stays failing.
 `report --fresh` runs the checks first, updating evidence and failures files as `check` does.
@@ -1383,7 +1373,7 @@ After the throwaway test, each step is estimated and the order set (Q-53). Until
 4. Claude Code adapter and sampling container: test that the options do what the help text says and that the
    session log shows every tool call, then binding drafts, sampling, probes and grouping on one hand-written
    spec.
-5. Shrinking, ranking, the Question view and writing answers.
+5. Shrinking, ranking, the Questions view and writing answers.
 6. Event log, comparison material, then testers.
 
 ## Tests that could show this design wrong
@@ -1589,7 +1579,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
 - Which bars the first review may revise: the proposal calls week ranges and gate thresholds starting values.
 - Comparison scoring beyond Q-14: the list of ambiguities, the blind assessor, ties and a tester who resolves
   nothing.
-- Whether candidate counts and code on the Question view steer answers.
+- Whether candidate counts and code on the Questions view steer answers.
 - Whether testers must hand over their event logs, which the gate counts depend on.
 - Container engines other than Docker.
 - Approval: staffing and cost.

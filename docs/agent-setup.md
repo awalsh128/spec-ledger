@@ -1,10 +1,10 @@
-# Set up spec-ledger with a coding agent
+# Set up Spec Ledger with a coding agent
 
 This file is for a coding agent. A person hands it over with a line such as _Read
 https://github.com/awalsh128/spec-ledger/blob/main/docs/agent-setup.md and set up spec-ledger in this
 project_. Follow it step by step. People can read it too; the [user guide](user-guide.md) is written for them.
 
-spec-ledger reads Markdown specs into clauses, runs examples against Python, TypeScript, Java, Kotlin, C++ or
+Spec Ledger reads Markdown specs into clauses, runs examples against Python, TypeScript, Java, Kotlin, C++ or
 Go code in Docker, and records how each clause is known to hold. It is early and pre-release, and is not on
 PyPI ([README](../README.md)).
 
@@ -266,7 +266,7 @@ they choose one.
 
 `search` prints the same sign-in command when it cannot start a session. Run `search` only with the person's
 OK, and pass `--yes` only then. Its questions are answered on the page's Questions view, by the person. The
-live sampler has not been run end to end yet ([user guide](user-guide.md#the-live-sampler)).
+live search has not been run end to end yet ([user guide](user-guide.md#the-live-search)).
 
 ## 10. Report back to the person
 

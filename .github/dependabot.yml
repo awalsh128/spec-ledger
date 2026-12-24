@@ -34,9 +34,10 @@ updates:
       uv:
         update-types: [minor, patch]
 
-  # The VS Code client and the GitHub Action, each with its own lockfile.
+  # The development tools, the VS Code client and the GitHub Action, each with its own lockfile.
   - package-ecosystem: npm
     directories:
+      - "/"
       - "/editors/vscode"
       - "/action"
     target-branch: main

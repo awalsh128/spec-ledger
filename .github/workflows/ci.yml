@@ -117,6 +117,9 @@ jobs:
       - name: Install development tools
         run: npm ci --ignore-scripts
 
+      - name: Audit development tools for high and critical advisories
+        run: npm audit --audit-level=high
+
       - name: Check formatting and lint
         run: sh tools/lint.sh
 
@@ -308,6 +311,10 @@ jobs:
       # The bundle ships these, so any advisory fails.
       - name: Audit runtime dependencies
         run: npm audit --omit=dev
+
+      # Development tools run with the job's token, so a high or critical advisory fails too.
+      - name: Audit all dependencies for high and critical advisories
+        run: npm audit --audit-level=high
 
       - name: Package
         run: |

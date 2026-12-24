@@ -15,6 +15,7 @@ import {
   errorMessage,
   type RunContext,
 } from "../src/action.js";
+import type { Report } from "../src/report.js";
 
 const REPORT = readFileSync(new URL("fixtures/report.json", import.meta.url), "utf8");
 const CONTEXT: RunContext = {
@@ -92,7 +93,11 @@ function fakeOctokit(failure?: Error): ChecksOctokit & { annotations: number } {
   return octokit;
 }
 
-function reportWith(count: number, status: string): string {
+function reportWith(
+  count: number,
+  status: string,
+  problems: Partial<Pick<Report, "removed" | "errors">> = {},
+): string {
   const clauses = Array.from({ length: count }, (_, index) => ({
     spec: "pricing.md",
     clause: `c${String(index)}`,
@@ -100,7 +105,14 @@ function reportWith(count: number, status: string): string {
     status,
     reason: "recorded fail",
   }));
-  return JSON.stringify({ code_hash: null, counts: { [status]: count }, clauses });
+  return JSON.stringify({
+    code_hash: null,
+    counts: { [status]: count },
+    clauses,
+    removed: [],
+    errors: [],
+    ...problems,
+  });
 }
 
 async function run(
@@ -243,27 +255,31 @@ describe("ActionRunner.run", () => {
     await expect(run(commands)).rejects.toThrow("report exited with 1: no spec-ledger.yaml");
   });
 
-  it("explains a failing report without a failing clause with the text report's problem lines", async () => {
+  it.each([
+    { name: "with a failing clause", status: "failing" },
+    { name: "without a failing clause", status: "unchecked" },
+  ])("annotates and summarizes the errors and removed clauses $name", async ({ status }) => {
+    const stdout = reportWith(1, status, {
+      removed: ["c9: recorded fail (e1), awaiting your confirmation"],
+      errors: ["a.ledger.yaml: bad"],
+    });
     const commands = commandsWith({
-      "spec-ledger report --fresh --json": { exitCode: 1, stdout: reportWith(1, "unchecked"), stderr: "" },
-      "spec-ledger report --fresh": {
-        ...OK,
-        exitCode: 1,
-        stdout: "a.md c0: unchecked\nerror: a.ledger.yaml: bad\n",
-      },
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout, stderr: "" },
     });
 
     const { result, calls } = await run(commands);
 
-    expect(calls).toContainEqual({
-      kind: "error",
-      message: "error: a.ledger.yaml: bad",
-      properties: undefined,
-    });
-    expect(result.summary).toContain("- error: a.ledger.yaml: bad");
+    const problems = [
+      "removed clause c9: recorded fail (e1), awaiting your confirmation",
+      "error: a.ledger.yaml: bad",
+    ];
+    for (const message of problems) {
+      expect(calls).toContainEqual({ kind: "error", message, properties: undefined });
+      expect(result.summary).toContain(`- ${message}`);
+    }
   });
 
-  it("says the report failed when the text report names no problem", async () => {
+  it("says the report failed when the report names no reason", async () => {
     const commands = commandsWith({
       "spec-ledger report --fresh --json": { exitCode: 1, stdout: reportWith(1, "unchecked"), stderr: "" },
     });

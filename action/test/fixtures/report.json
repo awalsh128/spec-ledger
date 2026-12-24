@@ -30,5 +30,7 @@
       "status": "unchecked",
       "reason": "not checked: no ledger beside it yet"
     }
-  ]
+  ],
+  "removed": [],
+  "errors": []
 }

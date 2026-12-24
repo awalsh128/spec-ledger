@@ -46,16 +46,21 @@ NOT_COMPARABLE = "record changes cannot be checked"
 
 @dataclass(frozen=True)
 class ClauseStatus:
-    """One clause's trust status. `line` is the headline, what the checks found or that none ran, and the
-    state of the search."""
+    """One clause's trust status. `evidence` is the headline and what the checks found or that none ran."""
 
     spec: str
     clause: str
     headline: str
-    line: str
+    evidence: str
     flags: tuple[str, ...] = ()
     questions: tuple[Question, ...] = ()  # what the last search found, settled ones included
     spec_line: int | None = None  # 1-based line of the block the clause stands for; None when there is none
+    search: str | None = None  # the state of the search; None for a spec with no accepted clause
+
+    @property
+    def line(self) -> str:
+        """The evidence and the state of the search, as the text report prints them."""
+        return f"{self.evidence}; search: {self.search}" if self.search else self.evidence
 
 
 @dataclass(frozen=True)
@@ -131,8 +136,9 @@ def report_project(
 
 
 def report_as_json(report: Report) -> dict:
-    """The report as one JSON object: the code hash, the count of clauses by status, and one entry per
-    clause. An entry's `reason` is its status line without the leading label."""
+    """The report as one JSON object: the code hash, the count of clauses by status, one entry per
+    clause, the removed clauses and the errors. An entry's `reason` is its status line without the leading
+    label."""
     counts = Counter(status.headline for status in report.clauses)
     clauses = [
         {
@@ -144,7 +150,19 @@ def report_as_json(report: Report) -> dict:
         }
         for status in report.clauses
     ]
-    return {"code_hash": report.code_hash, "counts": dict(counts), "clauses": clauses}
+    return {
+        "code_hash": report.code_hash,
+        "counts": dict(counts),
+        "clauses": clauses,
+        "removed": [removed_line(failure) for failure in report.removed],
+        "errors": list(report.errors),
+    }
+
+
+def removed_line(failure: Failure) -> str:
+    """The removed clause, and why it still counts against the project."""
+    names = ", ".join(failure.failed)
+    return f"{failure.clause}: recorded {failure.result} ({names}), awaiting your confirmation"
 
 
 def _would_run(ledger: Ledger, clause: Clause) -> bool:
@@ -411,8 +429,8 @@ class _SpecContext:
         if ambiguous:
             line = f"ambiguous: {open_questions} open question(s); beneath it, {line}"
             name = "ambiguous"
-        line = f"{line}; search: {self._search_line(binding, search)}"
-        return ClauseStatus(self.spec, clause.id, name, line, self.flags, questions, spec_line)
+        searched = self._search_line(binding, search)
+        return ClauseStatus(self.spec, clause.id, name, line, self.flags, questions, spec_line, searched)
 
     def _search_line(self, binding, search) -> str:
         if search is None:

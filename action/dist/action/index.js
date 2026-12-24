@@ -58338,15 +58338,13 @@ class CheckRunTransport extends TransportStream {
     }
 }
 
-/** The output of `spec-ledger report`: the JSON form parsed into types, and the problem lines of the text form. */
+/** The output of `spec-ledger report --json`, parsed into types. */
 /** The statuses that say the code was checked and passed. */
 const VERIFIED_STATUSES = new Set(["example_verified", "property_checked"]);
 /** The status of a clause whose recorded check failed. */
 const FAILING = "failing";
 /** The status of a clause whose spec text changed since it was checked. */
 const SOURCE_CHANGED = "source_changed";
-// Lines of the text report that make its exit code non-zero without a failing clause.
-const PROBLEM_PREFIXES = ["error: ", "removed clause "];
 /**
  * Parses the output of `spec-ledger report --json`.
  *
@@ -58365,15 +58363,10 @@ function parseReport(text) {
         counts.set(status, count);
     }
     const clauses = field(parsed, "clauses", (v) => Array.isArray(v)).map(parseClause);
+    const removed = field(parsed, "removed", isStringArray);
+    const errors = field(parsed, "errors", isStringArray);
     const codeHash = field(parsed, "code_hash", isStringOrNull) ?? undefined;
-    return { codeHash, counts, clauses };
-}
-/**
- * Returns the lines of the text report that explain a non-zero exit without a failing clause: records or
- * files that cannot be read, and failures of removed clauses awaiting confirmation.
- */
-function problemLines(text) {
-    return text.split("\n").filter((line) => PROBLEM_PREFIXES.some((prefix) => line.startsWith(prefix)));
+    return { codeHash, counts, clauses, removed, errors };
 }
 /**
  * Parses one entry of the report's `clauses`.
@@ -58410,6 +58403,9 @@ function isRecord(value) {
 }
 function isString(value) {
     return typeof value === "string";
+}
+function isStringArray(value) {
+    return Array.isArray(value) && value.every(isString);
 }
 function isStringOrNull(value) {
     return value === null || typeof value === "string";
@@ -58530,9 +58526,8 @@ class ActionRunner {
     }
     /**
      * Reads `report --fresh --json`, which counts only what its own run of the checks found, so evidence
-     * committed to the branch cannot read as a pass (design Q-56). When the report exits non-zero with no
-     * failing clause, the reason is not in the JSON (unreadable records, removed clauses), so the text
-     * report's lines that say it are read too.
+     * committed to the branch cannot read as a pass (design Q-56). `problems` are the reasons besides a
+     * failing clause that the report exits non-zero.
      *
      * @throws Error when the report prints no JSON, or JSON that is not a report.
      */
@@ -58549,13 +58544,12 @@ class ActionRunner {
         for (const [status, count] of report.counts) {
             logger.info(`${status}: ${String(count)}`);
         }
+        const problems = [
+            ...report.removed.map((clause) => `removed clause ${clause}`),
+            ...report.errors.map((error) => `error: ${error}`),
+        ];
         const failing = report.clauses.some((clause) => clause.status === FAILING);
-        if (result.exitCode === 0 || failing) {
-            return { report, problems: [] };
-        }
-        const text = await commands.run(specLedger, ["report", "--fresh"], { cwd: project, silent: true });
-        const problems = problemLines(text.stdout);
-        if (problems.length === 0) {
+        if (result.exitCode !== 0 && !failing && problems.length === 0) {
             problems.push(`spec-ledger report exited with ${String(result.exitCode)} without a failing clause.`);
         }
         return { report, problems };

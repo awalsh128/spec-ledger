@@ -25,7 +25,6 @@ SEVERITIES = {
     "ambiguous": types.DiagnosticSeverity.Information,
 }
 SHORT_HASH = 12
-SEARCH_PART = "; search:"  # where a report status line moves on from the evidence to the search
 # The statuses that rest on evidence an edit to the clause's text would drop until it is accepted again.
 EVIDENCED = {"example_verified", "property_checked", "human_confirmed"}
 
@@ -188,8 +187,8 @@ def _lens_title(status: ClauseStatus, code_hash: str | None) -> str:
 
 
 def _summary(status: ClauseStatus, code_hash: str | None) -> str:
-    """The status line up to the search, naming the code hash when the line does not."""
-    summary = status.line.split(SEARCH_PART)[0]
+    """The evidence, naming the code hash when it does not."""
+    summary = status.evidence
     if code_hash and code_hash[:SHORT_HASH] not in summary:
         summary = f"{summary} (code {code_hash[:SHORT_HASH]})"
     return summary

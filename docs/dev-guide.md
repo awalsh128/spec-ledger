@@ -106,7 +106,7 @@ Everything is under `src/spec_ledger/`.
 | `start.py`      | progress through `start`, saved in `.spec-ledger/start.json`                                                                                       | `step_states`, `mark`                                                                                                                                                           |
 | `store.py`      | the state directory, directory locks, atomic file replacement                                                                                      | `state_dir`, `locked`, `replace_file`                                                                                                                                           |
 | `events.py`     | the local event log, `events.jsonl`; never sent anywhere                                                                                           | `log_event`, `command_origin`                                                                                                                                                   |
-| `protocol.py`   | framing helpers for a kit's JSON lines (see section 4)                                                                                             | `request_line`, `replies_for_batch`                                                                                                                                             |
+| `protocol.py`   | framing helpers for a kit's JSON lines (see section 4)                                                                                             | `request_line`                                                                                                                                                                  |
 | `spec/`         | reading specs, loading and writing ledgers, record rules, the invariant language, value types, renames                                             | `reader.read_spec`, `ledger.load_ledger`, `ledger_writer.edit_ledger`, `records.record_errors`, `invariants.parse_invariant`, `values.parse_value`, `moves.stray_record_errors` |
 | `judging/`      | checking clauses and deciding their status                                                                                                         | `checks.check_project`, `judge.check_clause`, `properties.check_properties`, `report.report_project`, `status.headline`                                                         |
 | `ambiguity/`    | search: sampling candidates and finding inputs where they disagree                                                                                 | `search.search_project`, `agents.AgentSampler`, `questions.store_search`                                                                                                        |
@@ -293,9 +293,7 @@ missing or the adapter does not make that kind of call. Values use a closed set 
 `judge.read_reply` reads each reply. A reply whose `id` does not match, one that is not JSON, or a process
 that sent other than one reply is an `error`, never a pass.
 
-**`protocol.py`.** `request_line` writes every request. `replies_for_batch` is used only by
-`tests/oracle/test_protocol_framing.py`: replies are read by `judge.read_reply`, and the two rules differ
-(below).
+**`protocol.py`.** `request_line` writes every request. Replies are read by `judge.read_reply`.
 
 **Drafting.** Drafting a binding and suggesting functions read signatures through the kit's query, not through
 Python's `ast`. `signatures.functions_in` runs the kit's `signatures.scm` over a file and returns each
@@ -314,10 +312,6 @@ image, and the Go kit (`kits/go`) through a golang image.
 
 **Where the code differs from the design.** These are our judgment from reading the source, not from a run.
 
-- The design's runner protocol says a repeated or unreadable reply is an error for the whole process
-  ([design, Runner protocol](design.md#runner-protocol)). The live judge does that.
-  `protocol.replies_for_batch`, which is not on the live path, keeps the last reply for a repeated id and
-  skips lines that are not JSON.
 - Drafting refuses a name defined more than once in a file only for kits with `refuse_overloads = true` (the
   Java and Kotlin kits, `setup._draft`). Python and TypeScript keep the first definition.
 - **Tagged wire kept.** The design's wire carries untagged values, the binding giving each type. The code tags

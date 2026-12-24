@@ -178,6 +178,13 @@ def only_images_of(monkeypatch, *languages, daemon=True, daemon_answers=None):
     monkeypatch.setattr(kit_runners, "DockerRunner", KitRunner)
 
 
+def add_second_python_clause(project):
+    """The same clause and binding again, in the spec `rates.md`."""
+    add_go_clause(project)
+    ledger = project.ledger.read_text(encoding="utf-8").replace("file: pricing.md", "file: rates.md")
+    (project.root / "rates.ledger.yaml").write_text(ledger, encoding="utf-8")
+
+
 def keep_only_the_go_spec(project):
     (project.root / "spec-ledger.yaml").write_text(
         "specs: [rates.md]\nsource_roots: [src]\n", encoding="utf-8"
@@ -358,7 +365,9 @@ def test_main_image_build_that_fails_is_not_tried_again_for_the_report(project, 
 
 COMPILE_ERROR = "rates:1: error: broken"
 START_ERROR = "no such runtime"
+REFUSED = 125  # what `docker run` exits with when Docker itself cannot start the container
 EXIT_STATUS = 134  # of a process that aborted
+RUNS_OF_ONE_CLAUSE = 2  # its one example runs twice, each time in a new container
 # A `docker` whose images always build. Checked code gives the right answer.
 STAND_IN_DOCKER = f"""#!{sys.executable}
 import json, sys
@@ -370,13 +379,17 @@ if arguments[:2] == ["image", "inspect"]:
 if arguments[0] == "run":
     if any(each.startswith("spec-ledger-compile-") for each in arguments):
         sys.exit(compile_failure)
-    if start_failure:
+    requests = list(sys.stdin)
+    with open(__file__ + ".starts", "a+") as starts:
+        start = starts.tell()
+        starts.write(".")
+    if start_failure and start in failed_starts and failed_module in requests[0]:
         print(start_failure, file=sys.stderr)
-        sys.exit(125)  # what docker exits with when it cannot start a container
+        sys.exit(start_status)
     print(json.dumps({{"started": True}}))
     if exit_status:
         sys.exit(exit_status)
-    for line in sys.stdin:
+    for line in requests:
         request = json.loads(line)
         module = request["call"].partition(":")[0]
         modules = {{module: f"/run/spec-ledger/source/0/{{module}}"}}
@@ -387,12 +400,23 @@ if arguments[0] == "run":
 @pytest.fixture
 def use_docker(tmp_path, monkeypatch):
     """Puts the stand-in first on the PATH. Its compile step fails with `compile_failure`. Its other
-    containers do not start, with `start_failure`, or exit with `exit_status` once started."""
+    containers exit with `exit_status` once started. With `start_failure` they do not start: those numbered in
+    `failed_starts` that call `failed_module` (any, when empty) exit with `start_status` before that."""
 
-    def use(compile_failure=None, start_failure=None, exit_status=0):
+    def use(
+        compile_failure=None,
+        start_failure=None,
+        start_status=REFUSED,
+        failed_starts=range(1000),
+        failed_module="",
+        exit_status=0,
+    ):
         program = tmp_path / "bin" / "docker"
         program.parent.mkdir()
-        settings = f"{compile_failure=}\n{start_failure=}\n{exit_status=}\n"
+        settings = (
+            f"{compile_failure=}\n{start_failure=}\n{start_status=}\n"
+            f"{failed_starts=}\n{failed_module=}\n{exit_status=}\n"
+        )
         program.write_text(STAND_IN_DOCKER.replace("SETTINGS\n", settings), encoding="utf-8")
         program.chmod(0o755)
         monkeypatch.setenv("PATH", str(program.parent), prepend=os.pathsep)
@@ -457,31 +481,132 @@ def test_main_code_of_a_needed_language_compiles_and_is_right_passes(
     assert "cannot run checks" not in printed
 
 
-@pytest.mark.parametrize(
-    ("command", "expected"),
-    [(["check"], 0), (["report", "--fresh"], 0), (["check", "--strict"], 1)],
-    ids=["check", "report-fresh", "check-strict"],
-)
-def test_main_no_container_starts_leaves_the_clauses_not_checked_and_only_strict_fails(
-    project, use_docker, capsys, command, expected
+@pytest.mark.parametrize("command", GATES)
+def test_main_docker_refuses_every_container_of_two_languages_fails_and_names_each(
+    project, use_docker, capsys, command
 ):
-    # Pins a known gap: nothing was checked, and only strict mode says so in its exit code.
     add_go_clause(project)
     use_docker(start_failure=START_ERROR)
 
     exit_code = main([*command, str(project.root)])
 
+    assert exit_code == 1
+    assert printed_errors(capsys) == [
+        f"cannot run checks: the container did not start: {START_ERROR} (needed for {each})"
+        for each in ("Python", "Go")
+    ]
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_docker_refuses_every_container_of_a_python_only_project_fails_and_names_no_language(
+    project, use_docker, capsys, command
+):
+    use_docker(start_failure=START_ERROR)
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    assert printed_errors(capsys) == [f"cannot run checks: the container did not start: {START_ERROR}"]
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_docker_refuses_one_language_and_another_passes_fails_for_the_first(
+    project, use_docker, capsys, command
+):
+    add_go_clause(project)
+    use_docker(start_failure=START_ERROR, failed_module="rates:")
+
+    exit_code = main([*command, str(project.root)])
+
+    printed = capsys.readouterr().out
+    assert exit_code == 1
+    assert printed.count("cannot run checks: ") == 1
+    assert f"the container did not start: {START_ERROR} (needed for Go)" in printed
+    assert re.search(r"^pricing.md c1: (pass|example-verified)", printed, re.MULTILINE)
+
+
+def test_main_docker_refuses_every_container_gives_its_reason_and_not_its_hint(project, use_docker, capsys):
+    refusal = "docker: Error response from daemon: unknown or invalid runtime name: gvisor"
+    use_docker(start_failure=f"{refusal}\n\nRun 'docker run --help' for more information")
+
+    main(["check", str(project.root)])
+
+    assert printed_errors(capsys) == [f"cannot run checks: the container did not start: {refusal}"]
+
+
+def test_main_report_fresh_json_lists_a_language_docker_refuses_in_errors(project, use_docker, capsys):
+    add_go_clause(project)
+    use_docker(start_failure=START_ERROR, failed_module="rates:")
+
+    exit_code = main(["report", "--fresh", "--json", str(project.root)])
+
+    assert exit_code == 1
+    assert json.loads(capsys.readouterr().out)["errors"] == [
+        f"cannot run checks: the container did not start: {START_ERROR} (needed for Go)"
+    ]
+
+
+def test_main_plain_report_starts_no_container_so_a_refusal_passes(project, use_docker, capsys):
+    use_docker(start_failure=START_ERROR)
+
+    exit_code = main(["report", str(project.root)])
+
+    assert printed_errors(capsys) == []
+    assert exit_code == 0
+
+
+ONLY_STRICT_FAILS = pytest.mark.parametrize(
+    ("command", "expected"),
+    [(["check"], 0), (["report", "--fresh"], 0), (["check", "--strict"], 1)],
+    ids=["check", "report-fresh", "check-strict"],
+)
+
+
+@ONLY_STRICT_FAILS
+@pytest.mark.parametrize(
+    ("failed_starts", "unchecked"),
+    [
+        pytest.param(range(1), "pricing.md", id="first-refused"),
+        pytest.param(range(RUNS_OF_ONE_CLAUSE, 1000), "rates.md", id="later-ones-refused"),
+    ],
+)
+def test_main_docker_refuses_some_containers_of_a_language_leaves_only_their_clause_not_checked(
+    project, use_docker, capsys, command, expected, failed_starts, unchecked
+):
+    add_second_python_clause(project)
+    use_docker(start_failure=START_ERROR, failed_starts=failed_starts)
+
+    exit_code = main([*command, str(project.root)])
+
     printed = capsys.readouterr().out
     assert exit_code == expected
-    assert len(re.findall(r"c1: .*not checked", printed)) == 2
+    assert re.findall(r"^(\S+) c1: .*not checked", printed, re.MULTILINE) == [unchecked]
+    assert len(re.findall(r"^\S+ c1: (?:pass|example-verified)", printed, re.MULTILINE)) == 1
+    assert "cannot run checks" not in printed
+
+
+@ONLY_STRICT_FAILS
+@pytest.mark.parametrize("status", [126, 127, EXIT_STATUS, 137])
+def test_main_container_exits_before_its_start_line_with_another_status_leaves_the_clause_not_checked(
+    project, use_docker, capsys, command, expected, status
+):
+    # It can be the project's own code: a C++ static initializer runs before the adapter's start line.
+    use_docker(start_failure="terminate called", start_status=status)
+
+    exit_code = main([*command, str(project.root)])
+
+    printed = capsys.readouterr().out
+    assert exit_code == expected
+    assert re.search(r"^pricing.md c1: .*not checked", printed, re.MULTILINE)
     assert "cannot run checks" not in printed
 
 
 @pytest.mark.parametrize("command", GATES)
+@pytest.mark.parametrize("status", [EXIT_STATUS, REFUSED])
 def test_main_container_that_starts_and_then_exits_non_zero_is_an_error_of_its_clause(
-    project, use_docker, capsys, command
+    project, use_docker, capsys, command, status
 ):
-    use_docker(exit_status=EXIT_STATUS)
+    use_docker(exit_status=status)
 
     exit_code = main([*command, str(project.root)])
 

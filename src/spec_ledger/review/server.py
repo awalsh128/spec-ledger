@@ -2,9 +2,11 @@
 
 import json
 import secrets
+from collections.abc import Callable
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from typing import Any, NamedTuple
 from urllib.parse import parse_qs, urlsplit
 
 from spec_ledger.config import ConfigError, load_config
@@ -56,7 +58,6 @@ class ReviewServer(ThreadingHTTPServer):
         super().__init__((LOOPBACK, port), _Request)
         self.root = root
         self.token = secrets.token_urlsafe(32)
-        self.runner = runner
         self.once = SubmitOnce()
         self.page = Page(root, self.token, runner, self.once, probe or MachineProbe(), checks)
 
@@ -82,10 +83,10 @@ class _Request(BaseHTTPRequestHandler):
 
     def do_GET(self) -> None:
         url = urlsplit(self.path)
-        if not self._from_this_page(parse_qs(url.query)):
+        query = parse_qs(url.query)
+        if not self._from_this_page(query):
             self._send(HTTPStatus.FORBIDDEN, "refused")
             return
-        query = parse_qs(url.query)
         self._log_skip(query)
         self._show(url.path, HTTPStatus.OK, fields=query)
 
@@ -104,14 +105,14 @@ class _Request(BaseHTTPRequestHandler):
         if not self._from_this_page(form):
             self._send(HTTPStatus.FORBIDDEN, "refused")
             return
-        action = ACTIONS.get(urlsplit(self.path).path)
+        path = urlsplit(self.path).path
+        action = ACTIONS.get(path)
         if action is None:
             self._send(HTTPStatus.NOT_FOUND, "no such action")
             return
-        handler, view = action
         claimed = None  # the form's one-use token, once this request has spent it
         try:
-            spec = None if urlsplit(self.path).path in SPECLESS else form["spec"][0]
+            spec = form["spec"][0] if action.for_spec else None
             # Only a configured spec, so a form cannot name another file.
             if spec is not None and spec not in load_config(self.server.root).specs:
                 raise ValueError(f"not a configured spec: {spec}")
@@ -119,12 +120,7 @@ class _Request(BaseHTTPRequestHandler):
             if nonce is not None and not self.server.once.use(nonce):
                 raise ValueError("this form was already submitted, or has expired; look at the page again")
             claimed = nonce
-            if handler in NEEDS_RUNNER:
-                written = handler(self.server.root, spec, form, self.server.runner)
-            elif handler in NEEDS_PAGE:
-                written = handler(self.server.root, spec, form, self.server.page)
-            else:
-                written = handler(self.server.root, spec, form)
+            written = action.write(self.server.page, spec, form)
         except (ValueError, KeyError, LedgerError, FailuresError, ConfigError, OSError, CannotStart) as error:
             if claimed is not None:
                 self.server.once.give_back(
@@ -132,10 +128,11 @@ class _Request(BaseHTTPRequestHandler):
                 )  # nothing was written: the person may fix the form and send it again
             # The form is shown again as the person filled it, so they can correct it.
             reason = f"the form is missing {error.args[0]}" if isinstance(error, KeyError) else error
-            self._show(view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {reason}", fields=form)
+            self._show(action.view, HTTPStatus.BAD_REQUEST, f"Nothing was written: {reason}", fields=form)
             return
-        _log_action(self.server.root, urlsplit(self.path).path, spec, form, written)
-        self._show(view, HTTPStatus.OK, _said_after(written))
+        if action.event:
+            _log_action(self.server.root, path, action.event, spec, form, written)
+        self._show(action.view, HTTPStatus.OK, _said_after(written))
 
     def _from_this_page(self, fields: dict) -> bool:
         """The token, and a Host and Origin that are this server, so no other site can ask."""
@@ -170,7 +167,7 @@ class _Request(BaseHTTPRequestHandler):
         pass  # a request line holds the token
 
 
-def _answer(root: Path, spec: str, form: dict) -> str:
+def _answer(page: Page, spec: str, form: dict) -> str:
     third = {
         name.removeprefix("third."): values[0] for name, values in form.items() if name.startswith("third.")
     }
@@ -178,38 +175,26 @@ def _answer(root: Path, spec: str, form: dict) -> str:
     answer = Answer(form["outcome"][0], None if reading is None else int(reading), third or None)
     clause = form.get("for", form["clause"])[0]
     return answer_question(
-        root, spec, form["clause"][0], int(form["number"][0]), answer, form["seen"][0], clause
+        page.root, spec, form["clause"][0], int(form["number"][0]), answer, form["seen"][0], clause
     )
 
 
-def _log_action(root: Path, path: str, spec: str | None, form: dict, decision: str | None) -> None:
+def _log_action(root: Path, path: str, event: str, spec: str | None, form: dict, written: object) -> None:
     """What the person did on the page, once it is written."""
-    if path in LOGS_ITSELF:
-        return
     clause = form.get("for", form.get("clause", [None]))[0]
-    if path == "/answer":
+    if event == "answer":
         third = any(name.startswith("third.") for name in form)
         answer = "third" if third else form["outcome"][0]
         log_event(
-            root, "answer", PAGE, spec=spec, clause=clause, answer=answer, question=form["seen"][0],
-            decision=decision,
+            root, event, PAGE, spec=spec, clause=clause, answer=answer, question=form["seen"][0],
+            decision=written,
         )  # fmt: skip
-    elif path.startswith("/confirm/"):
+    elif event == "confirm":
         kind = path.removeprefix("/confirm/")
         for each in form.get("clause", []):
-            log_event(root, "confirm", PAGE, spec=spec, clause=each, kind=kind)
+            log_event(root, event, PAGE, spec=spec, clause=each, kind=kind)
     else:
-        event = {
-            "/decision/remove": "decision_removed",
-            "/accept": "proposal_accepted",
-            "/binding/save": "binding_saved",
-            "/example/add": "example_added",
-            "/setup/skip": "setup_skipped",
-            "/setup/check": "setup_check",
-            "/discard": "proposal_discarded",
-            "/discard-all": "proposal_discarded",
-        }[path]
-        edited = bool(form.get("text", [""])[0]) if path == "/accept" else None
+        edited = bool(form.get("text", [""])[0]) if event == "proposal_accepted" else None
         removed = form.get("decision", [None])[0]
         log_event(
             root,
@@ -223,7 +208,7 @@ def _log_action(root: Path, path: str, spec: str | None, form: dict, decision: s
         )
 
 
-def _add_example(root: Path, spec: str, form: dict, runner: Runner | None) -> ExampleOutcome:
+def _add_example(page: Page, spec: str, form: dict) -> ExampleOutcome:
     """The page's `given.<input>` and `expect.<output>` fields; a whitespace-only `expect.raises` box
     means not expecting an error."""
     given = {
@@ -234,34 +219,34 @@ def _add_example(root: Path, spec: str, form: dict, runner: Runner | None) -> Ex
     }
     if not expect.get("raises", "x").strip():
         del expect["raises"]
-    return add_example(root, spec, form["clause"][0], given, expect, runner)
+    return add_example(page.root, spec, form["clause"][0], given, expect, page.runner)
 
 
-def _skip_step(root: Path, spec: None, form: dict) -> Said:
+def _skip_step(page: Page, spec: None, form: dict) -> Said:
     """Remember that the person skipped a step. Writes only the progress file."""
     step = form["step"][0]
-    mark(root, step, SKIPPED)
+    mark(page.root, step, SKIPPED)
     return Said(f"Skipped {step}.")
 
 
-def _first_check(root: Path, spec: None, form: dict, runner: Runner | None) -> Said:
+def _first_check(page: Page, spec: None, form: dict) -> Said:
     """Run the checks as `check` does, writing the evidence and failures files it always writes."""
-    checks = check_project(root, runner=runner)
+    checks = check_project(page.root, runner=page.runner)
     for each in checks:
-        log_event(root, "check", PAGE, spec=each.spec, clause=each.clause, result=each.result)
+        log_event(page.root, "check", PAGE, spec=each.spec, clause=each.clause, result=each.result)
     return Said(f"Checked {checked_count(checks)} clause(s). The Ledger view gives each one's status.")
 
 
-def _rerun_doctor(root: Path, spec: None, form: dict, page: Page) -> Said:
+def _rerun_doctor(page: Page, spec: None, form: dict) -> Said:
     """Run `doctor` again and show its result.
 
     Reads the machine; writes only the progress file and the log."""
     assert page.probe is not None  # the server always gives its page a probe
-    checks = run_doctor(root, page.probe)
+    checks = run_doctor(page.root, page.probe)
     page.checks = checks
     blocked = has_blocking_failure(checks)
-    mark(root, "doctor", FAILED if blocked else DONE)
-    log_event(root, "doctor", PAGE, result="failed" if blocked else "ok")
+    mark(page.root, "doctor", FAILED if blocked else DONE)
+    log_event(page.root, "doctor", PAGE, result="failed" if blocked else "ok")
     failed = sum(check.status == "failed" for check in checks)
     return Said(
         f"Checked this machine again: {failed} check(s) failed."
@@ -270,11 +255,11 @@ def _rerun_doctor(root: Path, spec: None, form: dict, page: Page) -> Said:
     )
 
 
-def _write_config(root: Path, spec: None, form: dict) -> Said:
+def _write_config(page: Page, spec: None, form: dict) -> Said:
     """Write the configuration as `init --detect` does: the same checks, the same file,
     never over one that exists.
     `specs` and `source_roots` hold one entry per line."""
-    specs, roots = form_lines(form, "specs"), form_lines(form, "source_roots")
+    root, specs, roots = page.root, form_lines(form, "specs"), form_lines(form, "source_roots")
     try:
         check_choices(root, specs, roots)
         path = init_project(root, specs, roots)
@@ -302,58 +287,66 @@ def _said_after(written: object) -> str:
     return "Written. Review the change and commit it."
 
 
-def _save_binding(root: Path, spec: str, form: dict) -> None:
+def _save_binding(page: Page, spec: str, form: dict) -> None:
     """The binding as JSON in one field, or as the page's separate form fields."""
     try:
         binding = json.loads(form["binding"][0]) if "binding" in form else binding_from_form(form)
     except RecursionError as error:
         raise ValueError("the binding is nested too deeply") from error
-    save_binding(root, spec, form["clause"][0], binding)
+    save_binding(page.root, spec, form["clause"][0], binding)
 
 
-# path: (what it writes, the view to show afterwards).
-# A handler in NEEDS_RUNNER also gets the server's runner.
+class _Action(NamedTuple):
+    """What one form on the page does."""
+
+    write: Callable[[Page, Any, dict], object]  # given the page, the spec and the form's fields
+    view: str  # shown afterwards
+    event: str  # logged once it is written, or "" when `write` logs the outcome itself, failed ones included
+    for_spec: bool = True  # False for one on the whole project, which gets None for the spec
+
+
 ACTIONS = {
-    "/answer": (_answer, "/questions"),
-    "/decision/remove": (lambda root, spec, f: remove_decision(root, spec, f["decision"][0]), "/questions"),
-    "/accept": (
-        lambda root, spec, f: accept_proposal(root, spec, f["hash"][0], f.get("text", [""])[0]),
-        "/clauses",
+    "/answer": _Action(_answer, "/questions", "answer"),
+    "/decision/remove": _Action(
+        lambda page, spec, f: remove_decision(page.root, spec, f["decision"][0]),
+        "/questions",
+        "decision_removed",
     ),
-    "/binding/save": (_save_binding, "/clauses"),
-    "/example/add": (_add_example, "/clauses"),
-    "/setup/skip": (_skip_step, "/setup"),
-    "/setup/check": (_first_check, "/setup"),
-    "/setup/doctor": (_rerun_doctor, "/setup"),
-    "/setup/config": (_write_config, "/setup"),
-    "/discard": (lambda root, spec, f: discard_proposal(root, spec, f["hash"][0]), "/clauses"),
-    "/discard-all": (lambda root, spec, f: discard_proposals(root, spec, f["hash"]), "/clauses"),
-    "/confirm/text": (
-        lambda root, spec, f: confirm_text(
-            root, spec, f["clause"], f.get("keep", ()), {c: f[f"seen.{c}"][0] for c in f["clause"]}
+    "/accept": _Action(
+        lambda page, spec, f: accept_proposal(page.root, spec, f["hash"][0], f.get("text", [""])[0]),
+        "/clauses",
+        "proposal_accepted",
+    ),
+    "/binding/save": _Action(_save_binding, "/clauses", "binding_saved"),
+    "/example/add": _Action(_add_example, "/clauses", "example_added"),
+    "/setup/skip": _Action(_skip_step, "/setup", "setup_skipped", for_spec=False),
+    "/setup/check": _Action(_first_check, "/setup", "setup_check", for_spec=False),
+    "/setup/doctor": _Action(_rerun_doctor, "/setup", "", for_spec=False),
+    "/setup/config": _Action(_write_config, "/setup", "", for_spec=False),
+    "/discard": _Action(
+        lambda page, spec, f: discard_proposal(page.root, spec, f["hash"][0]),
+        "/clauses",
+        "proposal_discarded",
+    ),
+    "/discard-all": _Action(
+        lambda page, spec, f: discard_proposals(page.root, spec, f["hash"]), "/clauses", "proposal_discarded"
+    ),
+    "/confirm/text": _Action(
+        lambda page, spec, f: confirm_text(
+            page.root, spec, f["clause"], f.get("keep", ()), {c: f[f"seen.{c}"][0] for c in f["clause"]}
         ),
         "/clauses",
+        "confirm",
     ),
-    "/confirm/binding": (
-        lambda root, spec, f: confirm_binding(root, spec, f["clause"][0], f["seen"][0]),
-        "/",
+    "/confirm/binding": _Action(
+        lambda page, spec, f: confirm_binding(page.root, spec, f["clause"][0], f["seen"][0]), "/", "confirm"
     ),
-    "/confirm/removed-check": (
-        lambda root, spec, f: confirm_removed_check(root, spec, f["clause"][0], f["name"][0]),
+    "/confirm/removed-check": _Action(
+        lambda page, spec, f: confirm_removed_check(page.root, spec, f["clause"][0], f["name"][0]),
         "/",
+        "confirm",
     ),
-    "/confirm/removed-clause": (
-        lambda root, spec, f: confirm_removed_clause(root, spec, f["clause"][0]),
-        "/",
+    "/confirm/removed-clause": _Action(
+        lambda page, spec, f: confirm_removed_clause(page.root, spec, f["clause"][0]), "/", "confirm"
     ),
 }
-
-NEEDS_RUNNER = (_add_example, _first_check)
-NEEDS_PAGE = (_rerun_doctor,)  # gets the page, which holds the doctor's probe and its latest result
-SPECLESS = (
-    "/setup/skip",
-    "/setup/check",
-    "/setup/doctor",
-    "/setup/config",
-)  # actions on the whole project, not one spec
-LOGS_ITSELF = ("/setup/doctor", "/setup/config")  # their handlers log the outcome, failed ones included

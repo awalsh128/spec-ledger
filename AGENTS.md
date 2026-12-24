@@ -1,7 +1,8 @@
 # spec-ledger
 
-Guidance for agents working in this repository. The proposal is in [docs/proposal.md](docs/proposal.md) and
-the Phase 1 design in [docs/design.md](docs/design.md).
+Guidance for agents working in this repository. How the code works today is in
+[docs/dev-guide.md](docs/dev-guide.md), the proposal in [docs/proposal.md](docs/proposal.md) and the Phase 1
+design in [docs/design.md](docs/design.md).
 
 ## Project
 
@@ -52,7 +53,8 @@ rewrite them. Prettier also skips the specs, the ledgers and the demos (see `.pr
 
 ## Scope
 
-Phase 1 targets Python only. Do not build a new spec language or a C back end yet.
+The tool is written in Python and checks Python, TypeScript, Java, Kotlin, C++ and Go code through language
+kits. Do not build a new spec language or a C back end yet.
 
 ## Project decisions
 

@@ -63,14 +63,15 @@ state:
 A binding carries `confirmed`, which must equal `binding_hash`: a hash of its call, inputs, outputs and errors
 (`judging/judge.py`). Nothing runs against a binding until a person confirms it (`review/confirm.py`).
 
-Evidence is kept only while four keys still match what it was checked against (`judging/evidence.py`):
+Evidence is kept only while its keys still match what it was checked against (`judging/evidence.py`):
 
-| Key              | Covers                                                                  |
-| ---------------- | ----------------------------------------------------------------------- |
-| `code_hash`      | the copied source roots and dependency files (`DockerRunner.code_hash`) |
-| `check_hash`     | clause text, anchor, binding, accepted examples and invariants          |
-| `env_hash`       | the check image's id and the limits                                     |
-| `oracle_version` | `ORACLE_VERSION` in `judging/evidence.py`, currently `"2"`              |
+| Key              | Covers                                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `code_hash`      | the copied source roots and dependency files (`DockerRunner.code_hash`)                                                                        |
+| `check_hash`     | clause text, anchor, binding, accepted examples and invariants                                                                                 |
+| `env_hash`       | the check image's id and the limits                                                                                                            |
+| `oracle_version` | `ORACLE_VERSION` in `judging/evidence.py`, currently `"2"`                                                                                     |
+| `build_hash`     | the compiled output the run used; empty for a kit with no build step. A plain `report` does not build, so it takes the recorded one as current |
 
 **Statuses.** `judging/status.py` holds the table. The headline is the first row that applies, and the status
 is recomputed on every read rather than stored (`judging/report.py`).
@@ -90,7 +91,7 @@ names its evidence and the code it was checked against; no status is a bare chec
 
 **What moves a clause.**
 
-- `check` writes evidence and failures. A passing run with all four keys current gives `example-verified`, or
+- `check` writes evidence and failures. A passing run with every key current gives `example-verified`, or
   `property-checked` when invariants also pass.
 - A failure stays until a later run passes its named checks. A flaky check needs 20 passes in a row
   (`FLAKY_PASSES_TO_CLEAR`). A check that disappears is marked deleted, and only a person's confirmation
@@ -320,8 +321,7 @@ language and for search. PR 86's oracle tests (`tests/oracle/test_signature_draf
 The TypeScript kit (`kits/typescript`, PR 89) drafts and suggests from `.ts` files, and `check` runs its
 bindings in its own pinned Node image through a hand-written wire codec (PR 4). The Java and Kotlin kits
 (`kits/java`, `kits/kotlin`) do the same through a JDK image and a compile step, the C++ kit (`kits/cpp`)
-through a gcc image, and the Go kit (`kits/go`) through a golang image. Phase 1 targets Python only
-(AGENTS.md, Scope).
+through a gcc image, and the Go kit (`kits/go`) through a golang image.
 
 **Where the code differs from the design.** These are our judgment from reading the source, not from a run.
 
@@ -403,8 +403,7 @@ kebab-case, like GitHub's own actions (`persist-credentials` in
 - **Oracle tests** are `tests/oracle/`. They check what can mark a clause verified, and the owner approves
   every change to them. `tests/oracle/APPROVED.sha256` lists the sha256 of each file, and
   `tests/oracle/test_manifest.py` fails on any difference. Agents must not edit them while coding (AGENTS.md).
-  The strict oracle run is
-  `PYTHONPYCACHEPREFIX="$(mktemp -d)" uv run pytest -c tests/oracle/pytest.ini tests/oracle`.
+  The strict oracle run is `uv run pytest -c tests/oracle/pytest.ini tests/oracle`.
 - **Fixtures and editor tests**: `tests/fixtures/` holds spec and project fixtures. `tests/editors/` holds the
   Neovim and Emacs smoke scripts, which `tests/test_editor_configs.py` runs with `SPEC_LEDGER_NVIM` and
   `SPEC_LEDGER_EMACS` set.

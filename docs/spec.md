@@ -39,7 +39,7 @@
 
 > Sources: design.md, [Candidate sampling](design.md#candidate-sampling) (validity: a candidate that fails to
 > parse is discarded). That the reply must hold exactly one fenced block is our reading of the code, pinned in
-> `tests/test_sampler.py`, not a design rule.
+> `tests/ambiguity/test_sampler.py`, not a design rule.
 
 - The code of a candidate is taken from its reply only when the reply holds exactly one fenced block; a reply with
   none, or with more than one, gives no code.

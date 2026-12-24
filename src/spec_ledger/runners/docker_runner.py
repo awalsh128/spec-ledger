@@ -86,7 +86,8 @@ class DockerRunner:
         self._kit = self.kit  # the kit as run: its files copied into the workspace by __enter__
         # Compile outputs by key, shared by the runners of one check so that each project compiles once.
         self._compiled = compiled if compiled is not None else {}
-        # Image builds that failed, by tag. Shared so that a report does not repeat what its check just tried.
+        # Builds that failed: of images, by tag, and of the project's code, by the kit's label. Shared so that
+        # a report knows what its check just tried and does not repeat it.
         self._failed_builds = failed_builds if failed_builds is not None else {}
         # Of the compiled output the last run used; empty when the kit has no build step or no run has built.
         self.build_hash = ""
@@ -201,7 +202,7 @@ class DockerRunner:
         was not found; in that last case the module has already been imported.
         """
         image = self._built_image()
-        output, self.build_hash = self._compiled_output(image) if self.kit.compile else (None, "")
+        output = self._compiled_code(image) if self.kit.compile else None
         name = f"spec-ledger-{uuid.uuid4().hex}"
         limits = self.config.limits
         roots = [f"{self.run_root}/{number}" for number in range(len(self.config.source_roots))]
@@ -248,6 +249,15 @@ class DockerRunner:
         for reply in replies:
             _raise_if_cannot_start(reply)
         return RunnerOutput(replies, None)
+
+    def _compiled_code(self, image: str) -> Path:
+        """The directory with the project's compiled code. A failure is noted for the report that follows."""
+        try:
+            output, self.build_hash = self._compiled_output(image)
+        except CannotStart as error:
+            self._failed_builds[self.kit.label] = error
+            raise
+        return output
 
     def _compiled_output(self, image: str) -> tuple[Path, str]:
         """The directory the kit's compile step wrote for this project, with its hash, compiling first if no

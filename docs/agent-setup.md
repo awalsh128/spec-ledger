@@ -219,11 +219,11 @@ Relay the status lines as printed. Never summarise a clause as passed or verifie
 `[records not committed]` at the end of a line means the ledger, failures file or configuration differs from
 the last commit.
 
-| Command          | Exits 1 when                                                                                                                                           |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `check`          | A check failed or errored, a failure is recorded and not cleared, a record or config error, or Docker could not run a clause that has something to run |
-| `check --strict` | Any of the above, or no clause to check, or a bound clause or output field was not checked and passed                                                  |
-| `report`         | A clause is `failing`, a removed clause's failure awaits the person's confirmation, or a spec, record or config cannot be read                         |
+| Command          | Exits 1 when                                                                                                                                                                                                                                                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `check`          | A check failed or errored, a failure is recorded and not cleared, a record or config error, or a clause that has something to run could not be checked because Docker is down, or its language's image or the project's code cannot be built (`cannot run checks: ...`)       |
+| `check --strict` | Any of the above, or no clause to check, or a bound clause or output field was not checked and passed                                                                                                                                                                         |
+| `report`         | A clause is `failing`, a removed clause's failure awaits the person's confirmation, or a spec, record or config cannot be read, or Docker is down and a clause has something to run. With `--fresh`, also when an image or the project's code cannot be built, as for `check` |
 
 On a failure, show the person the line. The code or their reading of the spec is wrong; they decide which. A
 failure stays recorded until a later check passes, so do not try to clear it. Statuses and every exit code are

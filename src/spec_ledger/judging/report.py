@@ -95,7 +95,7 @@ def report_project(
 ) -> Report:
     """With `fresh`, run the oracle first and count only what that run recorded. A caller that just
     ran the checks gives the `failed_builds` of that run: "cannot run checks" is then decided by what a check
-    needs, the image included, and not by a cheap question to the daemon."""
+    needs, the image and the project's own build included, and not by a cheap question to the daemon."""
     config = load_config(root)
     since = None
     if fresh:
@@ -133,7 +133,7 @@ def report_project(
             still_failing |= any(key[0] in ids for key in context.failures)
 
         # Nothing was checked or confirmed current, which a gate on the exit code must not read as a pass.
-        errors.extend(_cannot_run(root, config, opened, calls, cheap=failed_builds is None))
+        errors.extend(_cannot_run(root, config, opened, calls, failed_builds))
         python = opened.runner_for("") if opened else None
         code_hash = shared_code_hash(clauses, otherwise=python.code_hash if python else None)
 
@@ -189,12 +189,18 @@ def _would_run(ledger: Ledger, clause: Clause) -> bool:
 
 
 def _cannot_run(
-    root: Path, config: Config, runners: RunnerChoice | None, calls: list[str], cheap: bool
+    root: Path,
+    config: Config,
+    runners: RunnerChoice | None,
+    calls: list[str],
+    failed_builds: dict[str, CannotStart] | None,
 ) -> list[str]:
-    """One error for each language that `calls` need and that cannot run. One for all, naming no language,
-    when `cheap`, when Docker itself is down, or when the Python runner is the only one needed."""
+    """One error for each language that `calls` need and that cannot run, its code that cannot be built
+    included. One for all, naming no language, when no check ran just now (`failed_builds` is None), when
+    Docker itself is down, or when the Python runner is the only one needed."""
     if not calls:
         return []
+    cheap = failed_builds is None
     python = runners.runner_for("") if runners else None
     by_module = {parse_call(call).module: call for call in calls}
     needed = {
@@ -208,7 +214,10 @@ def _cannot_run(
         if problem or cheap:
             return [f"cannot run checks: {problem}"] if problem else []
         # A slow daemon can look down and still start an image, so each language is asked.
-    problems = {label: _cannot_start(runner, cheap=False) for label, runner in needed.items()}
+    failed = failed_builds or {}
+    problems = {
+        label: _cannot_start(runner, cheap=False) or failed.get(label) for label, runner in needed.items()
+    }
     return [
         f"cannot run checks: {problem} (needed for {label})" for label, problem in problems.items() if problem
     ]

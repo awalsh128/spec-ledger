@@ -1,8 +1,11 @@
 """The trust report, beyond the owner-approved oracle tests."""
 
 import datetime
+import json
+import os
 import re
 import subprocess
+import sys
 from dataclasses import replace
 from types import SimpleNamespace
 
@@ -351,6 +354,208 @@ def test_main_image_build_that_fails_is_not_tried_again_for_the_report(project, 
         "cannot run checks: the image did not build: no network (needed for Go)"
     ]
     assert len(builds) == docker_runner.KIT_BUILD_ATTEMPTS
+
+
+COMPILE_ERROR = "rates:1: error: broken"
+START_ERROR = "no such runtime"
+EXIT_STATUS = 134  # of a process that aborted
+# A `docker` whose images always build. Checked code gives the right answer.
+STAND_IN_DOCKER = f"""#!{sys.executable}
+import json, sys
+
+SETTINGS
+arguments = sys.argv[1:]
+if arguments[:2] == ["image", "inspect"]:
+    print("image-1")
+if arguments[0] == "run":
+    if any(each.startswith("spec-ledger-compile-") for each in arguments):
+        sys.exit(compile_failure)
+    if start_failure:
+        print(start_failure, file=sys.stderr)
+        sys.exit(125)  # what docker exits with when it cannot start a container
+    print(json.dumps({{"started": True}}))
+    if exit_status:
+        sys.exit(exit_status)
+    for line in sys.stdin:
+        request = json.loads(line)
+        module = request["call"].partition(":")[0]
+        modules = {{module: f"/run/spec-ledger/source/0/{{module}}"}}
+        print(json.dumps({{"id": request["id"], "modules": modules, **{RIGHT_REPLY!r}}}))
+"""
+
+
+@pytest.fixture
+def use_docker(tmp_path, monkeypatch):
+    """Puts the stand-in first on the PATH. Its compile step fails with `compile_failure`. Its other
+    containers do not start, with `start_failure`, or exit with `exit_status` once started."""
+
+    def use(compile_failure=None, start_failure=None, exit_status=0):
+        program = tmp_path / "bin" / "docker"
+        program.parent.mkdir()
+        settings = f"{compile_failure=}\n{start_failure=}\n{exit_status=}\n"
+        program.write_text(STAND_IN_DOCKER.replace("SETTINGS\n", settings), encoding="utf-8")
+        program.chmod(0o755)
+        monkeypatch.setenv("PATH", str(program.parent), prepend=os.pathsep)
+
+    return use
+
+
+@pytest.fixture
+def docker_that_cannot_compile(use_docker):
+    use_docker(compile_failure=COMPILE_ERROR)
+
+
+COMPILED = pytest.mark.parametrize(
+    ("language", "source", "module"),
+    [
+        ("Go", "rates/rates.go", "rates"),
+        ("C++", "rates.h", "rates"),
+        ("Java", "Rates.java", "Rates"),
+        ("Kotlin", "Rates.kt", "RatesKt"),
+    ],
+)
+
+
+def keep_only_a_spec_bound_to(project, source, module):
+    add_go_clause(project)
+    keep_only_the_go_spec(project)
+    (project.root / "src" / "rates" / "rates.go").rename(project.root / "src" / source)
+    ledger = project.root / "rates.ledger.yaml"
+    text = ledger.read_text(encoding="utf-8").replace("call: rates:", f"call: {module}:")
+    write_confirmed(ledger, re.sub(r" *confirmed: .*\n", "CONFIRMED", text))
+
+
+@pytest.mark.parametrize("command", GATES)
+@COMPILED
+def test_main_code_of_a_needed_language_does_not_compile_fails_and_names_it(
+    project, use_docker, capsys, command, language, source, module
+):
+    keep_only_a_spec_bound_to(project, source, module)
+    use_docker(compile_failure=COMPILE_ERROR)
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    assert printed_errors(capsys) == [
+        f"cannot run checks: the code did not compile: {COMPILE_ERROR} (needed for {language})"
+    ]
+
+
+@pytest.mark.parametrize("command", GATES)
+@COMPILED
+def test_main_code_of_a_needed_language_compiles_and_is_right_passes(
+    project, use_docker, capsys, command, language, source, module
+):
+    keep_only_a_spec_bound_to(project, source, module)
+    use_docker()
+
+    exit_code = main([*command, str(project.root)])
+
+    printed = capsys.readouterr().out
+    assert exit_code == 0
+    assert re.search(r"^rates.md c1: (pass|example-verified)", printed, re.MULTILINE)
+    assert "cannot run checks" not in printed
+
+
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [(["check"], 0), (["report", "--fresh"], 0), (["check", "--strict"], 1)],
+    ids=["check", "report-fresh", "check-strict"],
+)
+def test_main_no_container_starts_leaves_the_clauses_not_checked_and_only_strict_fails(
+    project, use_docker, capsys, command, expected
+):
+    # Pins a known gap: nothing was checked, and only strict mode says so in its exit code.
+    add_go_clause(project)
+    use_docker(start_failure=START_ERROR)
+
+    exit_code = main([*command, str(project.root)])
+
+    printed = capsys.readouterr().out
+    assert exit_code == expected
+    assert len(re.findall(r"c1: .*not checked", printed)) == 2
+    assert "cannot run checks" not in printed
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_container_that_starts_and_then_exits_non_zero_is_an_error_of_its_clause(
+    project, use_docker, capsys, command
+):
+    use_docker(exit_status=EXIT_STATUS)
+
+    exit_code = main([*command, str(project.root)])
+
+    printed = capsys.readouterr().out
+    assert exit_code == 1
+    assert re.search(r"^pricing.md c1: (error|failing: recorded error)", printed, re.MULTILINE)
+    assert "cannot run checks" not in printed
+
+
+def test_main_report_fresh_json_lists_code_that_does_not_compile_in_errors(project, use_docker, capsys):
+    add_go_clause(project)
+    use_docker(compile_failure=COMPILE_ERROR)
+
+    exit_code = main(["report", "--fresh", "--json", str(project.root)])
+
+    assert exit_code == 1
+    assert json.loads(capsys.readouterr().out)["errors"] == [
+        f"cannot run checks: the code did not compile: {COMPILE_ERROR} (needed for Go)"
+    ]
+
+
+@pytest.mark.usefixtures("docker_that_cannot_compile")
+@pytest.mark.parametrize("command", GATES)
+def test_main_project_with_no_go_mod_cannot_be_built_and_fails(project, capsys, command):
+    add_go_clause(project)
+    keep_only_the_go_spec(project)
+    (project.root / "go.mod").unlink()
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    assert printed_errors(capsys) == [
+        "cannot run checks: the project has no go.mod at its top, so its Go code cannot be built "
+        "(run `go mod init`) (needed for Go)"
+    ]
+
+
+@pytest.mark.usefixtures("docker_that_cannot_compile")
+@pytest.mark.parametrize("command", GATES)
+def test_main_one_language_does_not_compile_and_another_passes_fails_for_the_first(project, capsys, command):
+    add_go_clause(project)
+
+    exit_code = main([*command, str(project.root)])
+
+    printed = capsys.readouterr().out
+    assert exit_code == 1
+    assert printed.count("cannot run checks: ") == 1
+    assert f"the code did not compile: {COMPILE_ERROR} (needed for Go)" in printed
+    assert re.search(r"^pricing.md c1: (pass|example-verified)", printed, re.MULTILINE)
+
+
+@pytest.mark.usefixtures("docker_that_cannot_compile")
+@pytest.mark.parametrize("command", [CHECK, REPORT_FRESH])
+def test_main_code_that_does_not_compile_but_no_clause_needs_passes(project, capsys, command):
+    add_go_clause(project)
+    ledger = project.root / "rates.ledger.yaml"
+    unconfirmed = re.sub(r" *confirmed: .*\n", "", ledger.read_text(encoding="utf-8"))
+    ledger.write_text(unconfirmed, encoding="utf-8")
+
+    exit_code = main([*command, str(project.root)])
+
+    assert printed_errors(capsys) == []
+    assert exit_code == 0
+
+
+@pytest.mark.usefixtures("docker_that_cannot_compile")
+def test_main_plain_report_never_compiles_so_code_that_does_not_compile_passes(project, capsys):
+    add_go_clause(project)
+    keep_only_the_go_spec(project)
+
+    exit_code = main(["report", str(project.root)])
+
+    assert printed_errors(capsys) == []
+    assert exit_code == 0
 
 
 def test_report_never_confirmed_binding_gives_the_reason_check_gives(project):

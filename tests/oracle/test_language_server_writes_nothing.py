@@ -1,4 +1,4 @@
-"""D-183 (the IDE plan's hard stops), proposed for the oracle: the language server reads and never writes.
+"""The IDE plan's hard stops: the language server reads and never writes.
 
 The agent-setup hard stops apply to the server too: it never accepts, confirms, answers, edits a spec or a
 record, or runs a check. Its one action opens the review page, where those stay the person's clicks.

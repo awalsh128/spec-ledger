@@ -15,7 +15,7 @@ from spec_ledger.kits import Kit, files_of_module, module_of, parse_call, shippe
 from spec_ledger.setup import draft_binding
 from spec_ledger.signatures import DoesNotParse, functions_in
 from spec_ledger.spec.ledger import Binding, ledger_path, load_ledger
-from spec_ledger.spec.ledger_writer import edit_ledger, errors_after
+from spec_ledger.spec.ledger_writer import edit_ledger, errors_after, ledger_copy
 from spec_ledger.spec.reader import ensure_readable
 from spec_ledger.spec.values import SCALAR_NAMES
 
@@ -164,7 +164,8 @@ def save_binding(root: Path, spec: str, clause: str, binding: dict) -> None:
         record = next(each for each in document["clauses"] if each["id"] == clause)
         record["binding"] = copy.deepcopy(binding)
 
-    problems = [error for error in errors_after(path, read, write) if error.startswith(f"{clause}:")]
+    with ledger_copy(path, read) as tried:
+        problems = [error for error in errors_after(tried, write) if error.startswith(f"{clause}:")]
     if problems:
         raise ValueError("; ".join(problems))
     edit_ledger(path, write, read)

@@ -91,6 +91,20 @@ def test_step_states_unreadable_progress_file_is_ignored(project):
     assert by_name(step_states(project))["config"] == DONE
 
 
+def test_mark_keeps_every_other_key_and_step_states_ignores_the_unreadable_ones(project):
+    path = project / ".spec-ledger" / "start.json"
+    path.parent.mkdir()
+    others = {"a_later_step": "done", "doctor": 1, "clauses": None, "bindings": SKIPPED}
+    path.write_text(json.dumps(others), encoding="utf-8")
+
+    mark(project, "search", SKIPPED)
+
+    assert json.loads(path.read_text(encoding="utf-8")) == {**others, "search": SKIPPED}
+    states = by_name(step_states(project))
+    assert tuple(states) == STEPS
+    assert [name for name, status in states.items() if status != PENDING] == ["bindings", "search"]
+
+
 def test_files_to_commit_lists_the_configuration_and_existing_records(project):
     main(["init", str(project), "--detect", "--yes"])
     (project / "specs" / "a" / "spec.ledger.yaml").write_text("version: 1\n", encoding="utf-8")

@@ -8,7 +8,8 @@ import copy
 import io
 import tempfile
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -42,17 +43,23 @@ def edit_ledger(
         replace_file(path, written.replace("\n", "\r\n") if windows else written)
 
 
-def errors_after(path: Path, read: str, change: Callable[[dict], None]) -> list[str]:
-    """The record errors the ledger would have after `change`, tried on a copy of its text `read`. Raises
-    ValueError when the changed ledger could not be written or loaded."""
+@contextmanager
+def ledger_copy(path: Path, read: str) -> Iterator[Path]:
+    """A throwaway copy of the ledger at `path`, holding the text `read`, to try a change on."""
     with tempfile.TemporaryDirectory() as folder:
         copy_path = Path(folder) / path.name
         copy_path.write_text(read, encoding="utf-8")
-        try:
-            edit_ledger(copy_path, change)
-            return record_errors(load_ledger(copy_path))
-        except LedgerError as error:
-            raise ValueError(str(error)) from error
+        yield copy_path
+
+
+def errors_after(path: Path, change: Callable[[dict], None]) -> list[str]:
+    """Applies `change` to the ledger, a copy, and gives the record errors it then has. Raises ValueError when
+    the changed ledger cannot be written or loaded."""
+    try:
+        edit_ledger(path, change)
+        return record_errors(load_ledger(path))
+    except LedgerError as error:
+        raise ValueError(str(error)) from error
 
 
 def _changed_text(

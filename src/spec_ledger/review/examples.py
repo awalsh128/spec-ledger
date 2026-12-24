@@ -13,7 +13,7 @@ from spec_ledger.judging.checks import check_project
 from spec_ledger.judging.judge import FAIL, PASS
 from spec_ledger.runners.runner import Runner
 from spec_ledger.spec.ledger import Binding, Ledger, ledger_path, load_ledger
-from spec_ledger.spec.ledger_writer import append, edit_ledger, errors_after, next_id
+from spec_ledger.spec.ledger_writer import append, edit_ledger, errors_after, ledger_copy, next_id
 from spec_ledger.spec.reader import ensure_readable
 from spec_ledger.spec.records import RAISES, record_errors
 from spec_ledger.spec.values import ValueType
@@ -88,8 +88,9 @@ def add_example(
     def write(document: dict) -> None:
         append(document, "examples", record)
 
-    before = record_errors(ledger)
-    new = [error for error in errors_after(path, read, write) if error not in before]
+    with ledger_copy(path, read) as tried:
+        before = record_errors(load_ledger(tried))
+        new = [error for error in errors_after(tried, write) if error not in before]
     if new:
         raise ValueError("; ".join(new))
     edit_ledger(path, write, read)

@@ -1,5 +1,5 @@
-"""The example form on the Clauses view: what it shows, escapes and logs. The rules for what an example may
-say are the oracle's (tests/oracle/test_example_form.py)."""
+"""The example form on the Clauses view: what it shows, escapes and logs, and the messages for an input that
+does not fit its binding. Its other rules are the oracle's (tests/oracle/test_example_form.py)."""
 
 import re
 
@@ -61,6 +61,10 @@ def test_page_example_value_longer_than_the_limit_is_refused(page, project):
     assert status == 400 and "longer than 1000" in body
 
 
+BAD_LIMIT = "input total: the binding's limit cannot be read: not a whole number: 'lots'"
+BAD_TYPE = "input total: unsupported type: set"
+
+
 @pytest.mark.parametrize(
     ("declared", "typed", "said"),
     [
@@ -68,9 +72,23 @@ def test_page_example_value_longer_than_the_limit_is_refused(page, project):
         pytest.param("{ type: int, min: 0 }", "-1", "input total: below the minimum 0", id="minimum"),
         pytest.param("{ type: decimal, places: 2 }", "1.255", "more than 2 places", id="places"),
         pytest.param("{ type: int }", "1.5", "input total: not a whole number: '1.5'", id="not-of-the-type"),
-        pytest.param("{ type: set }", "1", "input total: unsupported type: set", id="unsupported-type"),
+        pytest.param("{ type: set }", "1", BAD_TYPE, id="unsupported-type"),
+        pytest.param("{ type: int, max: lots }", "1", BAD_LIMIT, id="bad-limit"),
         pytest.param(
-            "{ type: int, max: lots }", "1", "input total: not a whole number: 'lots'", id="bad-limit"
+            "{ type: int, max: lots }",
+            "x",
+            f"{BAD_LIMIT}; input total: not a whole number: 'x'",
+            id="both-bad",
+        ),
+        pytest.param(
+            "{ type: optional, of: { type: int, max: lots } }", "1", BAD_LIMIT, id="bad-limit-in-optional"
+        ),
+        pytest.param("{ type: optional, of: { type: set } }", "null", BAD_TYPE, id="bad-type-in-optional"),
+        pytest.param(
+            "{ type: list, items: { type: int, max: lots } }", "1", BAD_LIMIT, id="bad-limit-in-list"
+        ),
+        pytest.param(
+            "{ type: record, fields: { n: { type: set } } }", "1", BAD_TYPE, id="bad-type-in-record"
         ),
     ],
 )
@@ -83,6 +101,15 @@ def test_add_example_input_that_does_not_fit_is_refused_and_nothing_is_written(
         add_example(project, "shipping.md", "c1", {"total": typed}, {"fee": "0"}, right())
 
     assert ledger_of(project).examples == ()
+
+
+@pytest.mark.parametrize("typed", ["null", "~", "0", "10"])
+def test_add_example_optional_with_its_own_limits_takes_a_null_and_stores_it_as_typed(project, typed):
+    declare_total(project, "{ type: optional, of: { type: int }, min: 0, max: 10 }")
+
+    add_example(project, "shipping.md", "c1", {"total": typed}, {"fee": "0"}, right())
+
+    assert [example.given for example in ledger_of(project).examples] == [{"total": typed}]
 
 
 def test_add_example_when_the_check_breaks_after_the_write_says_the_example_is_saved(project, monkeypatch):

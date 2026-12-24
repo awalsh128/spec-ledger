@@ -21,29 +21,70 @@ def test_confirm_binding_other_than_the_one_shown_is_refused(project):
         confirm_binding(project, "shipping.md", "c1", seen="another")
 
 
+INT = "{ type: int, min: 0, max: 10 }"
+MONEY = "{ type: decimal, places: 2, min: 0, max: 10 }"
+
+
 @pytest.mark.parametrize(
-    ("declared", "fits", "does_not_fit"),
+    ("declared", "kept", "dropped"),
     [
-        pytest.param("{ type: int, max: 10 }", "10", "11", id="number"),
-        pytest.param("{ type: list, items: { type: int, max: 10 } }", ["10"], ["1", "11"], id="list"),
+        pytest.param(INT, ["0", "1", "9", "10"], ["-1", "11"], id="int"),
+        pytest.param(MONEY, ["0", "0.01", "9.99", "10"], ["-0.01", "10.01", "1.255"], id="decimal"),
         pytest.param(
-            "{ type: record, fields: { n: { type: int, min: 0 } } }", {"n": "0"}, {"n": "-1"}, id="record"
+            f"{{ type: list, items: {INT} }}",
+            [[], ["0", "10"], ["1", "9"]],
+            [["1", "-1"], ["1", "11"]],
+            id="list-of-int",
         ),
-        pytest.param("{ type: optional, of: { type: int, max: 10 } }", "null", "11", id="optional"),
-        pytest.param("{ type: decimal, places: 2 }", "1.25", "1.255", id="places"),
-        pytest.param("{ type: int }", "1", "1.5", id="not-of-the-type"),
+        pytest.param(
+            f"{{ type: record, fields: {{ n: {MONEY} }} }}",
+            [{"n": "0"}, {"n": "9.99"}, {"n": "10"}],
+            [{"n": "-0.01"}, {"n": "10.01"}, {"n": "1.255"}],
+            id="record-of-decimal",
+        ),
+        pytest.param(
+            f"{{ type: optional, of: {INT} }}", ["null", "0", "9", "10"], ["-1", "11"], id="optional-int"
+        ),
+        pytest.param("{ type: int }", ["1"], ["1.5", ["1"]], id="not-of-the-type"),
     ],
 )
-def test_confirm_binding_drops_stored_inputs_that_break_a_limit_at_any_depth(
-    project, declared, fits, does_not_fit
+def test_confirm_binding_drops_only_stored_inputs_that_break_a_limit_at_any_depth(
+    project, declared, kept, dropped
 ):
     declare_total(project, declared)
-    store_failing_inputs(project, fits, does_not_fit)
+    store_failing_inputs(project, *kept, *dropped)
 
     confirm_binding(project, "shipping.md", "c1")
 
+    assert stored_inputs(project) == kept
+
+
+@pytest.mark.parametrize(
+    ("declared", "stored"),
+    [
+        pytest.param("{ type: int, max: lots }", "5", id="limit"),
+        pytest.param("{ type: set }", "5", id="type"),
+        pytest.param("{ type: optional, of: { type: int, max: lots } }", "5", id="limit-in-an-optional"),
+        pytest.param("{ type: list, items: { type: set } }", ["5"], id="type-in-a-list"),
+        pytest.param(
+            "{ type: record, fields: { n: { type: int, min: few } } }", {"n": "5"}, id="limit-in-a-record"
+        ),
+    ],
+)
+def test_confirm_binding_that_cannot_be_read_keeps_the_stored_inputs(project, declared, stored):
+    """The person can still mend the binding, and the failure must then be replayed."""
+    declare_total(project, declared)
+    store_failing_inputs(project, stored)
+
+    confirm_binding(project, "shipping.md", "c1")
+
+    assert stored_inputs(project) == [stored]
+
+
+def stored_inputs(project):
+    """The totals still to be replayed for the invariant i1."""
     (entry,) = load_failures(failures_path(project, "shipping.md"))
-    assert [case["total"] for case in entry.replay["i1"][0]["cases"]] == [fits]
+    return [case["total"] for sequence in entry.replay.get("i1", []) for case in sequence["cases"]]
 
 
 def store_failing_inputs(project, *values):

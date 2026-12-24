@@ -12,7 +12,7 @@ from spec_ledger.spec.ledger import Binding, Ledger, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import edit_ledger
 from spec_ledger.spec.moves import stray_failures_target
 from spec_ledger.spec.reader import SOURCE_CHANGED, ensure_readable, match_clauses
-from spec_ledger.spec.records import input_errors, record_errors
+from spec_ledger.spec.records import read_input, record_errors
 
 
 def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None:
@@ -185,6 +185,11 @@ def _trimmed(sequences: list, binding: Binding) -> list:
 
 
 def _fits(case: dict, binding: Binding) -> bool:
+    """Judges the values alone. A limit or type that cannot be read rules nothing out, because the person may
+    still mend it, and the failure must then be replayed."""
     if case.keys() != binding.inputs.keys():
         return False
-    return not any(input_errors(each, case[name], name) for name, each in binding.inputs.items())
+    errors: list[str] = []
+    for name, value_type in binding.inputs.items():
+        read_input(value_type, case[name], name, errors)
+    return not errors

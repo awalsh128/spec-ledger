@@ -34,8 +34,8 @@ Hold these positions until the design moves you:
 
 ## What to read
 
-Read the document or change you were given, then `docs/proposal.md`, `docs/design.md`, the rules in
-`AGENTS.md`, any research documents under `docs/`, and the code once there is some.
+Read the document or change you were given, then `docs/history/proposal.md`, `docs/design.md`, the rules in
+`AGENTS.md`, any research documents under `docs/history/`, and the code once there is some.
 
 Leave adoption and positioning to the adopter critic. When a technical objection depends on a product fact,
 state the dependency in one line.

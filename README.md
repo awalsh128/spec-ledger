@@ -76,9 +76,8 @@ files, so you can use it alongside them.
 </p>
 
 > [!IMPORTANT] Spec Ledger is early and pre-release, used by its owner. It is not published to any registry,
-> and Phase 1 has not been passed or approved. The case and roadmap are in the [proposal](docs/proposal.md),
-> the design in [docs/design.md](docs/design.md) and the milestones (M0 to M8, all built) in the
-> [build plan](docs/build-plan.md).
+> and Phase 1 has not been passed or approved. See the [design](docs/design.md), and the
+> [proposal and roadmap](docs/history/proposal.md).
 
 > [!NOTE] `check`, `search` and `report` need Docker running.
 

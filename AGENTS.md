@@ -1,8 +1,8 @@
 # spec-ledger
 
 Guidance for agents working in this repository. How the code works today is in
-[docs/dev-guide.md](docs/dev-guide.md), the proposal in [docs/proposal.md](docs/proposal.md) and the Phase 1
-design in [docs/design.md](docs/design.md).
+[docs/dev-guide.md](docs/dev-guide.md), the proposal in [docs/history/proposal.md](docs/history/proposal.md)
+and the Phase 1 design in [docs/design.md](docs/design.md).
 
 ## Project
 
@@ -65,9 +65,9 @@ scope and phases, gate thresholds, the file format, licensing, and any new compo
 accepted decision (wording, structure, naming) proceed without asking.
 
 If the owner defers a decision, open a GitHub issue titled `Decision: <question>` with the options, a
-recommendation, a default and a deadline, and add it to the open questions table in `docs/proposal.md`. A
-default is what happens if nothing is decided by the deadline; until the owner accepts it, documents describe
-it as proposed.
+recommendation, a default and a deadline, and add it to the open questions in `docs/decisions.md`. A default
+is what happens if nothing is decided by the deadline; until the owner accepts it, documents describe it as
+proposed.
 
 ## Research
 

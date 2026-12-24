@@ -1,16 +1,20 @@
 # Build plan: the spec-ledger prototype
 
+> [!NOTE] A finished plan: M0 to M8 are built. The [developer guide](../dev-guide.md) says how the code works
+> today.
+
 Status: approved by the owner on 2026-12-04 (Q-134 to Q-137), with the recommended options. Later on
 2026-12-04 the owner dropped the settings block (Q-139), which replaces Q-135's prevention: edits to approved
 tests are detected, not blocked.
 
-This plans a prototype of the [Phase 1 design](design.md). Phase 1's gates need users and the owner deferred
-that work on 2026-12-03, so nothing built from this plan counts as Phase 1 passed or approved. Choices below
-are our proposals. Statements about third-party tools are from memory and unchecked unless marked otherwise.
+This plans a prototype of the [Phase 1 design](../design.md). Phase 1's gates need users and the owner
+deferred that work on 2026-12-03, so nothing built from this plan counts as Phase 1 passed or approved.
+Choices below are our proposals. Statements about third-party tools are from memory and unchecked unless
+marked otherwise.
 
 ## Milestones
 
-The order differs from the design's draft [build steps](design.md#build-steps), which that section calls a
+The order differs from the design's draft [build steps](../design.md#build-steps), which that section calls a
 draft: the command line comes first and the review page comes later, so a check on real code runs at M2. Until
 M7 a person writes ledger files by hand. Steps are not estimated.
 
@@ -24,7 +28,7 @@ M7 a person writes ledger files by hand. Steps are not estimated.
 | M5  | `search`: sampler boundary, Claude Code adapter and sampling image, probes, grouping                                                                                 | Fake sampler returning fixed candidates; adapter tests over recorded, redacted output streams                                | With the fake sampler, `search` prints disagreements for the demo                                                  | No            |
 | M6  | Shrinking, merging, suppression, ranking, open questions, clause "ambiguous"                                                                                         | Unit tests on fixed candidate sets; the status part is oracle test O6                                                        | Same inputs give the same ranked questions                                                                         | Status only   |
 | M7  | Review page (Clauses, Question, Ledger), writing answers and confirmations; `bind` and `init`                                                                        | Writer tests (one atomic replace, order and comments kept); HTTP tests on loopback; oracle tests O7                          | A person answers a question on the page and `check` then runs the new example                                      | Confirmations |
-| M8  | Event log, and the design's remaining ["could show this design wrong"](design.md#tests-that-could-show-this-design-wrong) tests                                      | Those tests                                                                                                                  | Each test in that list is mapped to a passing test or named as not covered                                         | Some          |
+| M8  | Event log, and the design's remaining ["could show this design wrong"](../design.md#tests-that-could-show-this-design-wrong) tests                                   | Those tests                                                                                                                  | Each test in that list is mapped to a passing test or named as not covered                                         | Some          |
 
 M5 is built: `search` samples through a container with a pinned Claude Code, and the adapter is untried
 against a real session. To try it, run `spec-ledger search`; it builds the sampling image and, without a
@@ -171,16 +175,17 @@ code is copied; the functions the tests check are our own and say so.
 | [Devanshjoshi2804/Sanctioned](https://github.com/Devanshjoshi2804/Sanctioned), `docs/SPEC.md`                                | a commit holding both spec and license, expected `9c39ad2` | MIT     | Long generic Markdown with code blocks (and tables, to be confirmed) |
 | [nanpuhaha/board-games](https://github.com/nanpuhaha/board-games), `05-actions.md`                                           | `45afd51`                                                  | MIT     | Non-English text                                                     |
 
-Commits and licenses come from [trial-specs.md](trial-specs.md), whose reading used a fetch tool that
-paraphrases; M0 rechecks each license at the pinned commit and reads each file for personal data. A file that
-fails either check is left out and reported. A `LICENSE` names its copyright holder; we keep it because the
-license requires it.
+Commits and licenses come from
+[trial-specs.md](https://github.com/awalsh128/spec-ledger/blob/e42b42ec02f0e8123003f11084a9576b5eda19f5/docs/trial-specs.md),
+whose reading used a fetch tool that paraphrases; M0 rechecks each license at the pinned commit and reads each
+file for personal data. A file that fails either check is left out and reported. A `LICENSE` names its
+copyright holder; we keep it because the license requires it.
 
 ## Open items the first milestones need
 
-Items from [Open until the build needs them](design.md#open-until-the-build-needs-them). The first three are
-asked on their own (Q-134 to Q-136). The rest are proposed defaults, accepted by approving this plan (Q-137)
-along with the milestone order, the oracle test lists and the fixtures.
+Items from [Open until the build needs them](../design.md#open-until-the-build-needs-them). The first three
+are asked on their own (Q-134 to Q-136). The rest are proposed defaults, accepted by approving this plan
+(Q-137) along with the milestone order, the oracle test lists and the fixtures.
 
 ### Libraries and tooling (Q-134, M0)
 

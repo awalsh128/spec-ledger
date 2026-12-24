@@ -1,6 +1,7 @@
 """Record errors: a ledger that is invalid or contradicts itself. Nothing in such a ledger passes."""
 
 from collections import Counter
+from collections.abc import Iterator
 from decimal import Decimal
 from itertools import combinations
 from typing import Any
@@ -208,30 +209,31 @@ def _read(value_type: ValueType, raw: object, where: str, errors: list[str]) -> 
     return value
 
 
-def check_places(
-    value_type: ValueType,
-    value: object,
-    where: str,
-    errors: list[str],
-) -> None:
+def check_places(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
     """Declared places apply at every depth of a list, record or optional, as bounds do (Q-191)."""
+    for part, held, place in _values_within(value_type, value, where):
+        if part.name != "decimal" or part.places is None or not isinstance(held, Decimal):
+            continue
+        if decimal_places(held) > part.places:
+            errors.append(f"{place}: more than {part.places} places")
+
+
+def _values_within(
+    value_type: ValueType, value: object, where: str
+) -> Iterator[tuple[ValueType, object, str]]:
+    """What a list, record or optional holds at every depth, each with its type and place, then the value
+    itself. A missing value is left out."""
     if value is None:
         return
     if value_type.name == "optional" and value_type.of:
-        check_places(value_type.of, value, where, errors)
+        yield from _values_within(value_type.of, value, where)
     if value_type.items and isinstance(value, list):
         for item in value:
-            check_places(value_type.items, item, where, errors)
+            yield from _values_within(value_type.items, item, where)
     if value_type.fields and isinstance(value, dict):
         for name, part in value_type.fields.items():
-            check_places(part, value.get(name), f"{where}.{name}", errors)
-    if (
-        value_type.name == "decimal"
-        and isinstance(value, Decimal)
-        and value_type.places is not None
-        and decimal_places(value) > value_type.places
-    ):
-        errors.append(f"{where}: more than {value_type.places} places")
+            yield from _values_within(part, value.get(name), f"{where}.{name}")
+    yield value_type, value, where
 
 
 def read_input(
@@ -244,28 +246,13 @@ def read_input(
     value = _read(value_type, raw, where, errors)
     # Of an unsupported type the value is as written, with nothing to compare bounds against.
     if not any(value_type.unsupported_names()):
-        _check_domain(value_type, value, where, errors)
+        # Bounds apply at every depth of a list, record or optional.
+        for part in _values_within(value_type, value, where):
+            _check_bounds(*part, errors)
     return value
 
 
-def _check_domain(
-    value_type: ValueType,
-    value: object,
-    where: str,
-    errors: list[str],
-) -> None:
-    """Bounds apply at every depth of a list, record or optional."""
-    if value is None:
-        return
-    if value_type.name == "optional" and value_type.of:
-        _check_domain(value_type.of, value, where, errors)
-    if value_type.items and isinstance(value, list):
-        for item in value:
-            _check_domain(value_type.items, item, where, errors)
-    if value_type.fields and isinstance(value, dict):
-        for name, part in value_type.fields.items():
-            _check_domain(part, value.get(name), f"{where}.{name}", errors)
-
+def _check_bounds(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
     for bound, is_minimum in ((value_type.min, True), (value_type.max, False)):
         if bound is None:
             continue

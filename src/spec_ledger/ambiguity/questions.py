@@ -21,8 +21,9 @@ from spec_ledger.spec.records import (
     RAISES,
 )
 from spec_ledger.spec.values import EMPTY_SPELLINGS, Value, ValueType
-from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
+from spec_ledger.store import changing_state, read_state
 
+SEARCHES_NAME = "searches.json"
 SEARCHED, NOT_COMPLETED = "searched", "not completed"
 
 
@@ -110,9 +111,7 @@ def store_search(
     binding = ledger.required_binding_of(
         next(c for c in ledger.clauses if c.id == clause),
     )
-    directory = state_dir(root)
-    with locked(directory):
-        stored = _load(root)
+    with changing_state(root, SEARCHES_NAME) as stored:
         key = f"{spec}::{clause}"
         kept = [question.to_dict() for question in questions]
         current = records_hash(ledger, binding)
@@ -128,10 +127,6 @@ def store_search(
             "records_hash": current,
             "questions": kept,
         }
-        replace_file(
-            directory / "searches.json",
-            json.dumps(stored, indent=1, default=str),
-        )
 
 
 def search_for(
@@ -146,7 +141,7 @@ def search_for(
     """
     ids = clauses_of_function(ledger, binding)
     found = []
-    for entry in _load(root).values():
+    for entry in read_state(root, SEARCHES_NAME).values():
         stored = _stored_search(entry)
         if stored is None or stored.spec != spec or stored.clause not in ids:
             continue
@@ -333,13 +328,3 @@ def decisions_at_stake(ledger: Ledger, changed: Collection[str]) -> list[Decisio
         for decision in ledger.decisions
         if decision.clause in changed or (decision.clause in shared and not decision.stale)
     ]
-
-
-def _load(root: Path) -> dict:
-    try:
-        found = json.loads(
-            (root / STATE_DIR / "searches.json").read_text(encoding="utf-8"),
-        )
-    except (OSError, UnicodeDecodeError, ValueError):
-        return {}
-    return found if isinstance(found, dict) else {}

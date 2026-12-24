@@ -5,7 +5,6 @@ skips and the doctor result. Nothing here accepts a clause, writes a binding or 
 those stay on the review page, one click each.
 """
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 from typing import NamedTuple
@@ -16,7 +15,7 @@ from spec_ledger.judging.failures import failures_path
 from spec_ledger.judging.judge import binding_hash
 from spec_ledger.review.proposals import proposed
 from spec_ledger.spec.ledger import LedgerError, ledger_path, load_ledger
-from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
+from spec_ledger.store import changing_state, read_state
 
 PROGRESS_NAME = "start.json"
 STEPS = ("doctor", "config", "clauses", "bindings", "examples", "check", "search")
@@ -65,11 +64,8 @@ def mark(root: Path, step: str, status: str) -> None:
         raise ValueError(f"no such status: {status}")
     if status == SKIPPED and step not in SKIPPABLE:
         raise ValueError(f"{step} cannot be skipped")
-    directory = state_dir(root)
-    with locked(directory):
-        saved = _progress(root)
+    with changing_state(root, PROGRESS_NAME) as saved:
         saved[step] = status
-        replace_file(directory / PROGRESS_NAME, json.dumps(saved))
 
 
 def files_to_commit(root: Path) -> list[str]:
@@ -89,12 +85,7 @@ def files_to_commit(root: Path) -> list[str]:
 
 
 def _progress(root: Path) -> dict[str, str]:
-    try:
-        saved = json.loads((root / STATE_DIR / PROGRESS_NAME).read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError):
-        return {}
-    if not isinstance(saved, dict):
-        return {}
+    saved = read_state(root, PROGRESS_NAME)
     return {name: status for name, status in saved.items() if name in STEPS and isinstance(status, str)}
 
 

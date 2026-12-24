@@ -1,12 +1,13 @@
 """Blocks of a spec waiting to be accepted as clauses. Only accepted ones become records."""
 
-import json
 from pathlib import Path
 
 from spec_ledger.spec.ledger import ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import append, edit_ledger, next_id
 from spec_ledger.spec.reader import ProposedClause, ensure_readable, match_reading, read_spec
-from spec_ledger.store import STATE_DIR, locked, replace_file, state_dir
+from spec_ledger.store import changing_state, read_state
+
+DISCARDED_NAME = "discarded.json"
 
 
 def proposed(root: Path, spec: str) -> list[ProposedClause]:
@@ -17,7 +18,7 @@ def proposed(root: Path, spec: str) -> list[ProposedClause]:
     clauses = load_ledger(path).clauses if path.exists() else ()
     matches = match_reading(clauses, reading)
     taken = [block for _, block in matches]
-    discarded = set(_discarded(root).get(spec, []))
+    discarded = set(read_state(root, DISCARDED_NAME).get(spec, []))
     return [block for block in reading.clauses if block not in taken and block.hash not in discarded]
 
 
@@ -51,16 +52,5 @@ def discard_proposals(root: Path, spec: str, digests: list[str]) -> None:
 
 
 def _remember(root: Path, spec: str, digests: list[str]) -> None:
-    directory = state_dir(root)
-    with locked(directory):
-        found = _discarded(root)
+    with changing_state(root, DISCARDED_NAME) as found:
         found[spec] = sorted({*found.get(spec, []), *digests})
-        replace_file(directory / "discarded.json", json.dumps(found))
-
-
-def _discarded(root: Path) -> dict:
-    try:
-        found = json.loads((root / STATE_DIR / "discarded.json").read_text(encoding="utf-8"))
-    except (OSError, UnicodeDecodeError, ValueError):
-        return {}
-    return found if isinstance(found, dict) else {}

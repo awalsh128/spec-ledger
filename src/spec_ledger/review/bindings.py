@@ -5,7 +5,6 @@ the person confirms it in `confirm.py`, and no path here writes a `confirmed` va
 import copy
 import inspect
 import re
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -15,10 +14,9 @@ from spec_ledger.config import NOT_SPECS, load_config
 from spec_ledger.kits import Kit, files_of_module, module_of, parse_call, shipped_kits
 from spec_ledger.setup import draft_binding
 from spec_ledger.signatures import DoesNotParse, functions_in
-from spec_ledger.spec.ledger import Binding, LedgerError, ledger_path, load_ledger
-from spec_ledger.spec.ledger_writer import edit_ledger
+from spec_ledger.spec.ledger import Binding, ledger_path, load_ledger
+from spec_ledger.spec.ledger_writer import edit_ledger, errors_after
 from spec_ledger.spec.reader import ensure_readable
-from spec_ledger.spec.records import record_errors
 from spec_ledger.spec.values import SCALAR_NAMES
 
 # A call in any kit's language, `module:function`. Nothing that is not a name gets into the ledger.
@@ -33,31 +31,10 @@ SUGGESTIONS = 5
 MAX_SOURCE_BYTES = 1_000_000
 WORD = re.compile(r"[a-z]{3,}")
 # Words that join a clause together and say nothing about which function it is.
-FILLER = frozenset(
-    [
-        "the",
-        "and",
-        "for",
-        "with",
-        "that",
-        "this",
-        "are",
-        "all",
-        "any",
-        "each",
-        "when",
-        "than",
-        "then",
-        "its",
-        "not",
-        "get",
-        "gets",
-        "has",
-        "have",
-        "from",
-        "into",
-    ]
-)
+FILLER = frozenset({
+    "the", "and", "for", "with", "that", "this", "are", "all", "any", "each", "when", "than", "then", "its",
+    "not", "get", "gets", "has", "have", "from", "into",
+})  # fmt: skip
 
 
 @dataclass(frozen=True)
@@ -187,7 +164,9 @@ def save_binding(root: Path, spec: str, clause: str, binding: dict) -> None:
         record = next(each for each in document["clauses"] if each["id"] == clause)
         record["binding"] = copy.deepcopy(binding)
 
-    _try_it_on_a_copy(path, read, clause, write)
+    problems = [error for error in errors_after(path, read, write) if error.startswith(f"{clause}:")]
+    if problems:
+        raise ValueError("; ".join(problems))
     edit_ledger(path, write, read)
 
 
@@ -229,20 +208,3 @@ def _check_module_is_ours(root: Path, call: str) -> None:
             if any(file.resolve().is_relative_to(base) for file in files_of_module(kit, base, module)):
                 return
     raise ValueError(f"no module {module} under the source roots")
-
-
-def _try_it_on_a_copy(path: Path, read: str, clause: str, write) -> None:
-    """Load what the write would produce, so a binding the loader or the record checks refuse never reaches
-    the ledger."""
-    with tempfile.TemporaryDirectory() as folder:
-        copy_path = Path(folder) / path.name
-        copy_path.write_text(read, encoding="utf-8")
-        try:
-            edit_ledger(copy_path, write)
-            problems = [
-                error for error in record_errors(load_ledger(copy_path)) if error.startswith(f"{clause}:")
-            ]
-        except LedgerError as error:
-            raise ValueError(str(error)) from error
-    if problems:
-        raise ValueError("; ".join(problems))

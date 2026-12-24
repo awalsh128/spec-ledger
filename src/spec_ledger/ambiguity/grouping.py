@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 from typing import Any, NamedTuple, cast
 
 from spec_ledger.spec.ledger import Binding
@@ -152,7 +153,7 @@ def simpler_values(value_type: ValueType, value: object, used: list) -> list:
                 10,
                 100,
                 1000,
-                int(value / 2),
+                int(Fraction(value) / 2),  # exact, and an int may be too large for a float
                 int(value),
                 value - 1 if value > 0 else value + 1,
             ]

@@ -2,6 +2,7 @@
 
 import datetime
 import random
+from decimal import Decimal
 
 import pytest
 
@@ -165,9 +166,41 @@ def test_check_properties_given_a_seeded_random_source_repeats_its_cases_and_see
     assert (first.batches, first.seeds) == (second.batches, second.seeds)
 
 
-# The shrink cap at three points. Over the whole domain 0..3 only 3 is wrong, so shrinking has two
-# simpler values to try, 0 and 1, after the two orders and the repeat alone.
-@pytest.mark.parametrize(("cap", "tried"), [(1, 1), (2, 2), (3, 2)], ids=["below", "at", "above"])
+HUGE = 10**400  # larger than a float can hold
+
+
+@pytest.mark.parametrize(
+    ("declared", "wrong", "shown"),
+    [
+        pytest.param("{ type: int, min: 0, max: 10000 }", lambda n: n > 100, 500, id="int"),
+        pytest.param("{ type: int }", lambda n: n % 2, 1, id="odd-int"),
+        pytest.param(
+            "{ type: decimal, places: 2, min: 0, max: 10000 }", lambda n: n > 100, Decimal(500), id="decimal"
+        ),
+        pytest.param(
+            "{ type: list, items: { type: int, min: 0, max: 9 } }", lambda n: 7 in n, [7], id="list"
+        ),
+        pytest.param("{ type: date }", lambda n: n.year > 2020, datetime.date(2069, 1, 1), id="date"),
+        pytest.param("{ type: optional, of: { type: int } }", lambda n: True, None, id="optional"),
+        pytest.param("{ type: enum, values: [a, b, c] }", lambda n: n != "a", "b", id="enum"),
+        pytest.param("{ type: bool }", lambda n: True, False, id="bool"),
+        pytest.param("{ type: str }", lambda n: True, "", id="str"),
+        pytest.param(f"{{ type: int, min: {HUGE} }}", lambda n: True, HUGE, id="int-past-a-float"),
+    ],
+)
+def test_check_properties_shows_a_simple_input_that_still_fails(make_ledger, declared, wrong, shown):
+    binding = BINDING.replace("{ type: int, min: 0, max: 1000000 }", declared)
+    ledger = make_ledger(binding=binding, examples=f"  []\n{invariant('out == 0')}")
+
+    found = check_properties(ledger, "c1", FunctionRunner(lambda n: int(wrong(n))), seed=1)
+
+    assert found.result == "fail"
+    assert found.invariants[0].failing_case == {"n": shown}
+
+
+# The shrink cap at three points. Over the whole domain 0..3 only 3 is wrong, so shrinking has three
+# simpler values to try, 0, 1 and 2, after the two orders and the repeat alone.
+@pytest.mark.parametrize(("cap", "tried"), [(2, 2), (3, 3), (4, 3)], ids=["below", "at", "above"])
 def test_check_properties_shrinks_with_no_more_than_the_runs_allowed(make_ledger, cap, tried):
     ledger = make_ledger(binding=BINDING.replace("max: 1000000", "max: 3"), examples=f"  []\n{INVARIANT}")
     runner = FunctionRunner(lambda n: n * 2 + (n >= 3))

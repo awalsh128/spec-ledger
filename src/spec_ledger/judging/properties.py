@@ -4,6 +4,7 @@ import random
 from dataclasses import dataclass
 from typing import NamedTuple
 
+from spec_ledger.ambiguity.grouping import simpler_values
 from spec_ledger.judging.compare import encode
 from spec_ledger.judging.generator import generate_cases, list_domain, to_written
 from spec_ledger.judging.judge import (
@@ -314,39 +315,13 @@ def _shrink_input(
 ) -> tuple[dict, _Tried]:
     """The first simpler value of one input that still fails, within the runs allowed."""
     runs = 0
-    for simpler in _simpler(case[name]):
-        if runs >= allowed or not _allowed(value_type, simpler):
-            continue
+    for simpler in simpler_values(value_type, case[name], used=[])[:allowed]:
         runs += 1
         candidate = {**case, name: simpler}
         outcome = session.run([candidate])[0]
         if judge_case(invariant, candidate, outcome)[0] == FAIL:
             return candidate, _Tried(runs, True)
     return case, _Tried(runs, False)
-
-
-def _simpler(value: object) -> list:
-    match value:
-        case bool():
-            return []
-        case int():
-            half = value // 2 if value > 0 else -(-value // 2)
-            return [each for each in (0, half) if abs(each) < abs(value)]
-        case str() | list():
-            shorter = (value[:0], value[: len(value) // 2], value[:-1])
-            return [each for each in shorter if len(each) < len(value)]
-        case _:
-            return []
-
-
-def _allowed(value_type, value: object) -> bool:
-    """Still inside the binding's domain."""
-    if value_type.name == "enum":
-        return value in value_type.values
-    if value_type.name != "int":
-        return True
-    low, high = value_type.bounds()
-    return (low is None or low <= value) and (high is None or value <= high)
 
 
 def replays_clean(

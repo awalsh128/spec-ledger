@@ -1,4 +1,4 @@
-"""Q-311, proposed for the oracle: what `report` and `check` say and exit with when nothing could run.
+"""What `report` and `check` say and exit with when nothing could run.
 
 Two gaps, each found by running the tool on a project that already had specs and code:
 

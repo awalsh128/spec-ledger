@@ -82,6 +82,7 @@ class DockerRunner:
         self.source_modules: tuple[str, ...] = ()
         self._image: str | None = None
         self._image_failure: CannotStart | None = None
+        self._environment: str | CannotStart | None = None
 
     @property
     def base_image(self) -> str:
@@ -164,8 +165,19 @@ class DockerRunner:
     def environment_hash(self) -> str:
         """The image identifier, which also fixes its language tools and installed packages, and the limits.
 
-        A pass under one set of limits says nothing about another (Q-149).
+        A pass under one set of limits says nothing about another (Q-149). Docker is asked once, because one
+        runner uses one image throughout. A failure is remembered too.
         """
+        if self._environment is None:
+            try:
+                self._environment = self._read_environment()
+            except CannotStart as error:
+                self._environment = error
+        if isinstance(self._environment, CannotStart):
+            raise self._environment
+        return self._environment
+
+    def _read_environment(self) -> str:
         found = _inspect_image(self._built_image())
         if found.returncode != 0:
             raise CannotStart(

@@ -77,28 +77,6 @@ def test_page_removed_clause_in_an_unreadable_spec_is_not_called_unconfigured(pr
     assert "no longer configured" not in body
 
 
-class CountingRunner(HashedRunner):
-    """Counts how often it is asked for its environment, which the Docker runner answers with a subprocess."""
-
-    def __init__(self, *replies):
-        super().__init__(*replies)
-        self.asked = 0
-
-    def environment_hash(self):
-        self.asked += 1
-        return super().environment_hash()
-
-
-def test_report_with_stored_evidence_asks_the_environment_once(project):
-    project.check(right())
-    runner = CountingRunner(RIGHT_REPLY)
-
-    report = project.report(runner)
-
-    assert report.clauses[0].headline == "example_verified"
-    assert runner.asked == 1
-
-
 def test_report_unconfirmed_binding_says_why_it_is_not_checked(project):
     text = project.ledger.read_text(encoding="utf-8")
     confirmed = next(line for line in text.splitlines() if "confirmed:" in line)

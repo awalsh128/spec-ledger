@@ -288,7 +288,9 @@ files a retried image build gets before `build`) and `retry_note` (what the pers
 built from). `async_functions` makes drafting read async functions, for a kit whose adapter awaits them
 (Python). The C++ kit adds `build_file` (the file that must be in the project's top folder for
 `dependency_files` and `build` to apply) and `tools` (a command run in the image build before any project file
-is copied in). Every kit may set `label` (the language as `doctor` names it; the kit's `name` without one) and
+is copied in). `module_separator` is what separates the parts of a module name in a binding (`.` unless the
+kit says otherwise; `/` for C++ and Go), and `not_modules` lists patterns of source files that no binding can
+name (Go). Every kit may set `label` (the language as `doctor` names it; the kit's `name` without one) and
 `project_files` (files that mark the kit as used before the project has sources, such as `go.mod`). A
 `dependency_files` pattern that starts with `**/` applies in every folder except installed packages and
 generated build folders.
@@ -439,7 +441,7 @@ toolchain is missing; CI does not.
 
 **Add a language kit.**
 
-1. Create `src/spec_ledger/kits/<name>/kit.toml` with the six required fields, as in `kits/python/kit.toml`.
+1. Create `src/spec_ledger/kits/<name>/kit.toml` with the four required fields, as in `kits/python/kit.toml`.
    To support `bind` drafts and suggestions, also add a tree-sitter query (`signatures`) and the grammar
    package that runs it (`grammar`), as the Python kit does with `signatures.scm`.
 2. Write an adapter that is standard library only and speaks the wire in section 4. Start from

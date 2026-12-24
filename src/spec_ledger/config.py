@@ -1,8 +1,10 @@
 """The configuration file: which specs to read and where the code they describe lives."""
 
+import logging
 import os
 from collections.abc import Iterator
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 from dataclasses_json import DataClassJsonMixin
@@ -11,6 +13,7 @@ from ruamel.yaml import YAML, YAMLError
 CONFIG_NAME = "spec-ledger.yaml"
 # A broad pattern would otherwise pick up installed packages and the tool's own files.
 NOT_SPECS = (".git", ".venv", "node_modules", ".spec-ledger")
+log = logging.getLogger(__name__)
 
 
 class ConfigError(Exception):
@@ -126,10 +129,21 @@ def _expand(root: Path, entries: tuple[str, ...], config_path: Path) -> tuple[st
 
 
 def walk_project(root: Path, suffix: str = "") -> Iterator[Path]:
-    """Every file under the folder whose name ends with `suffix`, never entering the folders specs skip."""
-    for folder, subfolders, names in os.walk(root):
+    """Every file under the folder whose name ends with `suffix`, never entering the folders specs skip. A
+    folder that cannot be listed is skipped with a warning."""
+    for folder, subfolders, names in os.walk(root, onerror=_warn_skipped):
         subfolders[:] = [name for name in subfolders if name not in NOT_SPECS]
         yield from (Path(folder, name) for name in names if name.endswith(suffix))
+
+
+def _warn_skipped(error: OSError) -> None:
+    _warn_once(os.path.realpath(error.filename), error.strerror)
+
+
+@cache
+def _warn_once(folder: str, reason: str) -> None:
+    """Cached so that a command that walks the project several times names the folder once."""
+    log.warning("Skipped a folder that cannot be read: %s: %s", folder, reason)
 
 
 def spec_files(root: Path, entry: str) -> list[str]:

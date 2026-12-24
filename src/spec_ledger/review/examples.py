@@ -15,8 +15,7 @@ from spec_ledger.runners.runner import Runner
 from spec_ledger.spec.ledger import Binding, Ledger, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import append, edit_ledger, errors_after, ledger_copy, next_id
 from spec_ledger.spec.reader import ensure_readable
-from spec_ledger.spec.records import RAISES, record_errors
-from spec_ledger.spec.values import ValueType
+from spec_ledger.spec.records import RAISES, input_errors, record_errors
 
 NOT_RUN = "not_run"
 ERROR = "error"
@@ -126,18 +125,9 @@ def _check_given(binding: Binding, given: Mapping[str, str]) -> None:
     if given.keys() != binding.inputs.keys():
         raise ValueError(f"give exactly these inputs: {', '.join(binding.inputs)}")
     for name, value_type in binding.inputs.items():
-        _check_in_domain(f"input {name}", value_type, given[name])
-
-
-def _check_in_domain(where: str, value_type: ValueType, text: str) -> None:
-    try:
-        value = value_type.parse(text)
-        low, high = value_type.bounds()
-        outside = (low is not None and value < low) or (high is not None and value > high)  # type: ignore[operator]
-    except (ValueError, TypeError) as error:
-        raise ValueError(f"{where}: {error}") from error
-    if outside:
-        raise ValueError(f"{where}: {text} is outside {value_type.described()}")
+        errors = input_errors(value_type, given[name], f"input {name}")
+        if errors:
+            raise ValueError("; ".join(errors))
 
 
 def _check_expect(binding: Binding, expect: Mapping[str, str]) -> None:

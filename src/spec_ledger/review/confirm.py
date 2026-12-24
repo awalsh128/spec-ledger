@@ -12,8 +12,7 @@ from spec_ledger.spec.ledger import Binding, Ledger, ledger_path, load_ledger
 from spec_ledger.spec.ledger_writer import edit_ledger
 from spec_ledger.spec.moves import stray_failures_target
 from spec_ledger.spec.reader import SOURCE_CHANGED, ensure_readable, match_clauses
-from spec_ledger.spec.records import record_errors
-from spec_ledger.spec.values import ValueType
+from spec_ledger.spec.records import input_errors, record_errors
 
 
 def confirm_removed_check(root: Path, spec: str, clause: str, name: str) -> None:
@@ -188,15 +187,4 @@ def _trimmed(sequences: list, binding: Binding) -> list:
 def _fits(case: dict, binding: Binding) -> bool:
     if case.keys() != binding.inputs.keys():
         return False
-    return all(_within_domain(value_type, case[name]) for name, value_type in binding.inputs.items())
-
-
-def _within_domain(value_type: ValueType, written: object) -> bool:
-    try:
-        value = value_type.parse(written)
-        if value is None:
-            return True
-        low, high = value_type.bounds()
-        return not (low is not None and value < low) and not (high is not None and value > high)
-    except (ValueError, ArithmeticError, TypeError):
-        return False
+    return not any(input_errors(each, case[name], name) for name, each in binding.inputs.items())

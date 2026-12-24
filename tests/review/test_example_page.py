@@ -5,7 +5,7 @@ import re
 
 import pytest
 
-from shipping_project import ledger_of
+from shipping_project import declare_total, ledger_of
 from spec_ledger.review.examples import SubmitOnce, add_example, example_form
 from spec_ledger.spec.ledger import LedgerError, ledger_path
 from support import right
@@ -59,6 +59,30 @@ def test_page_example_value_longer_than_the_limit_is_refused(page, project):
     )
 
     assert status == 400 and "longer than 1000" in body
+
+
+@pytest.mark.parametrize(
+    ("declared", "typed", "said"),
+    [
+        pytest.param("{ type: int, max: 1000 }", "1001", "input total: above the maximum 1000", id="maximum"),
+        pytest.param("{ type: int, min: 0 }", "-1", "input total: below the minimum 0", id="minimum"),
+        pytest.param("{ type: decimal, places: 2 }", "1.255", "more than 2 places", id="places"),
+        pytest.param("{ type: int }", "1.5", "input total: not a whole number: '1.5'", id="not-of-the-type"),
+        pytest.param("{ type: set }", "1", "input total: unsupported type: set", id="unsupported-type"),
+        pytest.param(
+            "{ type: int, max: lots }", "1", "input total: not a whole number: 'lots'", id="bad-limit"
+        ),
+    ],
+)
+def test_add_example_input_that_does_not_fit_is_refused_and_nothing_is_written(
+    project, declared, typed, said
+):
+    declare_total(project, declared)
+
+    with pytest.raises(ValueError, match=re.escape(said)):
+        add_example(project, "shipping.md", "c1", {"total": typed}, {"fee": "0"}, right())
+
+    assert ledger_of(project).examples == ()
 
 
 def test_add_example_when_the_check_breaks_after_the_write_says_the_example_is_saved(project, monkeypatch):

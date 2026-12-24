@@ -6,10 +6,12 @@ import pytest
 
 from shipping_project import (
     CHANGED,
+    declare_total,
     file_dismissal_under_a_second_clause_of_the_function,
     ledger_of,
     questions_of,
 )
+from spec_ledger.judging.failures import PROPERTY, Failure, failures_path, load_failures, update_failures
 from spec_ledger.review.answers import Answer, answer_question
 from spec_ledger.review.confirm import confirm_binding, confirm_text
 
@@ -17,6 +19,52 @@ from spec_ledger.review.confirm import confirm_binding, confirm_text
 def test_confirm_binding_other_than_the_one_shown_is_refused(project):
     with pytest.raises(ValueError, match="shown"):
         confirm_binding(project, "shipping.md", "c1", seen="another")
+
+
+@pytest.mark.parametrize(
+    ("declared", "fits", "does_not_fit"),
+    [
+        pytest.param("{ type: int, max: 10 }", "10", "11", id="number"),
+        pytest.param("{ type: list, items: { type: int, max: 10 } }", ["10"], ["1", "11"], id="list"),
+        pytest.param(
+            "{ type: record, fields: { n: { type: int, min: 0 } } }", {"n": "0"}, {"n": "-1"}, id="record"
+        ),
+        pytest.param("{ type: optional, of: { type: int, max: 10 } }", "null", "11", id="optional"),
+        pytest.param("{ type: decimal, places: 2 }", "1.25", "1.255", id="places"),
+        pytest.param("{ type: int }", "1", "1.5", id="not-of-the-type"),
+    ],
+)
+def test_confirm_binding_drops_stored_inputs_that_break_a_limit_at_any_depth(
+    project, declared, fits, does_not_fit
+):
+    declare_total(project, declared)
+    store_failing_inputs(project, fits, does_not_fit)
+
+    confirm_binding(project, "shipping.md", "c1")
+
+    (entry,) = load_failures(failures_path(project, "shipping.md"))
+    assert [case["total"] for case in entry.replay["i1"][0]["cases"]] == [fits]
+
+
+def store_failing_inputs(project, *values):
+    """A recorded failure of the invariant i1, seen with each of `values` as the total."""
+    failure = Failure(
+        clause="c1",
+        kind=PROPERTY,
+        result="fail",
+        failed=("i1",),
+        deleted=(),
+        flaky=(),
+        detail="",
+        binding_hash="",
+        code_hash="",
+        check_hash="",
+        env_hash="",
+        oracle_version="",
+        recorded_at="2026-01-01T00:00:00+00:00",
+        replay={"i1": [{"seeds": {"random": 1, "hash": 1}, "cases": [{"total": each} for each in values]}]},
+    )
+    update_failures(failures_path(project, "shipping.md"), lambda entries: (failure,))
 
 
 @pytest.mark.parametrize("keep", [(), ("d1",)], ids=["unticked", "ticked"])

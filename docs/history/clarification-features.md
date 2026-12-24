@@ -1,7 +1,10 @@
 # Clarification features in Spec Kit and Kiro
 
+> [!NOTE] Research from 2026-11-28, kept as the source of claims in the proposal and the design. Both tools
+> may have changed since.
+
 Date: 2026-11-28. Track: product. This answers one question from the
-[design's work before the build](design.md#before-the-build): what do GitHub Spec Kit and Kiro do today to
+[design's work before the build](../design.md#before-the-build): what do GitHub Spec Kit and Kiro do today to
 find and resolve ambiguity in a spec? It decides nothing.
 
 ## How to read this
@@ -389,8 +392,8 @@ The sentence reads: "none of them keeps a per-clause trust record or a durable l
 ## What this means for the comparison baseline
 
 Everything in this section is a recommendation or inference, written before the choice. The owner has since
-chosen the plain prompt in place of prose review (Q-98, [design](design.md#comparison-with-a-plain-prompt)),
-after the side-by-side run (Q-59).
+chosen the plain prompt in place of prose review (Q-98,
+[design](../design.md#comparison-with-a-plain-prompt)), after the side-by-side run (Q-59).
 
 | Option                                | For [I]                                                                                                                                                                                            | Against [I]                                                                                                                                                                                                         |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

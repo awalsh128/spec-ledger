@@ -1,9 +1,10 @@
 # Developer guide
 
 For a developer about to change the code. It describes how the code works on `main`, read from the source.
-Design history is in [docs/design.md](design.md) and the proposal in [docs/proposal.md](proposal.md); where
-today's code differs from the design, this guide says so. Rules for agents are in [AGENTS.md](../AGENTS.md).
-How a person uses the tool is in the [user guide](user-guide.md).
+Design history is in [docs/design.md](design.md) and the proposal in
+[docs/history/proposal.md](history/proposal.md); where today's code differs from the design, this guide says
+so. Rules for agents are in [AGENTS.md](../AGENTS.md). How a person uses the tool is in the
+[user guide](user-guide.md).
 
 ## 1. Overview
 

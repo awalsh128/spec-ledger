@@ -41,10 +41,10 @@ Replace `<commit>` with a full commit hash of this repository. This repository's
 2. Runs `spec-ledger check`, then `spec-ledger report --fresh --json`, so evidence committed to a branch cannot
    count as a pass.
 3. Adds an error on the spec line of each `failing` clause, and a warning on each `source changed`
-   or `orphaned` clause. A
-   step shows at most 10 of each; when there are more, all are also reported as a check run, which needs
-   `checks: write`.
-4. Writes a job summary: the code hash, the count of clauses by status, and every clause that is not verified.
+   or `orphaned` clause. A step shows at most 10 of each; when there are more, all are also reported as a
+   check run, which needs `checks: write`.
+4. Writes a job summary: the hash of the code checked (one for each language), the count of clauses by status,
+   and every clause that is not verified.
 5. Adds an error and a summary line for each other reason that `report` fails: a record that cannot be read, or
    a removed clause awaiting confirmation.
 6. Fails when `check` fails, or when Spec Ledger cannot be installed or its report read.

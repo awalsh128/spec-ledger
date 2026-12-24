@@ -815,7 +815,7 @@ What to know before you gate on it:
 ## 🚧 Limits
 
 - 🌱 **Early, pre-release.** It has had no external users and has not passed Phase 1 of its
-  [roadmap](proposal.md).
+  [roadmap](history/proposal.md).
 - 🐳 **Docker only.** Other container engines are not supported.
 - 🌐 **Six languages, and a closed set of value types**, each [with its limits](#what-can-be-bound).
 - 📚 **One block of a spec is one clause.** A rule in a table, two rules in a sentence and a rule across
@@ -823,8 +823,8 @@ What to know before you gate on it:
 - ✍️ **No editor for invariants.** You write them in the ledger file. The page can
   [add an example](#add-an-example-on-the-page), but changing or removing one means editing the file.
 - 🔍 **A search finds only what the sampled candidates disagree on.** When they all agree, no question is
-  raised, and the clause can still read verified. The [trial results](side-by-side-results.md) show such
-  agreement.
+  raised, and the clause can still read verified. The [trial results](history/side-by-side-results.md) show
+  such agreement.
 - 👤 **Authorship is not established.** A decision, a `confirmed` hash and a ledger edit can be written by a
   person or an agent with a shell, and the tool cannot tell. Read the diff of every ledger change; the
   `[records not committed]` flag is the only mark.

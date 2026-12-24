@@ -252,6 +252,17 @@ def read_input(
     return value
 
 
+def input_errors(value_type: ValueType, raw: object, where: str) -> list[str]:
+    """Why an example cannot be written with this value. Unlike `read_input`, it also refuses an unsupported
+    type and a limit that cannot be read, because the example could not be checked."""
+    errors = [f"{where}: unsupported type: {name}" for name in value_type.unsupported_names()]
+    errors.extend(
+        f"{where}: the binding's limit cannot be read: {error}" for error in _bound_errors(value_type)
+    )
+    read_input(value_type, raw, where, errors)
+    return errors
+
+
 def _check_bounds(value_type: ValueType, value: object, where: str, errors: list[str]) -> None:
     for bound, is_minimum in ((value_type.min, True), (value_type.max, False)):
         if bound is None:

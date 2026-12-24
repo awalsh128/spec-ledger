@@ -13,7 +13,8 @@ from typing import Any
 
 from ruamel.yaml import YAML, YAMLError
 
-from spec_ledger.spec.ledger import FORMAT_VERSION, LedgerError, load_ledger
+from spec_ledger.judging.failures import failures_path, load_failures
+from spec_ledger.spec.ledger import FORMAT_VERSION, Ledger, LedgerError, load_ledger
 from spec_ledger.store import locked, replace_file
 
 
@@ -89,6 +90,20 @@ def append(document: dict, section: str, record: dict) -> None:
     if section not in document:
         document[section] = []
     document[section].append(copy.deepcopy(record))
+
+
+def next_id(prefix: str, root: Path, spec: str, ledger: Ledger | None) -> str:
+    """The id for a new record: `prefix` and one more than the highest number in use. In use is every record's
+    id, every clause a record names, and every name a recorded failure holds, so none of those is given again.
+    Raises FailuresError when the failures file cannot be read."""
+    used = set()
+    if ledger:
+        named = (*ledger.examples, *ledger.invariants, *ledger.decisions)
+        used = {record.id for record in (*ledger.clauses, *named)} | {record.clause for record in named}
+    for entry in load_failures(failures_path(root, spec)):
+        used |= {entry.clause, *entry.failed, *entry.deleted}
+    numbers = [each.removeprefix(prefix) for each in used if each.startswith(prefix)]
+    return f"{prefix}{max((int(number) for number in numbers if number.isdecimal()), default=0) + 1}"
 
 
 def _as_it_was(before: str, after: str) -> str:

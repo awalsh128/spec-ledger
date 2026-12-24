@@ -11,11 +11,10 @@ from pathlib import Path
 from typing import NamedTuple
 
 from spec_ledger.judging.checks import check_project
-from spec_ledger.judging.failures import FailuresError, failures_path, load_failures
 from spec_ledger.judging.judge import FAIL, PASS
 from spec_ledger.runners.runner import Runner
 from spec_ledger.spec.ledger import Binding, Ledger, LedgerError, ledger_path, load_ledger
-from spec_ledger.spec.ledger_writer import append, edit_ledger
+from spec_ledger.spec.ledger_writer import append, edit_ledger, next_id
 from spec_ledger.spec.reader import ensure_readable
 from spec_ledger.spec.records import RAISES, record_errors
 from spec_ledger.spec.values import ValueType
@@ -78,7 +77,7 @@ def add_example(
     _check_expect(binding, expect)
     path = ledger_path(root, spec)
     read = path.read_text(encoding="utf-8")
-    example_id = _new_id(root, spec, ledger)
+    example_id = next_id("e", root, spec, ledger)
     record = {
         "id": example_id,
         "clause": clause,
@@ -159,22 +158,6 @@ def _check_expect(binding: Binding, expect: Mapping[str, str]) -> None:
             value_type.parse(expect[name])
         except ValueError as error:
             raise ValueError(f"expected {name}: {error}") from error
-
-
-def _new_id(root: Path, spec: str, ledger: Ledger) -> str:
-    """Never an id a record has, or a recorded failure has named."""
-    used = {
-        record.id for record in (*ledger.clauses, *ledger.examples, *ledger.invariants, *ledger.decisions)
-    }
-    try:
-        for entry in load_failures(failures_path(root, spec)):
-            used |= {entry.clause, *entry.failed, *entry.deleted}
-    except FailuresError:
-        pass
-    number = 1
-    while f"e{number}" in used:
-        number += 1
-    return f"e{number}"
 
 
 def _refuse_new_record_errors(path: Path, read: str, write) -> None:

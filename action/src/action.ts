@@ -2,10 +2,10 @@
 
 import { posix, relative, resolve, sep } from "node:path";
 import type { ActionsLogger, CheckRunTransport } from "@awalsh128/winston-github-actions";
-import { FAILING, type ClauseEntry, parseReport, type Report, SOURCE_CHANGED } from "./report.js";
+import { FAILING, type ClauseEntry, ORPHANED, parseReport, type Report, SOURCE_CHANGED } from "./report.js";
 import { summarize } from "./summary.js";
 
-/** Workflow commands show at most this many error and warning annotations per step. */
+/** Workflow commands show at most this many error annotations, and as many warnings, per step. */
 export const WORKFLOW_ANNOTATION_LIMIT = 10;
 
 /** Validated inputs of the action. Field names are camelCase versions of the `action.yml` inputs. */
@@ -74,13 +74,14 @@ export interface ActionResult {
 const ANNOTATION_LEVELS: ReadonlyMap<string, Annotation["level"]> = new Map([
   [FAILING, "error"],
   [SOURCE_CHANGED, "warn"],
+  [ORPHANED, "warn"],
 ]);
 
 /** A located annotation, before it is logged. */
 interface Annotation {
   readonly level: "error" | "warn";
   readonly path: string;
-  readonly line: number | undefined;
+  readonly line: number;
   readonly message: string;
 }
 
@@ -93,7 +94,7 @@ export class ActionRunner {
 
   /**
    * Installs spec-ledger, runs `check` and then `report --fresh --json`, annotates the spec lines of failing and
-   * changed clauses, and builds the job summary.
+   * changed or orphaned clauses, and builds the job summary.
    *
    * @throws Error when spec-ledger cannot be installed or its report cannot be read.
    */
@@ -200,7 +201,7 @@ export class ActionRunner {
     return { report, problems };
   }
 
-  /** An error for each failing clause and a warning for each clause whose spec text changed. */
+  /** An error for each failing clause and a warning for each clause whose spec text changed or is gone. */
   private annotations(report: Report, project: string): Annotation[] {
     const annotations: Annotation[] = [];
     for (const clause of report.clauses) {
@@ -209,7 +210,7 @@ export class ActionRunner {
         continue;
       }
       const path = this.workspacePath(project, clause.spec);
-      annotations.push({ level, path, line: clause.line, message: annotationMessage(clause) });
+      annotations.push({ level, path, line: clause.line ?? 1, message: annotationMessage(clause) });
     }
     return annotations;
   }
@@ -217,10 +218,9 @@ export class ActionRunner {
   /** Logs the annotations, through a check run as well when there are more than the workflow shows. */
   private async annotate(annotations: readonly Annotation[]): Promise<void> {
     const { logger, openCheckRun } = this.dependencies;
-    const checkRun =
-      annotations.length > WORKFLOW_ANNOTATION_LIMIT && openCheckRun !== undefined
-        ? openCheckRun()
-        : undefined;
+    const errors = annotations.filter((annotation) => annotation.level === "error").length;
+    const mostOfOneLevel = Math.max(errors, annotations.length - errors);
+    const checkRun = mostOfOneLevel > WORKFLOW_ANNOTATION_LIMIT ? openCheckRun?.() : undefined;
     if (checkRun !== undefined) {
       // The rule misreads winston-transport's class declaration; CheckRunTransport extends TransportStream.
       // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment

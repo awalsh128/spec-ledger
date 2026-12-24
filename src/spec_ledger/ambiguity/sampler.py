@@ -1,9 +1,11 @@
 """The boundary to the model: the prompt that goes out and the sample that comes back."""
 
 import json
-import re
 from dataclasses import dataclass
 from typing import Protocol
+
+from markdown_it import MarkdownIt
+from markdown_it.token import Token
 
 from spec_ledger.kits import parse_call
 from spec_ledger.spec.ledger import Binding, Ledger
@@ -24,7 +26,6 @@ PYTHON_TYPES = {
     "datetime": "datetime.datetime",
     "record": "dict",
 }
-FENCE = re.compile(r"^```[a-zA-Z0-9]*\n(.*?)^```", re.MULTILINE | re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -97,9 +98,17 @@ def candidate_name(binding: Binding) -> str:
 
 
 def extract_code(text: str) -> str | None:
-    """The one fenced block. None when there is none, or more than one to choose between."""
-    blocks = FENCE.findall(text)
-    return blocks[0] if len(blocks) == 1 else None
+    """The one fenced block. None when there is none, more than one to choose between, or one the reply was
+    cut off in."""
+    blocks = [token for token in MarkdownIt().parse(f"{text}\n") if token.type == "fence"]
+    return blocks[0].content if len(blocks) == 1 and _is_closed(blocks[0]) else None
+
+
+def _is_closed(fence: Token) -> bool:
+    """Whether the block has its closing line, which Markdown does not need."""
+    assert fence.map is not None  # the parser gives every block its lines
+    first, end = fence.map
+    return end - first == fence.content.count("\n") + 2
 
 
 def _python_type(value_type: ValueType) -> str:

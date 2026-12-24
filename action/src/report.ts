@@ -34,6 +34,8 @@ export const VERIFIED_STATUSES: ReadonlySet<string> = new Set(["example_verified
 export const FAILING = "failing";
 /** The status of a clause whose spec text changed since it was checked. */
 export const SOURCE_CHANGED = "source_changed";
+/** The status of a clause whose text is gone from the spec. */
+export const ORPHANED = "orphaned";
 
 /**
  * Parses the output of `spec-ledger report --json`.

@@ -157,6 +157,34 @@ describe("ActionRunner.run", () => {
     );
   });
 
+  it("annotates a clause whose text is gone from the spec as a warning on the first line", async () => {
+    const clause = {
+      spec: "pricing.md",
+      clause: "c1",
+      line: null,
+      status: "orphaned",
+      reason: "not checked",
+    };
+    const stdout = JSON.stringify({
+      code_hash: null,
+      counts: { orphaned: 1 },
+      clauses: [clause],
+      removed: [],
+      errors: [],
+    });
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 0, stdout, stderr: "" },
+    });
+
+    const { calls } = await run(commands);
+
+    expect(calls).toContainEqual({
+      kind: "warning",
+      message: "c1: orphaned: not checked",
+      properties: { file: "project/pricing.md", startLine: 1 },
+    });
+  });
+
   it("annotates neither verified nor unchecked clauses", async () => {
     const { calls } = await run(commandsWith());
 
@@ -307,6 +335,31 @@ describe("ActionRunner.run", () => {
     await run(commands, { octokit });
 
     expect(octokit.annotations).toBe(reported);
+  });
+
+  it("opens no check run for 8 errors and 5 warnings, which a step shows in full", async () => {
+    const octokit = fakeOctokit();
+    const clauses = Array.from({ length: 13 }, (_, index) => ({
+      spec: "pricing.md",
+      clause: `c${String(index)}`,
+      line: index + 1,
+      status: index < 8 ? "failing" : "source_changed",
+      reason: "recorded fail",
+    }));
+    const stdout = JSON.stringify({
+      code_hash: null,
+      counts: { failing: 8, source_changed: 5 },
+      clauses,
+      removed: [],
+      errors: [],
+    });
+    const commands = commandsWith({
+      "spec-ledger report --fresh --json": { exitCode: 1, stdout, stderr: "" },
+    });
+
+    await run(commands, { octokit });
+
+    expect(octokit.annotations).toBe(0);
   });
 
   it("warns and carries on when the check run cannot be created", async () => {

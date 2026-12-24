@@ -125,7 +125,7 @@ Which commands call which modules:
 | `init`, `bind` | `setup`, `signatures`, `detect`, `config`                                                                     |
 | `doctor`       | `doctor`                                                                                                      |
 | `start`        | `doctor`, `detect`, `setup`, `start`, then `review/server` or `judging/checks` for `--yes`                    |
-| `check`        | `judging/checks` (judge, properties, evidence, failures), then `judging/report` with `ran_checks`             |
+| `check`        | `judging/checks` (judge, properties, evidence, failures), then `judging/report` with the failed image builds  |
 | `report`       | `judging/report`, which reads evidence, failures and the spec; `--fresh` runs `checks` first                  |
 | `search`       | `ambiguity/search` through `ambiguity/agents` and `sampling_container`, and `probes`, `grouping`, `questions` |
 | `sign-in`      | `ambiguity/agents`, `ambiguity/sampling_container`                                                            |

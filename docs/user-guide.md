@@ -791,17 +791,17 @@ In any other CI, run `spec-ledger check`.
 What to know before you gate on it:
 
 - 🐳 **Docker down fails the run.** With the Docker daemon unreachable (tested with `DOCKER_HOST` set to a
-  missing socket), `check` and `report` print `cannot run checks: ...`, show each clause as `unchecked`, and
-  exit 1, so a gate on either command's exit code does not pass without having checked anything. `check` and
-  `report --fresh` also exit 1, naming the language, when the daemon answers but the image of a language with
-  something to check cannot be built (tested with a `docker` whose build fails). The image of a language that
-  no clause needs is not asked for. A plain `report` only asks the daemon and never builds the image: it looks
-  up the image `check` built for the current dependency files, and when there is none a clause with stored
-  evidence reads
-  `cannot confirm it is current: no check image is built for the current dependency files; run check`. So in
-  that case it still exits 0 with the clauses `unchecked`; a recorded failure still reads `failing` and
-  exits 1. Gate on `check` or `report --fresh`, not on a plain `report`. A project where no clause has a
-  confirmed, runnable binding and something to run needs no Docker and is unaffected.
+  missing socket), `check` and `report` print one `cannot run checks: ...` line, show each clause as
+  `unchecked`, and exit 1, so a gate on either command's exit code does not pass without having checked
+  anything. `check` and `report --fresh` also exit 1 when the daemon answers but the image of a language with
+  something to check cannot be built (tested with a `docker` whose build fails). They print one line for each
+  such language, and name it unless Python is the only one with something to check. The image of a language
+  that no clause needs is not asked for. A plain `report` only asks the daemon and never builds the image: it
+  looks up the image `check` built for the current dependency files, and when there is none a clause with
+  stored evidence says that it cannot be confirmed as current and that you should run `check`. So in that case
+  it still exits 0 with the clauses `unchecked`; a recorded failure still reads `failing` and exits 1. Gate on
+  `check` or `report --fresh`, not on a plain `report`. A project where no clause has a confirmed, runnable
+  binding and something to run needs no Docker and is unaffected.
 - 📭 **A project with no ledgers exits 0.** `report` prints an unchecked line for each spec with no ledger, or
   a ledger with no accepted clause, and exits 0, so a gate on `report` passes with nothing checked. Use
   `check --strict`, which exits 1 when there is no clause to check.

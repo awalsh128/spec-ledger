@@ -336,11 +336,12 @@ class CheckRun:
 def _run_checks(project: Path, runner: Runner | None) -> CheckRun | None:
     """Run and log the checks. None when they could not start, after printing why."""
     try:
-        checks = check_project(project, runner)
+        failed_builds: dict[str, CannotStart] = {}
+        checks = check_project(project, runner, failed_builds=failed_builds)
         for check in checks:
             origin = command_origin()
             log_event(project, "check", origin, spec=check.spec, clause=check.clause, result=check.result)
-        return CheckRun(checks, report_project(project, runner, ran_checks=True))
+        return CheckRun(checks, report_project(project, runner, failed_builds=failed_builds))
     except (ConfigError, LedgerError, CannotStart) as error:
         print(error, file=sys.stderr)
         log_event(project, "check", command_origin(), result="not_started")

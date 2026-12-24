@@ -49,15 +49,17 @@ def check_project(
     runner: Runner | None = None,
     clock: Callable[[], datetime] | None = None,
     rng: random.Random | None = None,
+    failed_builds: dict[str, CannotStart] | None = None,
 ) -> list[ClauseCheck]:
     """Check every clause of every spec, then write the evidence and update the failures files. Each clause
-    runs in the container of the kit its module is written in, unless the caller gave one runner for all."""
+    runs in the container of the kit its module is written in, unless the caller gave one runner for all.
+    `failed_builds` receives the image builds that failed, for the report that follows."""
     config = load_config(root)
     clock = clock or (lambda: datetime.now(UTC))
     rng = rng or random.SystemRandom()
     started = clock()
     checks = []
-    with Fixed(runner) if runner else KitRunners(root, config) as opened:
+    with Fixed(runner) if runner else KitRunners(root, config, failed_builds=failed_builds) as opened:
         for spec in config.specs:
             found = _check_readable_spec(root, spec, opened, started, clock, rng)
             checks.extend(replace(check, spec=spec) for check in found)

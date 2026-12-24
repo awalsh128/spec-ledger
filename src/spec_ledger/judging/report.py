@@ -91,19 +91,20 @@ def report_project(
     runner: Runner | None = None,
     fresh: bool = False,
     clock: Callable[[], datetime] | None = None,
-    ran_checks: bool = False,
+    failed_builds: dict[str, CannotStart] | None = None,
 ) -> Report:
-    """With `fresh`, run the oracle first and count only what that run recorded. `ran_checks` says the caller
-    just tried to run them, so "cannot run checks" is decided by what a check needs, the image included, and
-    not by a cheap question to the daemon."""
+    """With `fresh`, run the oracle first and count only what that run recorded. A caller that just
+    ran the checks gives the `failed_builds` of that run: "cannot run checks" is then decided by what a check
+    needs, the image included, and not by a cheap question to the daemon."""
     config = load_config(root)
     since = None
     if fresh:
         clock = clock or (lambda: datetime.now(UTC))
         since = clock()
+        failed_builds = {}
         # On CannotStart nothing newer than `since` exists, so nothing stored is counted.
         with suppress(CannotStart):
-            check_project(root, runner, clock)
+            check_project(root, runner, clock, failed_builds=failed_builds)
 
     stored = load_evidence(root)
     if since:
@@ -115,7 +116,7 @@ def report_project(
     still_failing = False
     calls: list[str] = []  # of the bindings that `check` would run
     # Only a run of the checks may build the image; a plain report looks it up (D-183).
-    with _opened(root, config, runner, build=fresh or ran_checks) as opened:
+    with _opened(root, config, runner, failed_builds) as opened:
         for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
             if not record_errors(context.ledger):
                 clauses_run = [each for each in context.ledger.clauses if _would_run(context.ledger, each)]
@@ -132,7 +133,7 @@ def report_project(
             still_failing |= any(key[0] in ids for key in context.failures)
 
         # Nothing was checked or confirmed current, which a gate on the exit code must not read as a pass.
-        errors.extend(_cannot_run(root, config, opened, calls, cheap=not (fresh or ran_checks)))
+        errors.extend(_cannot_run(root, config, opened, calls, cheap=failed_builds is None))
         python = opened.runner_for("") if opened else None
         code_hash = shared_code_hash(clauses, otherwise=python.code_hash if python else None)
 
@@ -190,17 +191,21 @@ def _would_run(ledger: Ledger, clause: Clause) -> bool:
 def _cannot_run(
     root: Path, config: Config, runners: RunnerChoice | None, calls: list[str], cheap: bool
 ) -> list[str]:
-    """One error for each language that `calls` need and that cannot run. When `cheap`, Docker is asked once
-    for all of them, because the daemon is the same whatever the language."""
+    """One error for each language that `calls` need and that cannot run. One for all, naming no language,
+    when `cheap`, when Docker itself is down, or when the Python runner is the only one needed."""
     if not calls:
         return []
-    if runners is None or cheap:
-        problem = _cannot_start(runners.runner_for("") if runners else None, cheap)
-        return [f"cannot run checks: {problem}"] if problem else []
+    python = runners.runner_for("") if runners else None
+    by_module = {parse_call(call).module: call for call in calls}
     needed = {
-        kit_for_module(root, config.source_roots, parse_call(call).module).label: runners.runner_for(call)
-        for call in calls
+        kit_for_module(root, config.source_roots, module).label: runners.runner_for(call)
+        for module, call in by_module.items()
+        if runners
     }
+    only_python = all(runner is python for runner in needed.values())
+    if cheap or only_python or _cannot_start(python, cheap=True):
+        problem = _cannot_start(python, cheap)
+        return [f"cannot run checks: {problem}"] if problem else []
     problems = {label: _cannot_start(runner, cheap=False) for label, runner in needed.items()}
     return [
         f"cannot run checks: {problem} (needed for {label})" for label, problem in problems.items() if problem
@@ -251,11 +256,14 @@ def status_label(name: str) -> str:
 
 
 @contextmanager
-def _opened(root: Path, config: Config, runner: Runner | None, build: bool) -> Iterator[RunnerChoice | None]:
-    """The runners that say what is current, or None when no run copy can be made. Unless `build`, the real
-    ones only look up the images `check` built, and never build one."""
+def _opened(
+    root: Path, config: Config, runner: Runner | None, failed_builds: dict[str, CannotStart] | None
+) -> Iterator[RunnerChoice | None]:
+    """The runners that say what is current, or None when no run copy can be made. Without `failed_builds`,
+    the real ones only look up the images `check` built, and never build one."""
+    build = failed_builds is not None
     try:
-        with Fixed(runner) if runner else KitRunners(root, config, build=build) as opened:
+        with Fixed(runner) if runner else KitRunners(root, config, build, failed_builds) as opened:
             yield opened
     except CannotStart:
         yield None

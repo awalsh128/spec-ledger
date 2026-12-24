@@ -2,7 +2,9 @@
 
 import datetime
 import re
+import subprocess
 from dataclasses import replace
+from types import SimpleNamespace
 
 import pytest
 
@@ -10,7 +12,7 @@ from spec_ledger.cli import main
 from spec_ledger.config import load_config
 from spec_ledger.judging.report import report_as_json, report_project
 from spec_ledger.review.pages import Page
-from spec_ledger.runners import kit_runners
+from spec_ledger.runners import docker_runner, kit_runners
 from spec_ledger.runners.kit_runners import KitRunners
 from spec_ledger.runners.runner import CannotStart
 from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, right, write_confirmed, wrong
@@ -134,8 +136,8 @@ def test_report_clauses_in_two_languages_each_name_their_own_code_hash(project):
     assert report.code_hash is None
 
 
-def only_images_of(monkeypatch, *languages):
-    """Docker answers, but only the images of these languages can be built."""
+def only_images_of(monkeypatch, *languages, daemon=True):
+    """Only the images of these languages can be built, and none is reached without the `daemon`."""
 
     class KitRunner(HashedRunner):
         source_modules = ("pricing", "rates")
@@ -151,11 +153,13 @@ def only_images_of(monkeypatch, *languages):
             return None
 
         def unavailable(self):
-            return None
+            return None if daemon else "Docker cannot be run"
 
         def environment_hash(self):
+            if not daemon:
+                raise CannotStart("the image cannot be inspected: no daemon")
             if self.language not in languages:
-                raise CannotStart("the image did not build")
+                raise CannotStart(f"no {self.language} image")
             return "image-1"
 
         def run(self, requests, seeds):
@@ -169,41 +173,119 @@ def only_images_of(monkeypatch, *languages):
     monkeypatch.setattr(kit_runners, "DockerRunner", KitRunner)
 
 
-GATES = [
-    pytest.param(["check"], id="check"),
-    pytest.param(["check", "--strict"], id="check-strict"),
-    pytest.param(["report", "--fresh"], id="report-fresh"),
-]
-
-
-@pytest.mark.parametrize("command", GATES)
-@pytest.mark.parametrize(("built", "missing"), [("Python", "Go"), ("Go", "Python")])
-def test_main_image_of_a_needed_language_missing_fails_and_names_it(
-    project, monkeypatch, capsys, command, built, missing
-):
-    add_go_clause(project)
-    only_images_of(monkeypatch, built)
-
-    exit_code = main([*command, str(project.root)])
-
-    assert exit_code == 1
-    errors = [line for line in capsys.readouterr().out.splitlines() if line.startswith("error: ")]
-    assert errors == [f"error: cannot run checks: the image did not build (needed for {missing})"]
-
-
-@pytest.mark.parametrize("command", GATES)
-def test_main_image_of_a_language_nothing_needs_missing_passes(project, monkeypatch, capsys, command):
-    add_go_clause(project)
+def keep_only_the_go_spec(project):
     (project.root / "spec-ledger.yaml").write_text(
         "specs: [rates.md]\nsource_roots: [src]\n", encoding="utf-8"
     )
     project.ledger.unlink()
+
+
+def printed_errors(capsys):
+    lines = capsys.readouterr().out.splitlines()
+    return [line.removeprefix("error: ") for line in lines if line.startswith("error: ")]
+
+
+CHECK, REPORT_FRESH = (
+    pytest.param(["check"], id="check"),
+    pytest.param(["report", "--fresh"], id="report-fresh"),
+)
+GATES = [CHECK, REPORT_FRESH, pytest.param(["check", "--strict"], id="check-strict")]
+
+
+@pytest.mark.parametrize("command", GATES)
+@pytest.mark.parametrize(
+    ("built", "missing"),
+    [
+        pytest.param(["Python"], ["Go"], id="go-missing"),
+        pytest.param(["Go"], ["Python"], id="python-missing"),
+        pytest.param([], ["Python", "Go"], id="both-missing"),
+    ],
+)
+def test_main_image_of_a_needed_language_missing_fails_and_names_it(
+    project, monkeypatch, capsys, command, built, missing
+):
+    add_go_clause(project)
+    only_images_of(monkeypatch, *built)
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    assert printed_errors(capsys) == [
+        f"cannot run checks: no {each} image (needed for {each})" for each in missing
+    ]
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_python_image_missing_in_a_python_only_project_names_no_language(
+    project, monkeypatch, capsys, command
+):
+    only_images_of(monkeypatch)
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    assert printed_errors(capsys) == ["cannot run checks: no Python image"]
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_docker_down_with_two_languages_is_one_error_that_names_no_language(
+    project, monkeypatch, capsys, command
+):
+    add_go_clause(project)
+    only_images_of(monkeypatch, daemon=False)
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    assert printed_errors(capsys) == ["cannot run checks: the image cannot be inspected: no daemon"]
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_image_of_a_language_no_spec_uses_missing_passes(project, monkeypatch, capsys, command):
+    add_go_clause(project)
+    keep_only_the_go_spec(project)
     only_images_of(monkeypatch, "Go")
 
     exit_code = main([*command, str(project.root)])
 
-    assert "cannot run checks" not in capsys.readouterr().out
+    assert printed_errors(capsys) == []
     assert exit_code == 0
+
+
+@pytest.mark.parametrize("command", [CHECK, REPORT_FRESH])
+@pytest.mark.parametrize(
+    "part",
+    [
+        pytest.param(r" *confirmed: .*\n", id="unconfirmed"),
+        pytest.param(r"    binding:\n(      .*\n)+", id="unbound"),
+        pytest.param(r"examples:\n(.*\n)+", id="no-examples"),
+    ],
+)
+def test_main_python_image_missing_with_nothing_to_check_in_python_passes(
+    project, monkeypatch, capsys, command, part
+):
+    add_go_clause(project)
+    ledger, removed = re.subn(part, "", project.ledger.read_text(encoding="utf-8"))
+    project.ledger.write_text(ledger, encoding="utf-8")
+    only_images_of(monkeypatch, "Go")
+
+    exit_code = main([*command, str(project.root)])
+
+    assert removed == 1
+    assert printed_errors(capsys) == []
+    assert exit_code == 0
+
+
+def test_report_fresh_given_one_runner_that_cannot_start_is_one_error(project):
+    class NoImage(HashedRunner):
+        def environment_hash(self):
+            raise CannotStart("no image")
+
+    add_go_clause(project)
+
+    report = project.report(NoImage(RIGHT_REPLY), fresh=True)
+
+    assert report.errors == ("cannot run checks: no image",)
 
 
 def test_report_that_only_looks_asks_no_language_for_its_image(project, monkeypatch):
@@ -213,6 +295,31 @@ def test_report_that_only_looks_asks_no_language_for_its_image(project, monkeypa
     report = report_project(project.root)
 
     assert (report.errors, report.exit_code) == ((), 0)
+
+
+@pytest.mark.parametrize("command", [CHECK, REPORT_FRESH])
+def test_main_image_build_that_fails_is_not_tried_again_for_the_report(project, monkeypatch, capsys, command):
+    add_go_clause(project)
+    keep_only_the_go_spec(project)
+    builds, run = [], subprocess.run
+
+    def fail_builds(arguments, **options):
+        if arguments[0] != "docker":
+            return run(arguments, **options)
+        building = arguments[1] == "build"
+        builds.extend([arguments] if building else [])
+        return subprocess.CompletedProcess(arguments, int(building), b"", b"no network\n")
+
+    monkeypatch.setattr(subprocess, "run", fail_builds)
+    monkeypatch.setattr(docker_runner, "time", SimpleNamespace(sleep=lambda seconds: None))
+
+    exit_code = main([*command, str(project.root)])
+
+    assert exit_code == 1
+    assert printed_errors(capsys) == [
+        "cannot run checks: the image did not build: no network (needed for Go)"
+    ]
+    assert len(builds) == docker_runner.KIT_BUILD_ATTEMPTS
 
 
 def test_report_never_confirmed_binding_gives_the_reason_check_gives(project):

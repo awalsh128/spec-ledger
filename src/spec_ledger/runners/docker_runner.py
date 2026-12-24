@@ -66,6 +66,7 @@ class DockerRunner:
         kit: Kit | None = None,
         compiled: dict[tuple, "_Compiled"] | None = None,
         bindings: tuple = (),
+        failed_builds: dict[str, CannotStart] | None = None,
     ):
         self.project = project.resolve()
         self.config = config
@@ -75,6 +76,8 @@ class DockerRunner:
         self._kit = self.kit  # the kit as run: its files copied into the workspace by __enter__
         # Compile outputs by key, shared by the runners of one check so that each project compiles once.
         self._compiled = compiled if compiled is not None else {}
+        # Image builds that failed, by tag. Shared so that a report does not repeat what its check just tried.
+        self._failed_builds = failed_builds if failed_builds is not None else {}
         # Of the compiled output the last run used; empty when the kit has no build step or no run has built.
         self.build_hash = ""
         # The ledger's bindings for this kit, which a kit's glue is written from before it compiles.
@@ -388,6 +391,8 @@ class DockerRunner:
         BUILD_RETRY_SECONDS, and returns that tag. The last failure is the one reported, with the first error
         the build printed. Output is not quieted, because --quiet would hide the step output that holds it."""
         tag = self._image_tag()
+        if tag in self._failed_builds:
+            raise self._failed_builds[tag]
         command = ["docker", "build", "--tag", tag, str(context)]
         failure: CannotStart | None = None
         for attempt in range(attempts):
@@ -399,6 +404,7 @@ class DockerRunner:
                 return tag
             failure = CannotStart(f"the image did not build: {_build_failure(build.stdout + build.stderr)}")
         assert failure is not None
+        self._failed_builds[tag] = failure
         raise failure
 
     def _find_image(self) -> str:

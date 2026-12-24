@@ -1,7 +1,7 @@
 """Two fresh runs per example: runs that agree pass, and runs that disagree are flaky and never verified.
 
-Pins today's behaviour (Q-393: keep flaky and seeds). Not approved yet: written for owner approval before
-any code.
+Pins today's behaviour (Q-393: keep flaky and seeds). Approved by the owner. Changes need
+the owner's approval.
 """
 
 import json

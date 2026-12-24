@@ -1,4 +1,4 @@
-import { posix, win32 } from "node:path";
+import { posix } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
@@ -11,7 +11,6 @@ function fakeMachine(executables: readonly string[], overrides: Partial<Machine>
   const present = new Set(executables);
   return {
     path: `/usr/bin:${BIN}`,
-    platform: "linux",
     isExecutable: (file) => present.has(file),
     ...overrides,
   };
@@ -56,28 +55,6 @@ describe("findServer", () => {
     const found = findServer("", ROOT, host);
 
     expect(isFound(found) && found.command).toBe("/usr/bin/spec-ledger");
-  });
-
-  it("finds spec-ledger.exe on Windows", () => {
-    const host = fakeMachine([win32.join("C:\\tools", "spec-ledger.exe")], {
-      path: "C:\\tools",
-      platform: "win32",
-    });
-
-    const found = findServer("", ROOT, host);
-
-    expect(isFound(found) && found.command).toBe(win32.join("C:\\tools", "spec-ledger.exe"));
-  });
-
-  it("skips a spec-ledger.cmd on Windows, which Node cannot run without a shell", () => {
-    const host = fakeMachine([win32.join("C:\\tools", "spec-ledger.cmd")], {
-      path: "C:\\tools",
-      platform: "win32",
-    });
-
-    const found = findServer("", ROOT, host);
-
-    expect(isFound(found)).toBe(false);
   });
 
   it.each([

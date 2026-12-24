@@ -81,6 +81,43 @@ files, so you can use it alongside them.
 
 > [!NOTE] `check`, `search` and `report` need Docker running.
 
+## How it works
+
+```mermaid
+flowchart TB
+    you(("You"))
+
+    subgraph ask["1 · Find where the spec is ambiguous"]
+        direction LR
+        spec["Markdown spec"] --> search["spec-ledger search"]
+        search -->|"Agent CLI in Docker<br/>writes several versions"| candidates["Candidate<br/>implementations"]
+        candidates -->|"inputs where<br/>they disagree"| page["Review page<br/>(local)"]
+    end
+
+    subgraph checkstage["2 · Check your code"]
+        direction LR
+        ledger["Ledger<br/>examples, invariants,<br/>decisions"] --> check["spec-ledger check"]
+        code["Your code"] --> check
+        check -->|"Docker, no network,<br/>through a language kit"| results["Evidence and<br/>failures file"]
+    end
+
+    subgraph show["3 · Show what holds"]
+        direction LR
+        report["spec-ledger report<br/>a status per clause"] --> editor["Your editor"]
+        report --> ci["CI: GitHub Action"]
+    end
+
+    you -->|"pick the right output"| page
+    page -->|"writes"| ledger
+    results --> report
+```
+
+`search` samples candidate implementations of each clause bound to your code and finds the inputs where they
+disagree. On the review page you pick the right output, and that answer is written to the ledger as an
+example. `check` runs the ledger's examples and invariants against your own code in a container with no
+network, and `report` gives each clause a status from that evidence and any open questions. The
+[developer guide](docs/dev-guide.md) follows each step through the code.
+
 ## Quick Start
 
 - **Try it**: the [walkthrough](demo/README.md) takes one small project from spec to answered question, with

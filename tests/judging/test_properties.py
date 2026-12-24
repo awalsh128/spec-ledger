@@ -187,6 +187,12 @@ HUGE = 10**400  # larger than a float can hold
         ),
         pytest.param("{ type: date }", lambda n: n.year > 2020, datetime.date(2069, 1, 1), id="date"),
         pytest.param("{ type: optional, of: { type: int } }", lambda n: True, None, id="optional"),
+        pytest.param(
+            "{ type: optional, of: { type: int, min: 5, max: 1000 } }",
+            lambda n: n is not None and n > 3,
+            8,  # 4 fails too, but is below the minimum
+            id="optional-min",
+        ),
         pytest.param("{ type: enum, values: [a, b, c] }", lambda n: n != "a", "b", id="enum"),
         pytest.param("{ type: bool }", lambda n: True, False, id="bool"),
         pytest.param("{ type: str }", lambda n: True, "", id="str"),
@@ -225,13 +231,17 @@ def test_check_properties_does_not_try_a_text_that_sorts_before_the_minimum(make
 def test_check_properties_shrinks_the_whole_number_before_another_input_uses_the_runs(make_ledger):
     binding = BINDING.replace(
         "n: { type: int, min: 0, max: 1000000 }",
-        "price: { type: decimal, places: 2, min: 900.01 }\n        n: { type: int, min: 0, max: 1000000000 }",
+        "price: { type: decimal, places: 2 }\n        n: { type: int, min: 0, max: 1000000000 }",
     )
     ledger = make_ledger(binding=binding, examples=f"  []\n{invariant('out == 0')}")
+    runner = FunctionRunner(lambda price, n: int(n > 100))
 
-    found = check_properties(ledger, "c1", FunctionRunner(lambda price, n: int(n > 100)), seed=1)
+    found = check_properties(ledger, "c1", runner, seed=1, shrink_runs=3)
 
-    assert 100 < shown_input(found) <= 201
+    ((original,), *tried) = runner.batches[2:]  # after the two orders, the failing case alone
+    price, n = original["price"], original["n"]
+    assert tried == [[{"price": price, "n": each}] for each in (0, n // 2, n // 4)]
+    assert shown_input(found) == n // 4
 
 
 def test_check_properties_that_keeps_finding_simpler_inputs_stops_at_the_shipped_cap(make_ledger):

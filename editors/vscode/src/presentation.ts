@@ -12,6 +12,8 @@ export interface ClauseStatus {
   readonly clause: string;
   readonly line: number | null;
   readonly headline: string;
+  /** The headline as the server prints it, such as `example-verified`. */
+  readonly label: string;
   readonly summary: string;
 }
 
@@ -115,23 +117,19 @@ export function gutterMarks(spec: SpecStatuses, lineCount: number): GutterMark[]
 
 /** Returns the count of clauses by status, needing attention first, and the code hash in the tooltip. */
 export function statusBarView(spec: SpecStatuses): StatusBarView {
+  const labels = new Map(spec.statuses.map((status) => [status.headline, status.label]));
   const counts = new Map<string, number>();
   for (const status of spec.statuses) {
     counts.set(status.headline, (counts.get(status.headline) ?? 0) + 1);
   }
   const ordered = [...counts.keys()].toSorted((a, b) => rank(a) - rank(b) || a.localeCompare(b));
-  const parts = ordered.map((headline) => `${String(counts.get(headline))} ${label(headline)}`);
+  const parts = ordered.map((headline) => `${String(counts.get(headline))} ${String(labels.get(headline))}`);
   const shortCode = spec.codeHash ? `code ${spec.codeHash.slice(0, SHORT_HASH)}` : "no code hash";
   // The counts are statuses too, so the text names the code they were checked against.
   const text =
     parts.length > 0 ? `spec-ledger: ${parts.join(" · ")} (${shortCode})` : "spec-ledger: no clauses";
   const code = spec.codeHash ? shortCode : "no code hash: no run copy of the code";
   return { text, tooltip: `Statuses checked against ${code}. Click to open the review page.` };
-}
-
-/** Returns the label `report` prints for a headline, such as `example-verified` or `source changed`. */
-export function label(headline: string): string {
-  return headline === "source_changed" ? "source changed" : headline.replaceAll("_", "-");
 }
 
 function rank(headline: string): number {
@@ -143,17 +141,18 @@ function parseClauseStatus(value: unknown): ClauseStatus | undefined {
   if (!isRecord(value)) {
     return undefined;
   }
-  const { clause, line, headline, summary } = value;
+  const { clause, line, headline, label, summary } = value;
   const lineIsValid = line === null || (typeof line === "number" && Number.isInteger(line) && line >= 1);
   if (
     typeof clause !== "string" ||
     typeof headline !== "string" ||
+    typeof label !== "string" ||
     typeof summary !== "string" ||
     !lineIsValid
   ) {
     return undefined;
   }
-  return { clause, line, headline, summary };
+  return { clause, line, headline, label, summary };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

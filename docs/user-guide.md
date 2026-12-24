@@ -6,7 +6,8 @@ How to start using spec-ledger, and how to add it to a project that already has 
 > Phase 1 has not been passed ([README](../README.md)). Everything below was run against `main` on 2026-12-06,
 > except where a section says otherwise.
 
-> [!TIP] For one small project end to end, with no setup of your own, follow the [demo](../demo/README.md).
+> [!TIP] New here? Start with the [walkthrough](../demo/README.md): one small project from spec to answered
+> question, with no agent and no sign-in. It needs a clone of this repository, uv and Docker.
 
 > [!TIP] To see when Spec Ledger is the right tool and when another one is, read the [FAQ](faq.md).
 
@@ -202,9 +203,9 @@ Rules that the loader enforces, each with the error you would see:
 - `sampler` takes only `agent` and `model`, so a project cannot choose the image or command your sign-in goes
   to.
 
-Spec Kit and OpenSpec layouts use the same config; [Spec Kit and OpenSpec](#-spec-kit-and-openspec) shows a
-run of each. A pattern like `specs/*/*.md` would also pick up Spec Kit's `plan.md` and `tasks.md`, so name the
-file.
+Spec Kit and OpenSpec layouts use the same config; [Spec Kit and OpenSpec](#-spec-kit-and-openspec) shows how
+their files are read. A pattern like `specs/*/*.md` would also pick up Spec Kit's `plan.md` and `tasks.md`, so
+name the file.
 
 `init` checks the `--spec` patterns before it writes anything (it does not check that the `--source` folders
 exist), so a pattern that matches nothing prints the error, exits 1 and leaves no file; run it again with the
@@ -507,12 +508,8 @@ last commit. That is its git check, and it is why you commit these files.
 
 ## 📚 Spec Kit and OpenSpec
 
-Spec Kit and OpenSpec projects go through the same six steps. This section shows what differs. Each loop was
-run once, on one real spec per framework, copied from the public fixtures in
-[tests/fixtures/specs](../tests/fixtures/specs/README.md) (MIT) to the path its project keeps it at, with a
-small function written for the run. The commands are the ones that were run. Two small projects of our own,
-the [Spec Kit demo](../demo/spec-kit/README.md) and the [OpenSpec demo](../demo/openspec/README.md), run the
-loop through a scripted search and an answer, and CI runs them.
+Spec Kit and OpenSpec projects go through the same six steps. This section shows what differs. On 2026-12-06
+each loop was also run by hand on one real spec per framework, marked in the table below.
 
 ### How their files are read
 
@@ -560,135 +557,15 @@ Clause counts on every fixture:
 | Markdown  | Sanctioned `docs/SPEC.md`                                                     | 78               | 42             |
 | Markdown  | board-games, Splendor actions                                                 | 60               | 11             |
 
-### A Spec Kit project
+### Run one yourself
 
-The spec is md-fetch's `specs/006-thenewstack-provider/spec.md`, and the code a function for its FR-008, _The
-system MUST collapse runs of three or more consecutive blank lines to a single blank line_, in
-`src/mdfetch/markdown.py`:
+The [Spec Kit demo](../demo/spec-kit/README.md) and the [OpenSpec demo](../demo/openspec/README.md) go from
+`init --detect` to an answered question, and CI runs every command in them. Two things to expect on your own
+specs:
 
-```python
-def collapse_blank_lines(text: str) -> str:
-    return re.sub(r"\n(?:[ \t]*\n){3,}", "\n\n", text)
-```
-
-```sh
-spec-ledger init --detect --yes
-```
-
-```
-specs: specs/*/spec.md (Spec Kit)
-source roots: src (the folder exists)
-...
-These match 1 spec file(s): specs/006-thenewstack-provider/spec.md
-```
-
-```sh
-spec-ledger read specs/006-thenewstack-provider/spec.md
-```
-
-```
-specs/006-thenewstack-provider/spec.md: 40 proposed clauses, 24 skipped blocks
-...
-skipped line 3: metadata
-skipped line 17: story note
-skipped line 21: label
-```
-
-On the review page, FR-008 was accepted as `c1` and SC-004 (_no consecutive blank-line runs of three or more
-lines_) as `c2`. `c1` got a binding from `spec-ledger bind mdfetch.markdown:collapse_blank_lines`, with the
-output named `markdown`, two examples and an invariant, and was confirmed on the page:
-
-```yaml
-examples:
-  - {
-      id: e1,
-      clause: c1,
-      given: { text: "# Title\n\n\n\n\nBody" },
-      expect: { markdown: "# Title\n\nBody" },
-      source: human,
-    }
-  - { id: e2, clause: c1, given: { text: "a\n\nb" }, expect: { markdown: "a\n\nb" }, source: human }
-invariants:
-  - { id: i1, clause: c1, text: "len(markdown) <= len(text)" }
-```
-
-```sh
-spec-ledger check
-spec-ledger report
-```
-
-```
-specs/006-thenewstack-provider/spec.md c1: pass  2 of 2 examples
-    invariants: pass  i1: 200 cases, 0 refused
-specs/006-thenewstack-provider/spec.md c2: not checked  no binding
-```
-
-After the records were committed, `report` read `c1: property-checked` and
-`c2: unchecked: not checked: no binding`. In our reading of the three Spec Kit fixtures, most success criteria
-are like SC-004, or are timings and percentages: no single function call checks them, so expect them to stay
-unchecked.
-
-### An OpenSpec project
-
-The spec is newsworker's `openspec/specs/cli/spec.md`, and the code a function for its _Item Count Limiting_
-requirement in `src/newsworker/limits.py`:
-
-```python
-def limit_items(items: list[str], limit: int) -> list[str]:
-    return items[:limit]
-```
-
-```sh
-spec-ledger init --detect --yes
-spec-ledger read openspec/specs/cli/spec.md
-```
-
-```
-specs: openspec/specs/**/spec.md (OpenSpec)
-...
-openspec/specs/cli/spec.md: 22 proposed clauses, 24 skipped blocks
-...
-line 11  cli Specification > Requirements > Requirement: Item Count Limiting > Scenario: Limiting emitted items
-    under: The `extract` command SHALL support a `--limit`/`-n` option that caps the number of emitted items after extraction and filtering.
-    **WHEN** a user runs `extract <url> --limit 5` on a page yielding more than five items
-    **THEN** exactly the first five items are rendered in the chosen output format
-```
-
-The requirement was accepted on the page as `c1` and its scenario as `c2`, which shares `c1`'s binding
-(`binding: c1`). `bind` drafts a `list[str]` parameter as `{ type: TODO }`, so the types were written by hand:
-
-```yaml
-binding:
-  call: newsworker.limits:limit_items
-  inputs:
-    items: { type: list, items: { type: str } }
-    limit: { type: int, min: 1, max: 50 }
-  outputs:
-    emitted: { type: list, items: { type: str } }
-...
-examples:
-  - {
-      id: e1,
-      clause: c2,
-      given: { items: [a, b, c, d, e, f, g], limit: 5 },
-      expect: { emitted: [a, b, c, d, e] },
-      source: human,
-    }
-  - { id: e2, clause: c1, given: { items: [a, b], limit: 5 }, expect: { emitted: [a, b] }, source: human }
-invariants:
-  - { id: i1, clause: c1, text: "len(emitted) == min(len(items), limit)" }
-```
-
-After confirming the binding on the page:
-
-```
-openspec/specs/cli/spec.md c1: pass  1 of 1 examples
-    invariants: pass  i1: 200 cases, 0 refused
-openspec/specs/cli/spec.md c2: pass  1 of 1 examples
-```
-
-and, once committed, `report` read `c1: property-checked` and `c2: example-verified`. A scenario maps to an
-example naturally: its WHEN is the `given` and its THEN the `expect`.
+- A scenario maps to an example: its WHEN is the `given` and its THEN the `expect`.
+- Most Spec Kit success criteria stay `unchecked`. In our reading of the three Spec Kit fixtures, most are
+  timings, percentages or rules about a whole document, which no single function call checks.
 
 ## 🔁 The daily loop
 
@@ -777,8 +654,8 @@ The page does not show which reading your repository code follows, so the code d
 dismissed question can be asked again from the list of dismissed ones (**Ask again**). Answers are written to
 the ledger: review them in your diff and commit them. The command line cannot answer a question.
 
-The [demo](../demo/README.md) shows a full answer with a scripted sampler instead of Claude. After the answer,
-`check` and `report` show the new example checked and the search as run before the records changed.
+The [walkthrough](../demo/README.md) shows a full answer with a scripted sampler instead of Claude. After the
+answer, `check` and `report` show the new example checked and the search as run before the records changed.
 
 ### When the spec or the code changes
 
@@ -1071,7 +948,7 @@ exist. Neither blocks, and it cannot tell whether the sign-in still works.
 > end, treat this part as unconfirmed.
 
 If `search` stops at the sign-in message, run the command it prints. To see the rest of the loop without it,
-use the [demo's](../demo/README.md) scripted sampler.
+use the [walkthrough's](../demo/README.md) scripted sampler.
 
 ### 🛟 Gaps you may hit
 

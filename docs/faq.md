@@ -142,7 +142,9 @@ Ledger takes a finished spec and checks code against it. It does not write specs
 It reads Markdown files in the layouts these tools use. `spec-ledger init --detect` looks for Kiro's
 `.kiro/specs/*/requirements.md`, Spec Kit's `specs/*/spec.md` and OpenSpec's `openspec/specs/**/spec.md`.
 OpenSpec change proposals under `openspec/changes/` are not read, so a change is not proposed twice. The
-[user guide](user-guide.md#-spec-kit-and-openspec) shows a run on each layout.
+[user guide](user-guide.md#-spec-kit-and-openspec) says how each file is read, and there is a demo for
+[Kiro](../demo/kiro/README.md), [Spec Kit](../demo/spec-kit/README.md) and
+[OpenSpec](../demo/openspec/README.md).
 
 ## Why not have an LLM or a code review check the code against the spec?
 

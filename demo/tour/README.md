@@ -1,6 +1,6 @@
 # Demo: a tour of the languages
 
-One project with code in Python, TypeScript, Go, Java, Kotlin and C++, and a small spec for each. The [first demo](../README.md) uses whole numbers only. This one shows what else a binding can hold: a method and its constructor, an async function, decimals, choices, optional values, lists, records and declared errors.
+One project with code in Python, TypeScript, Go, Java, Kotlin and C++, and a small spec for each. The [walkthrough](../README.md) uses whole numbers only. This one shows what else a binding can hold: a method and its constructor, an async function, decimals, choices, optional values, lists, records and declared errors.
 
 | Language | Spec | Code | Shows |
 | --- | --- | --- | --- |

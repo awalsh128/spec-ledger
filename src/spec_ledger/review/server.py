@@ -58,7 +58,6 @@ class ReviewServer(ThreadingHTTPServer):
         super().__init__((LOOPBACK, port), _Request)
         self.root = root
         self.token = secrets.token_urlsafe(32)
-        self.runner = runner
         self.once = SubmitOnce()
         self.page = Page(root, self.token, runner, self.once, probe or MachineProbe(), checks)
 

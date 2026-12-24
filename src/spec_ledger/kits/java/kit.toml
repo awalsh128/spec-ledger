@@ -5,6 +5,8 @@
 # build: the image's dependency step, run in the image build with network: the Gradle distribution, the plugins
 # and the runtime dependencies of the project's build files, and the Kotlin compiler when the build applies the
 # Kotlin plugin. Gradle's home is then made writable by the compile user, so `compile` can run offline.
+# retry_files: when the image build failed, its retries fetch Maven Central's files from a mirror, because Maven
+# Central refuses addresses that ask too often, as shared CI runners do.
 # compile: runs once per check with no network, against the source roots at their project paths. Its output is
 # the compiled classes and runtime jars, mounted read-only into the check containers.
 # image: the JDK image both containers start from, pinned by digest.
@@ -14,6 +16,7 @@ label = "Java"
 extensions = [".java"]
 source_roots = []
 build = "if grep -qi kotlin build.gradle* settings.gradle*; then mkdir -p src/main/kotlin && echo 'fun warmup() = 0' > src/main/kotlin/Warmup.kt && sh ./gradlew --no-daemon --console=plain -Pkotlin.compiler.execution.strategy=in-process compileKotlin; fi && sh ./gradlew --no-daemon --console=plain dependencies --configuration runtimeClasspath && rm -rf src build .gradle && chown -R 65534:65534 /opt/spec-ledger/gradle-home"
+retry_note = "Maven Central's files came from https://maven-central.storage-download.googleapis.com/maven2/"
 compile = "sh /run/spec-ledger/kit/compile.sh"
 compile_cache = "/opt/spec-ledger/gradle-home"
 run = "java -cp /run/spec-ledger/out/classes:/run/spec-ledger/out/libs/* /run/spec-ledger/kit/adapter.java"
@@ -26,6 +29,9 @@ grammar = "tree_sitter_java"
 
 [environment]
 GRADLE_USER_HOME = "/opt/spec-ledger/gradle-home"
+
+[retry_files]
+"central-mirror.gradle" = "/opt/spec-ledger/gradle-home/init.d/central-mirror.gradle"
 
 # types: how drafting writes each annotation. decimal and float may need places, so they are left as TODO.
 [types]

@@ -581,13 +581,15 @@ jobs:
         run: test "$RESULT" = success
 
   # Runs the action on fixture projects for each input and failure mode, and checks its outputs, job
-  # summary and check run. Each run that must fail continues, and a later step asserts the outcome.
+  # summary, report artifact and check run. Each run that must fail continues, and a later step asserts the
+  # outcome.
   action-on-a-failing-project:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read # Checkout only
-      checks: write # The action reports more than 10 annotations as a check run
+      checks: write # The action reports more than 10 annotations as a check run; a step reads annotations back
+      actions: read # A step lists and downloads the run's artifacts; the upload itself needs no permission
 
     steps:
       - name: Checkout code
@@ -628,6 +630,42 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Check the failing project's report artifact and the notice that links it
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CHECK_RUN_ID: ${{ job.check_run_id }}
+          ARTIFACT_URL: ${{ steps.failing.outputs.report-artifact-url }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          artifact_id=${ARTIFACT_URL##*/}
+          name=$(gh api "repos/$REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq ".artifacts[] | select(.id == ${artifact_id:-0}) | .name")
+          if [[ "$name" != spec-ledger-report-* ]]; then
+            echo "::error::This run has no report artifact at '$ARTIFACT_URL' (found: ${name:-none})."
+            exit 1
+          fi
+          gh api "repos/$REPOSITORY/actions/artifacts/$artifact_id/zip" > "$RUNNER_TEMP/report.zip"
+          failing=$(unzip -p "$RUNNER_TEMP/report.zip" report.json | jq '.counts.failing')
+          if [ "$failing" != "1" ]; then
+            echo "::error::The artifact's report.json counts '$failing' failing clauses, not 1."
+            exit 1
+          fi
+          unzip -p "$RUNNER_TEMP/report.zip" report.md | grep -F "| shipping.md | 5 | c2 | failing |"
+
+          # GitHub can take a few seconds to show a finished step's annotations.
+          for _ in {1..10}; do
+            notices=$(gh api "repos/$REPOSITORY/check-runs/$CHECK_RUN_ID/annotations" \
+              --jq '.[] | select(.annotation_level == "notice") | .message')
+            if grep -F "spec-ledger report: 1 failing of " <<< "$notices" | grep -F "$ARTIFACT_URL"; then
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::No notice links $ARTIFACT_URL (found: ${notices:-none})."
+          exit 1
 
       - name: Run the action on a project with 11 failing clauses
         id: many

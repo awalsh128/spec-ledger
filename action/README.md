@@ -1,6 +1,6 @@
 # Spec Ledger action
 
-Runs Spec Ledger on a pull request and marks each spec line that your code fails.
+Runs Spec Ledger on a pull request, marks each spec line that your code fails and keeps the report with the run.
 
 ## Example
 
@@ -31,9 +31,10 @@ Replace `<commit>` with a full commit hash of this repository. This repository's
 
 ## Outputs
 
-| Output            | Is                                                                                                                                       |
-| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `failing-clauses` | The number of `failing` clauses. Set whether `check` passes or fails; unset only when Spec Ledger cannot be installed or its report read |
+| Output                | Is                                                                                                                                       |
+| --------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `failing-clauses`     | The number of `failing` clauses. Set whether `check` passes or fails; unset only when Spec Ledger cannot be installed or its report read |
+| `report-artifact-url` | Where the report's artifact is downloaded from; empty when nothing was uploaded                                                          |
 
 ## What it does
 
@@ -47,7 +48,24 @@ Replace `<commit>` with a full commit hash of this repository. This repository's
    and every clause that is not verified.
 5. Adds an error and a summary line for each other reason that `report` fails: a record that cannot be read, or
    a removed clause awaiting confirmation.
-6. Fails when `check` fails, or when Spec Ledger cannot be installed or its report read.
+6. Uploads the report as an artifact of the run, whether `check` passes or fails, and links it from a notice and
+   from the job summary. An upload that fails is a warning and never fails the step.
+7. Fails when `check` fails, or when Spec Ledger cannot be installed or its report read.
+
+## The report artifact
+
+The artifact is a zip file of two files:
+
+- `report.md`: the job summary, to read in any text editor.
+- `report.json`: everything `spec-ledger report --fresh --json` printed, including the verified clauses.
+
+Open it from the notice, from the end of the job summary, or under **Artifacts** on the run's page, where its
+name starts with `spec-ledger-report-` and the job. You must be signed in to GitHub. The upload needs no
+permission in the workflow. GitHub Enterprise Server
+[does not support it](https://github.com/actions/toolkit/tree/main/packages/artifact#readme), so there the action only warns.
+
+GitHub [keeps artifacts for 90 days by default](https://github.com/actions/upload-artifact#retention-period).
+Change that for the repository under **Settings > Actions > General > Artifact and log retention**.
 
 ## What it needs
 

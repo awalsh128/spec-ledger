@@ -379,9 +379,9 @@ JetBrains, Neovim, Emacs, Helix, Zed (`editors/zed/src/lib.rs`, compiled to WebA
 configs are smoke-tested in CI (section 6).
 
 **The GitHub Action** (`action/src/action.ts`, TypeScript) installs `spec-ledger` with uv, runs `check .`
-(with `--strict` if asked), then `report --fresh --json`, and annotates the spec line of each failing clause.
-The committed bundle in `action/dist/` must match its source, which CI checks. Input and output names are
-kebab-case, like GitHub's own actions (`persist-credentials` in
+(with `--strict` if asked), then `report --fresh --json`, annotates the spec line of each failing clause and
+uploads the report as an artifact of the run. The committed bundle in `action/dist/` must match its source,
+which CI checks. Input and output names are kebab-case, like GitHub's own actions (`persist-credentials` in
 [actions/checkout](https://github.com/actions/checkout/blob/main/action.yml)); keep new ones kebab-case.
 
 ## 6. Tests
@@ -432,7 +432,7 @@ toolchain is missing; CI does not.
 | `zed`                         | `cargo fmt`, clippy, the unit tests, `cargo-deny`, and the WASM build                                                                                                                                                                                                                     |
 | `binary`                      | PyInstaller builds for four platforms, and `tests/test_binary.py` on each                                                                                                                                                                                                                 |
 | `binaries`                    | passes when all four `binary` builds pass, so one check can be required                                                                                                                                                                                                                   |
-| `action-on-a-failing-project` | the action on the fixture projects in `action/test/fixtures/`: a failing clause, 11 failing clauses with and without a token (and the check run they make), an unbound clause with and without `strict`, and `ref`; checks each outcome, the `failing-clauses` output and the job summary |
+| `action-on-a-failing-project` | the action on the fixture projects in `action/test/fixtures/`: a failing clause, 11 failing clauses with and without a token (and the check run they make), an unbound clause with and without `strict`, and `ref`; checks each outcome, the outputs, summary, report artifact and notice |
 | `codeql`                      | CodeQL on the TypeScript of the action and the VS Code client; skipped on pull requests from forks                                                                                                                                                                                        |
 
 `pr.yml` requires every pull request title to be a Conventional Commit.

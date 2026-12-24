@@ -1,8 +1,12 @@
+import { randomUUID } from "node:crypto";
+import { mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DefaultArtifactClient } from "@actions/artifact";
 import * as core from "@actions/core";
 import { getExecOutput } from "@actions/exec";
-import { getOctokit } from "@actions/github";
+import { context, getOctokit } from "@actions/github";
 import { which } from "@actions/io";
 import * as toolCache from "@actions/tool-cache";
 import { ActionsLogger, CheckRunTransport } from "@awalsh128/winston-github-actions";
@@ -11,6 +15,7 @@ import {
   ActionRunner,
   type CommandRunner,
   errorMessage,
+  type ReportUploader,
   type RunContext,
 } from "./action.js";
 import { ensureUv, type ToolCache } from "./uv.js";
@@ -54,6 +59,35 @@ const tools: ToolCache = {
   cacheDir: (directory, tool, version) => toolCache.cacheDir(directory, tool, version),
 };
 
+const tempDirectory = process.env.RUNNER_TEMP || tmpdir();
+
+/**
+ * Names the artifact after the job, step and attempt. The random end keeps matrix legs, which share all three,
+ * from taking each other's name.
+ */
+function artifactName(): string {
+  const random = randomUUID().slice(0, 8);
+  return `spec-ledger-report-${context.job}-${context.action}-attempt-${String(context.runAttempt)}-${random}`;
+}
+
+const uploader: ReportUploader = {
+  async upload(files) {
+    const folder = await mkdtemp(join(tempDirectory, "spec-ledger-report-"));
+    const paths: string[] = [];
+    for (const [name, text] of files) {
+      const path = join(folder, name);
+      await writeFile(path, text);
+      paths.push(path);
+    }
+    const { id } = await new DefaultArtifactClient().uploadArtifact(artifactName(), paths, folder);
+    if (id === undefined) {
+      throw new Error("GitHub returned no artifact id.");
+    }
+    const { owner, repo } = context.repo;
+    return `${context.serverUrl}/${owner}/${repo}/actions/runs/${String(context.runId)}/artifacts/${String(id)}`;
+  },
+};
+
 /** Entrypoint: read inputs, run, set the outputs, write the job summary, fail when `check` failed or the run broke. */
 async function main(): Promise<void> {
   const logger = new ActionsLogger();
@@ -77,12 +111,14 @@ async function main(): Promise<void> {
         ensureUv(tools, {
           platform: process.platform,
           arch: process.arch,
-          tempDirectory: process.env.RUNNER_TEMP || tmpdir(),
+          tempDirectory,
         }),
       openCheckRun,
+      uploader,
     });
     const result = await runner.run(getInputs());
     core.setOutput("failing-clauses", result.outputs.failingClauses);
+    core.setOutput("report-artifact-url", result.outputs.reportArtifactUrl);
     await core.summary.addRaw(result.summary).write();
     if (result.failure !== undefined) {
       core.setFailed(result.failure);

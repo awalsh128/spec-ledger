@@ -1,5 +1,5 @@
 name: "spec-ledger"
-description: "Runs spec-ledger check and report on a project, annotates the spec line of each failing clause and writes a job summary."
+description: "Runs spec-ledger check and report on a project, annotates the spec line of each failing clause, writes a job summary and uploads the report as an artifact of the run."
 author: awalsh128
 branding:
   icon: "check-square"
@@ -26,6 +26,8 @@ inputs:
 outputs:
   failing-clauses:
     description: "The number of clauses whose status is failing, as a number. Set whether check passes or fails; unset only when spec-ledger could not be installed or its report could not be read."
+  report-artifact-url:
+    description: "The URL the report's artifact is downloaded from, by someone signed in to GitHub. Empty when nothing was uploaded."
 
 runs:
   using: "node24"

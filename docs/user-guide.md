@@ -221,6 +221,9 @@ Rules that the loader enforces, each with the error you would see:
 - `sampler` takes only `agent` and `model`, so a project cannot choose the image or command your sign-in goes
   to.
 
+A folder that a command cannot read while it looks through the project, such as one without permission, is
+skipped: one line on stderr names it, and the exit code does not change.
+
 Spec Kit and OpenSpec layouts use the same config; [Spec Kit and OpenSpec](#-spec-kit-and-openspec) shows how
 their files are read. A pattern like `specs/*/*.md` would also pick up Spec Kit's `plan.md` and `tasks.md`, so
 name the file.

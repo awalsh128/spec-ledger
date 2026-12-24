@@ -1,8 +1,11 @@
+import os
+import subprocess
 import sys
 
 import pytest
 
-from spec_ledger.config import ConfigError, SamplerChoice, load_config
+from spec_ledger.cli import main
+from spec_ledger.config import ConfigError, SamplerChoice, load_config, walk_project
 
 
 @pytest.fixture
@@ -173,3 +176,49 @@ def test_load_config_malformed_sampler_is_an_error(project, section):
 
     with pytest.raises(ConfigError, match="sampler: expected agent"):
         load_config(root)
+
+
+@pytest.fixture
+def unreadable_folder(tmp_path):
+    """A folder of the project that nobody may list."""
+    folder = tmp_path / "private"
+    folder.mkdir()
+    folder.chmod(0)
+    if os.access(folder, os.R_OK):
+        pytest.skip("root reads every folder")
+    yield folder
+    folder.chmod(0o755)  # so that pytest can remove it
+
+
+def test_walk_project_unreadable_folder_is_named_once_and_the_rest_is_walked(
+    project, unreadable_folder, caplog
+):
+    root = project("[a.md]", "a.md", "docs/b.md")
+
+    first, second = [sorted(walk_project(root, ".md")) for _ in range(2)]
+
+    assert first == second == [root / "a.md", root / "docs" / "b.md"]
+    assert caplog.messages == [
+        f"Skipped a folder that cannot be read: {unreadable_folder}: Permission denied"
+    ]
+
+
+def test_main_report_unreadable_folder_is_named_once_and_does_not_change_the_exit_code(
+    project, unreadable_folder, caplog
+):
+    root = project("[a.md]", "a.md")
+
+    exit_code = main(["report", str(root)])
+
+    assert exit_code == 0
+    assert [str(unreadable_folder) in message for message in caplog.messages] == [True]
+
+
+def test_main_init_unreadable_folder_is_named_on_stderr_only(project, unreadable_folder):
+    root = project("[a.md]", "a.md")
+    command = [sys.executable, "-m", "spec_ledger", "init", "--detect", str(root)]
+
+    finished = subprocess.run(command, capture_output=True, text=True)
+
+    assert finished.stderr.count(str(unreadable_folder)) == 1
+    assert str(unreadable_folder) not in finished.stdout

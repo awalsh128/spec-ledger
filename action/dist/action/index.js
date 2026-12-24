@@ -58386,6 +58386,7 @@ function parseClause(value, index) {
         line: line ?? undefined,
         status: field(value, "status", isString),
         reason: field(value, "reason", isString),
+        codeHash: isString(value["code_hash"]) ? value["code_hash"] : undefined,
     };
 }
 /**
@@ -58423,9 +58424,10 @@ const SHORT_HASH_LENGTH = 12;
  * @param problems - Lines that explain a non-zero report exit without a failing clause.
  */
 function summarize(report, problems) {
-    const hash = report.codeHash === undefined
-        ? "none: no run copy of the source could be made"
-        : `\`${report.codeHash.slice(0, SHORT_HASH_LENGTH)}\``;
+    const own = report.clauses.map((clause) => clause.codeHash);
+    const hashes = [...new Set([report.codeHash, ...own])].filter((hash) => hash !== undefined);
+    const shown = hashes.map((hash) => `\`${hash.slice(0, SHORT_HASH_LENGTH)}\``).join(", ");
+    const hash = shown || "none: no run copy of the source could be made";
     const lines = ["## spec-ledger", "", `Statuses checked against code hash ${hash}.`, ""];
     lines.push("| Status | Clauses |", "| --- | --- |");
     for (const [status, count] of report.counts) {

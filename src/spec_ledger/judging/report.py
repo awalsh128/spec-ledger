@@ -2,7 +2,7 @@
 
 import subprocess
 from collections import Counter
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
@@ -56,6 +56,8 @@ class ClauseStatus:
     questions: tuple[Question, ...] = ()  # what the last search found, settled ones included
     spec_line: int | None = None  # 1-based line of the block the clause stands for; None when there is none
     search: str | None = None  # the state of the search; None for a spec with no accepted clause
+    # Of the code as its binding's language kit hashes it. None without a binding or a run copy.
+    code_hash: str | None = None
 
     @property
     def line(self) -> str:
@@ -72,7 +74,15 @@ class Report:
     removed: tuple[Failure, ...]  # failures whose clause is gone, awaiting confirmation
     errors: tuple[str, ...]  # files that cannot be read, and records that are invalid
     exit_code: int
-    code_hash: str | None = None  # of the code the statuses were checked against; None without a run copy
+    # Of the code the statuses were checked against. None without a run copy, and when the clauses are bound
+    # to code in several languages: each then has its own.
+    code_hash: str | None = None
+
+
+def shared_code_hash(clauses: Sequence[ClauseStatus], otherwise: str | None) -> str | None:
+    """The code hash of the clauses that have one: None when they differ, `otherwise` when none has one."""
+    hashes = {clause.code_hash for clause in clauses if clause.code_hash} or {otherwise}
+    return hashes.pop() if len(hashes) == 1 else None
 
 
 def report_project(
@@ -119,12 +129,12 @@ def report_project(
             still_failing |= any(key[0] in ids for key in context.failures)
 
         # Nothing was checked or confirmed current, which a gate on the exit code must not read as a pass.
-        # The code hash and cannot-start check are the Python kit's: its run copy is always made.
+        # The cannot-start check is the Python kit's: its run copy is always made.
         python = opened.runner_for("") if opened else None
         problem = _cannot_start(python, cheap=not (fresh or ran_checks)) if needs_runner else None
         if problem:
             errors.append(f"cannot run checks: {problem}")
-        code_hash = python.code_hash if python else None
+        code_hash = shared_code_hash(clauses, otherwise=python.code_hash if python else None)
 
     clauses.extend(_without_records(root, config.specs))
     clauses.sort(key=lambda each: config.specs.index(each.spec))
@@ -147,6 +157,7 @@ def report_as_json(report: Report) -> dict:
             "line": status.spec_line,
             "status": status.headline,
             "reason": status.line.partition(": ")[2],
+            "code_hash": status.code_hash,
         }
         for status in report.clauses
     ]
@@ -431,7 +442,11 @@ class _SpecContext:
             line = f"ambiguous: {open_questions} open question(s); beneath it, {line}"
             name = "ambiguous"
         searched = self._search_line(binding, search)
-        return ClauseStatus(self.spec, clause.id, name, line, self.flags, questions, spec_line, searched)
+        runner = self.runners.runner_for(binding.call) if self.runners and binding else None
+        code_hash = runner.code_hash or None if runner else None
+        return ClauseStatus(
+            self.spec, clause.id, name, line, self.flags, questions, spec_line, searched, code_hash
+        )
 
     def _search_line(self, binding, search) -> str:
         if search is None:
@@ -503,7 +518,8 @@ class _SpecContext:
         if binding.confirmed and binding.confirmed != binding_hash(binding):
             # Typically a merge or a hand edit; plain `report` keeps its exit code (D-207).
             return ["not checked: binding changed since it was confirmed; confirm it on the review page"]
-        return ["not checked"]
+        _, reason = checkable_binding(self.ledger, clause.id)
+        return [f"not checked: {reason}" if reason else "not checked"]
 
     def _failure_parts(self, clause: Clause, binding: Binding | None, failure: Failure) -> list[str]:
         parts = [

@@ -1,5 +1,6 @@
 """What the language server shows for a report: diagnostics, status lines above clauses and hovers."""
 
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -253,3 +254,13 @@ def test_parse_focus_keeps_only_string_spec_and_clause(arguments, expected):
     focus = view.parse_focus(arguments)
 
     assert focus == expected
+
+
+def test_code_lenses_clause_in_another_language_names_its_own_code_hash():
+    go_hash = "b" * 64
+    found = report(replace(status(), code_hash=go_hash), status(clause="c2"))
+
+    lenses = view.code_lenses(found, SPEC)
+
+    titles = [lens.command.title for lens in lenses if lens.command]
+    assert [title.rpartition(" (code ")[2] for title in titles] == [f"{go_hash[:12]})", f"{CODE_HASH[:12]})"]

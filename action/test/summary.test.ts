@@ -24,6 +24,19 @@ describe("summarize", () => {
     expect(summarize(makeReport(), [])).toContain("checked against code hash `abcdef012345`.");
   });
 
+  it("names each code hash once when the clauses are in several languages", () => {
+    const clause = { spec: "a.md", line: 3, status: "example_verified", reason: "1 of 1 examples" };
+    const clauses = [
+      { ...clause, clause: "c1", codeHash: "a".repeat(64) },
+      { ...clause, clause: "c2", codeHash: "b".repeat(64) },
+      { ...clause, clause: "c3", codeHash: "b".repeat(64) },
+    ];
+
+    const summary = summarize(makeReport({ codeHash: undefined, clauses }), []);
+
+    expect(summary).toContain("against code hash `aaaaaaaaaaaa`, `bbbbbbbbbbbb`.");
+  });
+
   it("says so when there is no code hash", () => {
     expect(summarize(makeReport({ codeHash: undefined }), [])).toContain("code hash none:");
   });

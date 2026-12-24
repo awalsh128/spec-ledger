@@ -137,11 +137,11 @@ describe("statusBarView", () => {
     expect(view.tooltip).toBe("Statuses checked against code aaaaaaaaaaaa. Click to open the review page.");
   });
 
-  it("says so in the text and the tooltip when there is no code hash", () => {
+  it("says so in the text and the tooltip when there is no single code hash", () => {
     const view = statusBarView(spec([VERIFIED], null));
 
-    expect(view.text).toBe("spec-ledger: 1 example-verified (no code hash)");
-    expect(view.tooltip).toContain("no code hash: no run copy of the code");
+    expect(view.text).toBe("spec-ledger: 1 example-verified (no single code hash)");
+    expect(view.tooltip).toContain("the clauses are in several languages, or the code could not be copied");
   });
 
   it("says so when the spec has no clauses", () => {

@@ -124,11 +124,13 @@ export function statusBarView(spec: SpecStatuses): StatusBarView {
   }
   const ordered = [...counts.keys()].toSorted((a, b) => rank(a) - rank(b) || a.localeCompare(b));
   const parts = ordered.map((headline) => `${String(counts.get(headline))} ${String(labels.get(headline))}`);
-  const shortCode = spec.codeHash ? `code ${spec.codeHash.slice(0, SHORT_HASH)}` : "no code hash";
+  const shortCode = spec.codeHash ? `code ${spec.codeHash.slice(0, SHORT_HASH)}` : "no single code hash";
   // The counts are statuses too, so the text names the code they were checked against.
   const text =
     parts.length > 0 ? `spec-ledger: ${parts.join(" · ")} (${shortCode})` : "spec-ledger: no clauses";
-  const code = spec.codeHash ? shortCode : "no code hash: no run copy of the code";
+  const code = spec.codeHash
+    ? shortCode
+    : "no single code hash: the clauses are in several languages, or the code could not be copied";
   return { text, tooltip: `Statuses checked against ${code}. Click to open the review page.` };
 }
 

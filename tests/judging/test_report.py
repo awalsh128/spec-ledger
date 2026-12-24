@@ -1,11 +1,14 @@
 """The trust report, beyond the owner-approved oracle tests."""
 
 import datetime
+import re
 
 import pytest
 
-from spec_ledger.judging.report import report_as_json
+from spec_ledger.config import load_config
+from spec_ledger.judging.report import report_as_json, report_project
 from spec_ledger.review.pages import Page
+from spec_ledger.runners.kit_runners import KitRunners
 from spec_ledger.runners.runner import CannotStart
 from support import DEMO_EXAMPLE, RIGHT_REPLY, HashedRunner, right, wrong
 
@@ -105,3 +108,40 @@ def test_report_unconfirmed_binding_says_why_it_is_not_checked(project):
 
     assert status.headline == "unchecked"
     assert "not checked: binding changed since it was confirmed" in status.line
+
+
+def add_go_clause(project):
+    """A second spec, whose clause is bound to a Go function that the project has."""
+    (project.root / "src" / "rates").mkdir()
+    (project.root / "src" / "rates" / "rates.go").write_text("package rates\n", encoding="utf-8")
+    (project.root / "go.mod").write_text("module example.com/shop\n", encoding="utf-8")
+    (project.root / "rates.md").write_text(project.spec.read_text(encoding="utf-8"), encoding="utf-8")
+    ledger = project.ledger.read_text(encoding="utf-8").replace("file: pricing.md", "file: rates.md")
+    ledger = ledger.replace("call: pricing:", "call: rates:")
+    (project.root / "rates.ledger.yaml").write_text(ledger, encoding="utf-8")
+    (project.root / "spec-ledger.yaml").write_text(
+        "specs: [pricing.md, rates.md]\nsource_roots: [src]\n", encoding="utf-8"
+    )
+
+
+def test_report_clauses_in_two_languages_each_name_their_own_code_hash(project):
+    add_go_clause(project)
+
+    report = report_project(project.root)
+
+    config = load_config(project.root)
+    with KitRunners(project.root, config, build=False) as runners:
+        expected = [runners.runner_for(call).code_hash for call in ("pricing:x", "rates:x")]
+    assert [each["code_hash"] for each in report_as_json(report)["clauses"]] == expected
+    assert expected[0] != expected[1]
+    assert report.code_hash is None
+
+
+def test_report_never_confirmed_binding_gives_the_reason_check_gives(project):
+    ledger = project.ledger.read_text(encoding="utf-8")
+    project.ledger.write_text(re.sub(r" *confirmed: .*\n", "", ledger), encoding="utf-8")
+
+    (status,) = project.report().clauses
+
+    (check,) = project.check(right())
+    assert check.reason and status.line.startswith(f"unchecked: not checked: {check.reason};")

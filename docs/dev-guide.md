@@ -73,21 +73,10 @@ Evidence is kept only while its keys still match what it was checked against (`j
 | `oracle_version` | `ORACLE_VERSION` in `judging/evidence.py`, currently `"2"`                                                                                     |
 | `build_hash`     | the compiled output the run used; empty for a kit with no build step. A plain `report` does not build, so it takes the recorded one as current |
 
-**Statuses.** `judging/status.py` holds the table. The headline is the first row that applies, and the status
-is recomputed on every read rather than stored (`judging/report.py`).
-
-| Order | Headline (label shown) | Applies when                                                                                        |
-| ----- | ---------------------- | --------------------------------------------------------------------------------------------------- |
-| 1     | `source changed`       | the anchor is `source_changed`                                                                      |
-| 2     | `failing`              | a failure is recorded, or the ledger has record errors                                              |
-| 3     | `ambiguous`            | a search question about the clause's function is still open; the line still shows the check results |
-| 4     | `property-checked`     | the invariants pass with current evidence, and so do the examples, if any                           |
-| 5     | `example-verified`     | the accepted examples pass with current evidence                                                    |
-| 6     | `human-confirmed`      | a confirmed pick or decision exists and nothing is stored from a check                              |
-| 7     | `unchecked`            | none of the above                                                                                   |
-
-An anchor that is `orphaned` shows `orphaned` outside this table, since its text is gone. Every status line
-names its evidence and the code it was checked against; no status is a bare checkmark (AGENTS.md).
+**Statuses.** `judging/status.py` holds the table of headlines. The first row that applies wins, and the
+status is recomputed on every read rather than stored (`judging/report.py`). What each status means is in the
+[user guide](user-guide.md#-statuses-and-exit-codes). An `orphaned` anchor is outside the table, since its
+text is gone. Every status line names its evidence and the code it was checked against.
 
 **What moves a clause.**
 
@@ -123,6 +112,7 @@ Everything is under `src/spec_ledger/`.
 | `runners/`      | running project code in a container                                                                                                                | `docker_runner.DockerRunner`, `kit_runner.kit_run_command`, `runner.Runner`                                                                                                     |
 | `kits/`         | loading a language kit's `kit.toml`                                                                                                                | `load_kit`, `python_kit_directory`                                                                                                                                              |
 | `signatures.py` | reading a source file's functions and Python methods with a kit's tree-sitter query, for drafts and suggestions; imports and runs nothing it reads | `functions_in`                                                                                                                                                                  |
+| `methods.py`    | what calling a Python method takes: its inputs and its constructor's, or why it cannot be bound                                                    | used by `signatures.py`                                                                                                                                                         |
 | `review/`       | the review page: its HTTP server, its HTML, and each write it can make                                                                             | `server.make_server`, `pages.Page`, `answers`, `bindings`, `examples`, `confirm`, `proposals`                                                                                   |
 | `lsp/`          | the language server and the review page it opens                                                                                                   | `server.serve`, `view`, `review_page.ReviewPage`                                                                                                                                |
 
@@ -149,7 +139,7 @@ Which commands call which modules:
 needs it. Then for each spec and clause it takes the runner of the kit that clause's module is written in,
 calls `judge.check_clause`, adds `properties.check_properties` for clauses with invariants, and writes the
 results through `evidence` and `failures`. A module with no file in any kit's extension is checked by the
-Python kit, as before.
+Python kit.
 
 **The runner.** `runners/docker_runner.py` copies the configured source roots into a temporary run copy. It
 skips ledgers, failures files, `.git`, `.venv` and symlinks, and it hashes the copy into `code_hash`. The
@@ -273,7 +263,7 @@ kit is `kits/python/kit.toml`, whose `run` is `python -I /run/spec-ledger/kit/ad
 a symlink to `runners/container_runner.py`, so the adapter is the same file the core documents. It is standard
 library only, so the project need not install the tool.
 
-PR 86 added two optional fields, `signatures` (a tree-sitter query file in the kit,
+Two optional fields serve drafting: `signatures` (a tree-sitter query file in the kit,
 `kits/python/signatures.scm`) and `grammar` (the grammar package it runs against, `tree_sitter_python`).
 `signatures.py` reads them for `bind` drafts and function suggestions, and the packaged binary bundles both
 (`packaging/spec-ledger.spec`). The check path adds three optional fields: `image` (the base image, pinned by
@@ -302,26 +292,24 @@ missing or the adapter does not make that kind of call. Values use a closed set 
 `judge.read_reply` reads each reply. A reply whose `id` does not match, one that is not JSON, or a process
 that sent other than one reply is an `error`, never a pass.
 
-**Protocol module, PR 85.** PR 85 (merged as `ce35dcd`) added `protocol.py`, which frames one line per case
-and treats a case with no reply as `missing`. Nothing in `src/` imports it. Only
-`tests/oracle/test_protocol_framing.py` does, so the live path is `judge.read_reply`, and the two rules
-differ. Treat `protocol.py` as a tested specification until a runner uses it.
+**`protocol.py`.** `request_line` writes every request. `replies_for_batch` is used only by
+`tests/oracle/test_protocol_framing.py`: replies are read by `judge.read_reply`, and the two rules differ
+(below).
 
-**Drafting, PR 86 (merged as `45443ae`).** Drafting a binding and suggesting functions read signatures through
-the kit's query, not through Python's `ast`. `signatures.functions_in` runs the kit's `signatures.scm` over a
-file and returns each top-level function's parameters, return annotation and docstring. A file that does not
-parse raises `DoesNotParse`, a `ValueError`, where the old drafter raised `SyntaxError`. Positional-only
-parameters (before `/`) are now inputs. For Python it also returns methods as `Class.method`, an instance
-method's constructor inputs first; `Signature.refusal` says why one cannot be bound. A search candidate is a
-plain Python function whatever the call's form or language, and `ambiguity/search.py` binds the clauses to it
-for the search. `ast` is still used by `spec/invariants.py` and `ambiguity/search.py`, for the invariant
-language and for search. PR 86's oracle tests (`tests/oracle/test_signature_drafting.py`) are listed in
-`APPROVED.sha256`.
+**Drafting.** Drafting a binding and suggesting functions read signatures through the kit's query, not through
+Python's `ast`. `signatures.functions_in` runs the kit's `signatures.scm` over a file and returns each
+top-level function's parameters, return annotation and docstring. A file that does not parse raises
+`DoesNotParse`, a `ValueError`. Positional-only parameters (before `/`) are inputs. For Python it also returns
+methods as `Class.method`, an instance method's constructor inputs first; `Signature.refusal` says why one
+cannot be bound. A search candidate is a plain Python function whatever the call's form or language, and
+`ambiguity/search.py` binds the clauses to it for the search. `ast` is still used by `spec/invariants.py` and
+`ambiguity/search.py`, for the invariant language and for search. The oracle tests are in
+`tests/oracle/test_signature_drafting.py`.
 
-The TypeScript kit (`kits/typescript`, PR 89) drafts and suggests from `.ts` files, and `check` runs its
-bindings in its own pinned Node image through a hand-written wire codec (PR 4). The Java and Kotlin kits
-(`kits/java`, `kits/kotlin`) do the same through a JDK image and a compile step, the C++ kit (`kits/cpp`)
-through a gcc image, and the Go kit (`kits/go`) through a golang image.
+The TypeScript kit (`kits/typescript`) drafts and suggests from `.ts` files, and `check` runs its bindings in
+its own pinned Node image through a hand-written wire codec. The Java and Kotlin kits (`kits/java`,
+`kits/kotlin`) do the same through a JDK image and a compile step, the C++ kit (`kits/cpp`) through a gcc
+image, and the Go kit (`kits/go`) through a golang image.
 
 **Where the code differs from the design.** These are our judgment from reading the source, not from a run.
 
@@ -330,7 +318,7 @@ through a gcc image, and the Go kit (`kits/go`) through a golang image.
   `protocol.replies_for_batch`, which is not on the live path, keeps the last reply for a repeated id and
   skips lines that are not JSON.
 - Drafting refuses a name defined more than once in a file only for kits with `refuse_overloads = true` (the
-  Java and Kotlin kits, `setup._draft`). Python and TypeScript keep the first definition, as before.
+  Java and Kotlin kits, `setup._draft`). Python and TypeScript keep the first definition.
 - **Tagged wire kept.** The design's wire carries untagged values, the binding giving each type. The code tags
   each value with its type (`{"type", "value"}`) and each kit's codec reads the tag. Accepted: the tag lets a
   kit refuse a value of the wrong type with a reason.
@@ -348,9 +336,6 @@ through a gcc image, and the Go kit (`kits/go`) through a golang image.
   container through a read-only mount, which is the mounted-artefact part of the plan.
 - **Unused kit field.** `artefact` is required in every `kit.toml` and parsed into the kit, but nothing reads
   it. It is kept, so no kit file changes.
-- **Line counts.** The plan estimated about 250 lines for `runners/docker_runner.py`; it is about 610, because
-  the kit mounts, the compile cache and the per-kit image lookup live there. `runners/container_runner.py`
-  (186 lines) is still Python's adapter. Accepted: the counts are a record, not a target.
 - The design's kit idea is "the core runs any kit the same way". `DockerRunner` takes a kit, and the Python
   dependency path is still hard-coded beside the kit-driven one (`dependency_files`). Moving the Python
   dependency install into kit data is open.
@@ -420,13 +405,18 @@ kebab-case, like GitHub's own actions (`persist-credentials` in
   `SUBJECTS`. Its `caveat` stays "not yet tried with a real account" until someone has run checks 9 to 13;
   removing that one field removes the label everywhere it is shown.
 
-Setup: `uv sync --all-extras` installs the `lsp` extra used by the language server tests.
+**Setup and checks.** The commands are in [AGENTS.md](../AGENTS.md#setup-and-checks). `uv sync --all-extras`
+installs the `lsp` extra that the language server tests use. `npm ci`, once per clone, also turns on the
+pre-commit check, which is `npm run check`: Ruff, Prettier, the links in the docs, and the format and lint of
+each kit's sources. A kit's lint needs that kit's toolchain (Go, g++ or a JDK). The hook skips a kit whose
+toolchain is missing; CI does not.
 
 **What CI runs** (`.github/workflows/ci.yml`, with the title lint in `pr.yml`):
 
 | Job                           | Runs                                                                                                                                                                                                                                                                                      |
 | ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `audit`                       | `pip-audit` on the locked runtime and dev dependencies                                                                                                                                                                                                                                    |
+| `lint`                        | `npm audit` on the development tools, `npm run check` with every kit's toolchain, and pyright                                                                                                                                                                                             |
 | `test`                        | the unit tests, the strict oracle, and `./action` on spec-ledger's own spec (`docs/spec.md`); fails if a container test was skipped                                                                                                                                                       |
 | `demo`                        | `uv run python demo/run.py all`: every command in the demos' READMEs, compared with the output they print                                                                                                                                                                                 |
 | `action`                      | `npm` format, lint, typecheck, tests, type coverage, the audits (runtime at any severity, all at high), and the bundle freshness check                                                                                                                                                    |
@@ -436,6 +426,7 @@ Setup: `uv sync --all-extras` installs the `lsp` extra used by the language serv
 | `wrapper`                     | `gradle/actions/wrapper-validation` on every `gradle-wrapper.jar` in the repository                                                                                                                                                                                                       |
 | `zed`                         | `cargo fmt`, clippy, the unit tests, `cargo-deny`, and the WASM build                                                                                                                                                                                                                     |
 | `binary`                      | PyInstaller builds for four platforms, and `tests/test_binary.py` on each                                                                                                                                                                                                                 |
+| `binaries`                    | passes when all four `binary` builds pass, so one check can be required                                                                                                                                                                                                                   |
 | `action-on-a-failing-project` | the action on the fixture projects in `action/test/fixtures/`: a failing clause, 11 failing clauses with and without a token (and the check run they make), an unbound clause with and without `strict`, and `ref`; checks each outcome, the `failing-clauses` output and the job summary |
 | `codeql`                      | CodeQL on the TypeScript of the action and the VS Code client; skipped on pull requests from forks                                                                                                                                                                                        |
 

@@ -3,7 +3,7 @@
 import pytest
 
 from spec_ledger.cli import main
-from spec_ledger.config import ConfigError
+from spec_ledger.config import ConfigError, load_config
 from spec_ledger.setup import check_choices
 
 
@@ -44,6 +44,7 @@ def test_main_init_quotes_a_name_holding_a_quote(tmp_path):
     (tmp_path / "bob's.md").write_text("A.\n")
 
     assert main(["init", str(tmp_path), "--spec", "bob's.md", "--source", "src"]) == 0
+    assert load_config(tmp_path).specs == ("bob's.md",)
 
 
 def test_main_init_pattern_matching_nothing_fails_and_writes_no_configuration(tmp_path, capsys):

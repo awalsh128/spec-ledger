@@ -1,24 +1,14 @@
-"""Drafting for Python methods: the ways a class can be written that the oracle's drafting tests leave
-open.
-"""
+"""Drafting for Python methods and functions: what the oracle's drafting tests leave open."""
 
 import pytest
 
-from spec_ledger.setup import draft_binding
+from support import draft_from
 
 
 @pytest.fixture
 def draft(tmp_path):
     """Drafts `shop:<name>` from the source given."""
-    (tmp_path / "src").mkdir()
-    (tmp_path / "spec-ledger.yaml").write_text("specs: [spec.md]\nsource_roots: [src]\n", encoding="utf-8")
-    (tmp_path / "spec.md").write_text("# Text\n", encoding="utf-8")
-
-    def make(source, name):
-        (tmp_path / "src" / "shop.py").write_text(source, encoding="utf-8")
-        return draft_binding(tmp_path, f"shop:{name}")
-
-    return make
+    return lambda source, name: draft_from(tmp_path, "shop.py", source, f"shop:{name}")
 
 
 CART_BODY = "    def size(self, n: int) -> int: ...\n"
@@ -118,3 +108,11 @@ def test_draft_binding_plain_function_beside_a_class_has_no_constructor_inputs(d
     drafted = draft(source, "size")
 
     assert "values\n    n: { type: int }\n  outputs:" in drafted
+
+
+def test_python_drafting_keeps_the_first_of_two_definitions(draft):
+    twice = "def double(n: int) -> int:\n    return n\n\n\ndef double(n: int) -> int:\n    return 2 * n\n"
+
+    drafted = draft(twice, "double")
+
+    assert "n: { type: int }" in drafted

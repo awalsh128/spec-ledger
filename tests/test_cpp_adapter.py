@@ -10,8 +10,8 @@ import pytest
 from spec_ledger.kits import kit_directory, load_kit
 from spec_ledger.protocol import request_line
 from spec_ledger.runners.glue import generate
-from spec_ledger.spec.ledger import Binding
 from spec_ledger.spec.values import ValueType
+from support import make_binding
 
 pytestmark = pytest.mark.skipif(shutil.which("g++") is None, reason="needs g++ on the host")
 
@@ -24,13 +24,7 @@ COMPILE_SECONDS = 90
 
 
 def binding(inputs, output="int"):
-    return Binding(
-        call=CALL,
-        inputs={name: ValueType(kind) for name, kind in inputs.items()},
-        outputs={"out": ValueType(output)},
-        errors=(),
-        confirmed=None,
-    )
+    return make_binding(CALL, inputs, {"out": output})
 
 
 def request(identifier, inputs, output="int"):

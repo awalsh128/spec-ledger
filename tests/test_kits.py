@@ -1,4 +1,4 @@
-"""The kit format's optional fields, the files a module may be in, and a Python function defined twice."""
+"""The kit format's optional fields, and the files a module may be in."""
 
 from pathlib import Path
 
@@ -12,7 +12,6 @@ from spec_ledger.kits import (
     module_files,
     module_of,
 )
-from spec_ledger.setup import draft_binding
 
 
 def test_java_kit_reads_its_compile_fields():
@@ -65,18 +64,6 @@ def test_kit_for_module_with_no_file_is_the_python_kit(tmp_path):
     kit = kit_for_module(tmp_path, ["src"], "com.example.Missing")
 
     assert kit.name == "python"
-
-
-def test_python_drafting_keeps_the_first_of_two_definitions(tmp_path):
-    (tmp_path / "src").mkdir()
-    twice = "def double(n: int) -> int:\n    return n\n\n\ndef double(n: int) -> int:\n    return 2 * n\n"
-    (tmp_path / "src" / "maths.py").write_text(twice, encoding="utf-8")
-    (tmp_path / "spec-ledger.yaml").write_text("specs: [maths.md]\nsource_roots: [src]\n", encoding="utf-8")
-    (tmp_path / "maths.md").write_text("Doubling.\n", encoding="utf-8")
-
-    binding = draft_binding(tmp_path, "maths:double")
-
-    assert "n: { type: int }" in binding
 
 
 @pytest.fixture

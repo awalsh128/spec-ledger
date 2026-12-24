@@ -8,7 +8,7 @@ can say which file to move instead of showing the spec as having no records. It 
 from dataclasses import dataclass
 from pathlib import Path
 
-from spec_ledger.config import CONFIG_NAME, NOT_SPECS
+from spec_ledger.config import CONFIG_NAME, project_files
 from spec_ledger.judging.failures import FailuresError, failures_path, load_failures
 from spec_ledger.spec.ledger import LedgerError, ledger_path, load_ledger
 from spec_ledger.spec.reader import read_spec
@@ -36,12 +36,14 @@ def stray_record_errors(root: Path, specs: tuple[str, ...]) -> list[str]:
 def find_stray_records(root: Path, specs: tuple[str, ...]) -> list[StrayRecords]:
     """Ledgers first, then failures files, each sorted by path."""
     configured = {(root / spec).with_suffix("") for spec in specs}
-    ledgers = [path for path in _records(root, LEDGER_SUFFIX) if _base(path, LEDGER_SUFFIX) not in configured]
+    ledgers = [
+        path for path in _files_ending(root, LEDGER_SUFFIX) if _base(path, LEDGER_SUFFIX) not in configured
+    ]
     without_ledger = [spec for spec in specs if not ledger_path(root, spec).exists()]
     strays = [StrayRecords(path, _spec_matching_anchors(root, path, without_ledger)) for path in ledgers]
 
     moved_with = {_base(stray.path, LEDGER_SUFFIX): stray.spec for stray in strays}
-    for path in _records(root, FAILURES_SUFFIX):
+    for path in _files_ending(root, FAILURES_SUFFIX):
         base = _base(path, FAILURES_SUFFIX)
         if base in configured:
             continue
@@ -66,10 +68,8 @@ def moved_spec_hint(root: Path, missing: str) -> str:
     old_ledger = ledger_path(root, missing)
     if not old_ledger.is_file():
         return ""
-    markdown = [
-        path.relative_to(root).as_posix() for path in root.rglob("*.md") if _is_project_file(root, path)
-    ]
-    without_ledger = [spec for spec in sorted(markdown) if not ledger_path(root, spec).exists()]
+    markdown = [path.relative_to(root).as_posix() for path in _files_ending(root, ".md")]
+    without_ledger = [spec for spec in markdown if not ledger_path(root, spec).exists()]
     spec = _spec_matching_anchors(root, old_ledger, without_ledger)
     if spec is None:
         return ""
@@ -146,17 +146,15 @@ def _block_hashes(root: Path, spec: str) -> set[str]:
     return {block.hash for block in read_spec(markdown).clauses}
 
 
-def _records(root: Path, suffix: str) -> list[Path]:
-    return sorted(path for path in root.rglob(f"*{suffix}") if _is_project_file(root, path))
+def _files_ending(root: Path, suffix: str) -> list[Path]:
+    return sorted(path for path in project_files(root, suffix) if _is_project_file(root, path))
 
 
 def _is_project_file(root: Path, path: Path) -> bool:
-    """A file of this project: not in a skipped folder, nor in a nested project with its own configuration,
-    such as a demo or a test fixture, whose records that project reads."""
+    """A file of this project: not in a nested project with its own configuration, such as a demo or a test
+    fixture, whose records that project reads."""
     relative = path.relative_to(root)
-    if not path.is_file() or set(relative.parts) & set(NOT_SPECS):
-        return False
-    return not any(
+    return path.is_file() and not any(
         (root / folder / CONFIG_NAME).is_file() for folder in relative.parents if folder != Path(".")
     )
 

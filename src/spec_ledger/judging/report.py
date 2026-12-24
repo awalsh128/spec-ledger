@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import cast
 
 from spec_ledger.ambiguity.questions import SEARCHED, Question, records_hash, search_for
-from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
+from spec_ledger.config import CONFIG_NAME, Config, load_config, project_files
 from spec_ledger.judging import evidence, status
 from spec_ledger.judging.checks import NO_CLAUSES, NO_LEDGER, check_project
 from spec_ledger.judging.evidence import Evidence, Keys, check_hash, load_evidence
@@ -116,7 +116,8 @@ def report_project(
     # Only a run of the checks may build the image; a plain report looks it up (D-183).
     with _opened(root, config, runner, build=fresh or ran_checks) as opened:
         for spec, context in _spec_contexts(root, config.specs, opened, stored, errors):
-            needs_runner |= any(_would_run(context.ledger, clause) for clause in context.ledger.clauses)
+            if not record_errors(context.ledger):
+                needs_runner |= any(_would_run(context.ledger, clause) for clause in context.ledger.clauses)
             # Counted whatever headline the clauses get, and when there are none.
             errors.extend(f"{spec}: {error}" for error in context.record_errors)
             if context.read_error:
@@ -177,10 +178,8 @@ def removed_line(failure: Failure) -> str:
 
 
 def _would_run(ledger: Ledger, clause: Clause) -> bool:
-    """Whether `check` would run something for the clause: no record error, a binding it may run, and an
-    example or invariant."""
-    if record_errors(ledger):
-        return False
+    """Whether `check` would run something for the clause of a ledger without record errors: a binding it may
+    run, and an example or invariant."""
     binding, _ = checkable_binding(ledger, clause.id)
     if binding is None:
         return False
@@ -275,9 +274,7 @@ def _removed_failures(root: Path, live: set[tuple[Path, str]], errors: list[str]
     """Recorded failures of clauses no longer there, from every failures file, so that deleting a
     ledger or dropping a spec hides nothing (Q-42)."""
     removed = []
-    for path in sorted(root.rglob("*.failures.yaml")):
-        if set(path.relative_to(root).parts) & set(NOT_SPECS):
-            continue
+    for path in sorted(project_files(root, ".failures.yaml")):
         try:
             entries = load_failures(path)
         except FailuresError as error:

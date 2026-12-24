@@ -1,5 +1,7 @@
 """The configuration file: which specs to read and where the code they describe lives."""
 
+import os
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -125,6 +127,13 @@ def _expand(root: Path, entries: tuple[str, ...], config_path: Path) -> tuple[st
                 f"{config_path}: specs: {other} and {spec} would share the same ledger",
             )
     return tuple(specs)
+
+
+def project_files(root: Path, suffix: str = "") -> Iterator[Path]:
+    """Every file under the folder whose name ends with `suffix`, never entering the folders specs skip."""
+    for folder, subfolders, names in os.walk(root):
+        subfolders[:] = [name for name in subfolders if name not in NOT_SPECS]
+        yield from (Path(folder, name) for name in names if name.endswith(suffix))
 
 
 def spec_files(root: Path, entry: str) -> list[str]:

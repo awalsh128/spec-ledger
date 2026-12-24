@@ -1,13 +1,12 @@
 """`init --detect`: propose the configuration from the folder's layout. It only looks at file names and
 `pyproject.toml`; it reads no spec text and runs no project code."""
 
-import os
 import tomllib
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from spec_ledger.config import NOT_SPECS, ConfigError, parse_config
+from spec_ledger.config import NOT_SPECS, ConfigError, parse_config, project_files
 from spec_ledger.kits import SHIPPED_KITS, kit_directory, load_kit
 from spec_ledger.runners.go_glue import GO_MODULE_FILE
 
@@ -89,13 +88,8 @@ def kits_used(root: Path) -> list[str]:
 
 def _files_seen(root: Path) -> tuple[set[str], set[str]]:
     """The file suffixes and file names under the folder, skipping the folders specs skip."""
-    suffixes, names = set(), set()
-    for _, subfolders, files in os.walk(root):
-        subfolders[:] = [name for name in subfolders if name not in NOT_SPECS]
-        for file_name in files:
-            names.add(file_name)
-            suffixes.add(Path(file_name).suffix)
-    return suffixes, names
+    found = {(path.suffix, path.name) for path in project_files(root)}
+    return {suffix for suffix, _ in found}, {name for _, name in found}
 
 
 def _detect_source_roots(root: Path) -> tuple[list[str], list[str]]:

@@ -4,14 +4,14 @@ Every scalar is read as text and converted later by the declared type, so YAML n
 Loading checks the file's shape only. Rules about what the records say belong to the checks.
 """
 
-from collections.abc import Callable, Collection
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 
 from dataclasses_json import DataClassJsonMixin
 from ruamel.yaml import YAML, YAMLError
 
-from spec_ledger.spec.values import EMPTY_SPELLINGS, ValueType
+from spec_ledger.spec.values import EMPTY_SPELLINGS, Value, ValueType
 
 FORMAT_VERSION = "1"
 DECISION_SOURCE_PREFIX = "decision:"
@@ -48,6 +48,10 @@ class Binding(DataClassJsonMixin):
     outputs: dict[str, ValueType]
     errors: tuple[str, ...]
     confirmed: str | None
+
+    def parse_inputs(self, written: Mapping) -> dict[str, Value]:
+        """Every input as its declared type. Raises KeyError for a missing one, ValueError for a bad one."""
+        return {name: value_type.parse(written[name]) for name, value_type in self.inputs.items()}
 
 
 @dataclass(frozen=True)

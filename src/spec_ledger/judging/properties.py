@@ -372,10 +372,7 @@ def replays_clean(
     session = _Session(binding, runner, [], rng or random.SystemRandom())
     for sequence in sequences:
         try:
-            cases = [
-                {name: t.parse(written[name]) for name, t in binding.inputs.items()}
-                for written in sequence["cases"]
-            ]
+            cases = [binding.parse_inputs(written) for written in sequence["cases"]]
             seeds = Seeds(
                 **{key: int(value) for key, value in sequence["seeds"].items()},
             )

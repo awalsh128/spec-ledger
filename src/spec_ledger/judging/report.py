@@ -12,7 +12,7 @@ from typing import cast
 from spec_ledger.ambiguity.questions import SEARCHED, Question, records_hash, search_for
 from spec_ledger.config import CONFIG_NAME, NOT_SPECS, Config, load_config
 from spec_ledger.judging import evidence, status
-from spec_ledger.judging.checks import check_project
+from spec_ledger.judging.checks import NO_CLAUSES, NO_LEDGER, check_project
 from spec_ledger.judging.evidence import Evidence, Keys, check_hash, load_evidence
 from spec_ledger.judging.failures import (
     EXAMPLES,
@@ -214,7 +214,7 @@ def _without_records(root: Path, specs: tuple[str, ...]) -> list[ClauseStatus]:
             continue
         path = ledger_path(root, spec)
         if not path.exists():
-            reason = "no ledger beside it yet"
+            reason = NO_LEDGER
         else:
             try:
                 accepted = load_ledger(path).clauses
@@ -222,7 +222,7 @@ def _without_records(root: Path, specs: tuple[str, ...]) -> list[ClauseStatus]:
                 continue
             if accepted:
                 continue
-            reason = "no accepted clauses"
+            reason = NO_CLAUSES
         lines.append(ClauseStatus(spec, "-", UNCHECKED, f"{UNCHECKED}: not checked: {reason}"))
     return lines
 

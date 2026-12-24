@@ -225,9 +225,9 @@ Spec Kit and OpenSpec layouts use the same config; [Spec Kit and OpenSpec](#-spe
 their files are read. A pattern like `specs/*/*.md` would also pick up Spec Kit's `plan.md` and `tasks.md`, so
 name the file.
 
-`init` checks the `--spec` patterns before it writes anything (it does not check that the `--source` folders
-exist), so a pattern that matches nothing prints the error, exits 1 and leaves no file; run it again with the
-corrected pattern.
+`init` checks the `--spec` patterns and the `--source` folders before it writes anything, so a pattern that
+matches nothing, or a source that is not a folder inside the project, prints the error, exits 1 and leaves no
+file; run it again with the corrected value.
 
 ### 2. Read the spec
 

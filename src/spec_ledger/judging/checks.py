@@ -53,8 +53,8 @@ def check_project(
 ) -> list[ClauseCheck]:
     """Check every clause of every spec, then write the evidence and update the failures files. Each clause
     runs in the container of the kit its module is written in, unless the caller gave one runner for all.
-    `failed_builds` receives the builds that failed, of an image or of the project's code, for the report that
-    follows."""
+    `failed_builds` receives the builds that failed, of an image or of the project's code, and the containers
+    that did not start, for the report that follows."""
     config = load_config(root)
     clock = clock or (lambda: datetime.now(UTC))
     rng = rng or random.SystemRandom()

@@ -95,7 +95,7 @@ def report_project(
 ) -> Report:
     """With `fresh`, run the oracle first and count only what that run recorded. A caller that just
     ran the checks gives the `failed_builds` of that run: "cannot run checks" is then decided by what a check
-    needs, the image and the project's own build included, and not by a cheap question to the daemon."""
+    needs, its image, the project's own build and its container, and not by a cheap question to the daemon."""
     config = load_config(root)
     since = None
     if fresh:
@@ -195,9 +195,9 @@ def _cannot_run(
     calls: list[str],
     failed_builds: dict[str, CannotStart] | None,
 ) -> list[str]:
-    """One error for each language that `calls` need and that cannot run, its code that cannot be built
-    included. One for all, naming no language, when no check ran just now (`failed_builds` is None), when
-    Docker itself is down, or when the Python runner is the only one needed."""
+    """One error for each language that `calls` need and that cannot run, or that the check just now could not
+    build or start. One for all when no check ran just now (`failed_builds` is None) or Docker itself is down.
+    No language is named then, or when the Python runner is the only one needed."""
     if not calls:
         return []
     cheap = failed_builds is None
@@ -219,7 +219,9 @@ def _cannot_run(
         label: _cannot_start(runner, cheap=False) or failed.get(label) for label, runner in needed.items()
     }
     return [
-        f"cannot run checks: {problem} (needed for {label})" for label, problem in problems.items() if problem
+        f"cannot run checks: {problem}" + ("" if only_python else f" (needed for {label})")
+        for label, problem in problems.items()
+        if problem
     ]
 
 

@@ -62,6 +62,7 @@ def test_page_example_value_longer_than_the_limit_is_refused(page, project):
 
 
 BAD_LIMIT = "input total: the binding's limit cannot be read: not a whole number: 'lots'"
+OWN_LIMITS = "{ type: optional, of: { type: int }, min: 0, max: 10 }"  # not on the int it holds
 BAD_TYPE = "input total: unsupported type: set"
 
 
@@ -70,7 +71,15 @@ BAD_TYPE = "input total: unsupported type: set"
     [
         pytest.param("{ type: int, max: 1000 }", "1001", "input total: above the maximum 1000", id="maximum"),
         pytest.param("{ type: int, min: 0 }", "-1", "input total: below the minimum 0", id="minimum"),
-        pytest.param("{ type: decimal, places: 2 }", "1.255", "more than 2 places", id="places"),
+        pytest.param("{ type: decimal, places: 2 }", "1.255", "input total: more than 2 places", id="places"),
+        pytest.param(OWN_LIMITS, "-1", "input total: below the minimum 0", id="optional-own-minimum"),
+        pytest.param(OWN_LIMITS, "11", "input total: above the maximum 10", id="optional-own-maximum"),
+        pytest.param(
+            "{ type: optional, of: { type: int, max: 10 } }",
+            "11",
+            "input total: above the maximum 10",
+            id="limit-in-optional",
+        ),
         pytest.param("{ type: int }", "1.5", "input total: not a whole number: '1.5'", id="not-of-the-type"),
         pytest.param("{ type: set }", "1", BAD_TYPE, id="unsupported-type"),
         pytest.param("{ type: int, max: lots }", "1", BAD_LIMIT, id="bad-limit"),
@@ -105,11 +114,22 @@ def test_add_example_input_that_does_not_fit_is_refused_and_nothing_is_written(
 
 @pytest.mark.parametrize("typed", ["null", "~", "0", "10"])
 def test_add_example_optional_with_its_own_limits_takes_a_null_and_stores_it_as_typed(project, typed):
-    declare_total(project, "{ type: optional, of: { type: int }, min: 0, max: 10 }")
+    declare_total(project, OWN_LIMITS)
 
     add_example(project, "shipping.md", "c1", {"total": typed}, {"fee": "0"}, right())
 
     assert [example.given for example in ledger_of(project).examples] == [{"total": typed}]
+
+
+def test_page_example_with_an_empty_box_for_an_optional_input_is_refused(page, project):
+    declare_total(project, OWN_LIMITS)
+
+    status, body = page(
+        "/example/add", {"spec": "shipping.md", "clause": "c1", "given.total": "", "expect.fee": "0"}
+    )
+
+    assert status == 400 and "give exactly these inputs: total" in body
+    assert ledger_of(project).examples == ()
 
 
 def test_add_example_when_the_check_breaks_after_the_write_says_the_example_is_saved(project, monkeypatch):

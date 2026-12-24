@@ -185,11 +185,13 @@ def _trimmed(sequences: list, binding: Binding) -> list:
 
 
 def _fits(case: dict, binding: Binding) -> bool:
-    """Judges the values alone. A limit or type that cannot be read rules nothing out, because the person may
-    still mend it, and the failure must then be replayed."""
+    """Judges the values alone, because the person may still mend a binding that cannot be read, and the
+    failure must then be replayed. An unsupported type anywhere in an input leaves that input unjudged; a
+    limit that cannot be read rules nothing out."""
     if case.keys() != binding.inputs.keys():
         return False
     errors: list[str] = []
     for name, value_type in binding.inputs.items():
-        read_input(value_type, case[name], name, errors)
+        if not any(value_type.unsupported_names()):
+            read_input(value_type, case[name], name, errors)
     return not errors

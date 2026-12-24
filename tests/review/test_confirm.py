@@ -38,12 +38,24 @@ MONEY = "{ type: decimal, places: 2, min: 0, max: 10 }"
         ),
         pytest.param(
             f"{{ type: record, fields: {{ n: {MONEY} }} }}",
-            [{"n": "0"}, {"n": "9.99"}, {"n": "10"}],
+            [{"n": "0"}, {"n": "0.01"}, {"n": "9.99"}, {"n": "10"}],
             [{"n": "-0.01"}, {"n": "10.01"}, {"n": "1.255"}],
             id="record-of-decimal",
         ),
         pytest.param(
-            f"{{ type: optional, of: {INT} }}", ["null", "0", "9", "10"], ["-1", "11"], id="optional-int"
+            f"{{ type: optional, of: {INT} }}", ["null", "0", "1", "9", "10"], ["-1", "11"], id="optional-int"
+        ),
+        pytest.param(
+            f"{{ type: list, items: {MONEY} }}",
+            [["0"], ["0.01"], ["9.99"], ["10"]],
+            [["-0.01"], ["10.01"]],
+            id="list-of-decimal",
+        ),
+        pytest.param(
+            "{ type: record, fields: { n: { type: int, min: few }, m: { type: int, max: 10 } } }",
+            [{"n": "5", "m": "10"}],
+            [{"n": "5", "m": "50"}],
+            id="beside-a-limit-that-cannot-be-read",
         ),
         pytest.param("{ type: int }", ["1"], ["1.5", ["1"]], id="not-of-the-type"),
     ],
@@ -59,9 +71,19 @@ def test_confirm_binding_drops_only_stored_inputs_that_break_a_limit_at_any_dept
     assert stored_inputs(project) == kept
 
 
+SET, SMALL = "b: { type: set }", "a: { type: int, max: 10 }"
+
+
 @pytest.mark.parametrize(
     ("declared", "stored"),
     [
+        *(
+            pytest.param(
+                f"{{ type: record, fields: {{ {fields} }} }}", {"b": "x", "a": a}, id=f"type-{place}-{a}"
+            )
+            for place, fields in (("first", f"{SET}, {SMALL}"), ("last", f"{SMALL}, {SET}"))
+            for a in ("abc", "50")
+        ),
         pytest.param("{ type: int, max: lots }", "5", id="limit"),
         pytest.param("{ type: set }", "5", id="type"),
         pytest.param("{ type: optional, of: { type: int, max: lots } }", "5", id="limit-in-an-optional"),

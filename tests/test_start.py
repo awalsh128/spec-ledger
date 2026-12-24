@@ -5,6 +5,7 @@ import json
 import pytest
 
 from spec_ledger.cli import main
+from spec_ledger.judging.evidence import Evidence, Keys, store_evidence
 from spec_ledger.start import DONE, FAILED, PENDING, SKIPPED, STEPS, files_to_commit, mark, step_states
 from support import BINDING, INVARIANT, FakeMachine, FunctionRunner, Project, double
 
@@ -29,21 +30,26 @@ def by_name(steps):
 
 
 def test_step_states_bare_project_has_everything_pending(project):
-    assert set(by_name(step_states(project, checked=False)).values()) == {PENDING}
+    assert set(by_name(step_states(project)).values()) == {PENDING}
 
 
 def test_step_states_after_config_marks_config_done_and_clauses_pending(project):
     main(["init", str(project), "--detect", "--yes"])
 
-    states = by_name(step_states(project, checked=False))
+    states = by_name(step_states(project))
 
     assert states["config"] == DONE and states["clauses"] == PENDING
 
 
-def test_step_states_checked_marks_check_done(project):
+def test_step_states_stored_evidence_marks_check_done(project):
     main(["init", str(project), "--detect", "--yes"])
+    keys = Keys("code", "check", "environment", "oracle")
+    evidence = Evidence(
+        "specs/a/spec.md", "c1", "pass", "", keys, runs=(), checked_at="2026-01-01T00:00:00+00:00"
+    )
+    store_evidence(project, [evidence])
 
-    assert by_name(step_states(project, checked=True))["check"] == DONE
+    assert by_name(step_states(project))["check"] == DONE
 
 
 def test_mark_skipped_is_remembered(project):
@@ -51,7 +57,7 @@ def test_mark_skipped_is_remembered(project):
     mark(project, "search", SKIPPED)
     mark(project, "clauses", SKIPPED)
 
-    states = by_name(step_states(project, checked=False))
+    states = by_name(step_states(project))
 
     assert states["search"] == SKIPPED and states["clauses"] == SKIPPED and states["config"] == DONE
 
@@ -64,12 +70,12 @@ def test_step_states_a_saved_done_for_a_derived_step_does_not_outlive_its_files(
         _json.dumps({"check": "done", "clauses": "done"}), encoding="utf-8"
     )
 
-    states = by_name(step_states(project, checked=False))
+    states = by_name(step_states(project))
 
     assert states["check"] == PENDING and states["clauses"] == PENDING
 
 
-@pytest.mark.parametrize("step", ["doctor", "config", "finish"])
+@pytest.mark.parametrize("step", ["doctor", "config"])
 def test_mark_skipped_for_a_step_that_cannot_be_skipped_is_refused(project, step):
     with pytest.raises(ValueError):
         mark(project, step, SKIPPED)
@@ -84,7 +90,7 @@ def test_step_states_unreadable_progress_file_is_ignored(project):
     main(["init", str(project), "--detect", "--yes"])
     (project / ".spec-ledger" / "start.json").write_text("not json", encoding="utf-8")
 
-    assert by_name(step_states(project, checked=False))["config"] == DONE
+    assert by_name(step_states(project))["config"] == DONE
 
 
 def test_files_to_commit_lists_the_configuration_and_existing_records(project):

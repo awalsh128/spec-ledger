@@ -220,7 +220,7 @@ class Page:
         """The steps from a bare project to a first check, each with where to do it, then the doctor's
         result and the configuration. Status is read from the files."""
         parts = ["<h1>Set up</h1>", *self._blocking(), "<ol>"]
-        for step in step_states(self.root, self._checked()):
+        for step in step_states(self.root):
             view, press = SETUP_WHERE.get(step.name, ("", ""))
             where = f'in <a href="{view}?token={self.token}">{escape(press)}</a>' if view else ""
             where = (
@@ -239,14 +239,6 @@ class Page:
         parts.append(self._form("/setup/check", "Run the first check", {}))
         parts.append(self._finish())
         return "".join(parts)
-
-    def _checked(self) -> bool:
-        """Whether any clause has a result from a check; False until the configuration loads."""
-        try:
-            report = self._report()
-        except ConfigError:
-            return False
-        return any(clause.headline != "unchecked" for clause in report.clauses)
 
     def _blocking(self) -> list[str]:
         """Each blocking doctor failure, for the top of Set up: the tool cannot work until it is fixed."""

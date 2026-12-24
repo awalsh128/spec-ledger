@@ -60,18 +60,9 @@ class _EmptyDomain(Exception):
     pass
 
 
-def _bounds(value_type: ValueType) -> tuple[Value, Value]:
-    low, high = value_type.bounds()
-    return low, high
-
-
-def _scale(value_type: ValueType) -> int:
-    return value_type.places if value_type.places is not None else 2
-
-
 def _units(value_type: ValueType) -> tuple[int, int]:
     """The bounds of a number or date as whole steps."""
-    low, high = _bounds(value_type)
+    low, high = value_type.bounds()
     match value_type.name:
         case "date":
             return (low or datetime.date(1900, 1, 1)).toordinal(), (
@@ -80,7 +71,7 @@ def _units(value_type: ValueType) -> tuple[int, int]:
         case "int":
             scale = 1
         case _:
-            scale = 10 ** _scale(value_type)
+            scale = 10**value_type.step_places
     default_low = -UNBOUNDED if high is None else min(-UNBOUNDED, int(Decimal(str(high))) - UNBOUNDED)
     first = default_low * scale if low is None else _ceiling(Decimal(str(low)) * scale)
     default_high = UNBOUNDED if low is None else max(UNBOUNDED, int(Decimal(str(low))) + UNBOUNDED)
@@ -103,9 +94,9 @@ def _from_units(value_type: ValueType, units: int) -> Value:
         case "date":
             return datetime.date.fromordinal(units)
         case "decimal":
-            return Decimal(units).scaleb(-_scale(value_type))
+            return Decimal(units).scaleb(-value_type.step_places)
         case _:
-            return float(Decimal(units).scaleb(-_scale(value_type)))
+            return float(Decimal(units).scaleb(-value_type.step_places))
 
 
 def _draw_steps(value_type: ValueType, source: random.Random) -> Value:
@@ -114,7 +105,7 @@ def _draw_steps(value_type: ValueType, source: random.Random) -> Value:
         raise _EmptyDomain
     chance = source.random()
     if chance < EDGE_SHARE:
-        scale = 1 if value_type.name in ("int", "date") else 10 ** _scale(value_type)
+        scale = 1 if value_type.name in ("int", "date") else 10**value_type.step_places
         edges = [first, first + 1, last, last - 1, 0, scale, -scale]
         units = source.choice([edge for edge in edges if first <= edge <= last])
     elif chance < 2 * EDGE_SHARE:

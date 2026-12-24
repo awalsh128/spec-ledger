@@ -46,6 +46,7 @@ from spec_ledger.judging.judge import (
     read_reply,
 )
 from spec_ledger.judging.properties import judge_case
+from spec_ledger.protocol import request_line
 from spec_ledger.runners.docker_runner import DockerRunner
 from spec_ledger.runners.runner import CannotStart, Runner, Seeds
 from spec_ledger.spec.invariants import parse_invariant
@@ -316,7 +317,7 @@ def _found(
             live.append(split)
 
     examples = [
-        {name: t.parse(e.given[name]) for name, t in binding.inputs.items()}
+        binding.parse_inputs(e.given)
         for e in ledger.accepted_examples(set(ids))
         if set(e.given) == set(binding.inputs)
     ]
@@ -473,12 +474,10 @@ def _answers(
     seeds: Seeds,
 ) -> list[Run]:
     requests = [
-        json.dumps(
-            {
-                "id": str(number),
-                "call": binding.call,
-                "inputs": {name: encode(t, probe.inputs[name]) for name, t in binding.inputs.items()},
-            },
+        request_line(
+            str(number),
+            binding.call,
+            {name: encode(t, probe.inputs[name]) for name, t in binding.inputs.items()},
         )
         for number, probe in enumerate(probes)
     ]

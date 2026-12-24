@@ -38,6 +38,9 @@ from spec_ledger.spec.ledger import Ledger, LedgerError, ledger_path, load_ledge
 from spec_ledger.spec.reader import MATCHED, match_clauses, spec_unreadable
 from spec_ledger.spec.records import record_errors
 
+# Why a spec has no clause to check, said by `check` and by a report.
+NO_LEDGER = "no ledger beside it yet"
+NO_CLAUSES = "no accepted clauses"
 log = logging.getLogger(__name__)
 
 
@@ -102,20 +105,19 @@ def _check_spec(
         return [ClauseCheck("-", RECORD_ERROR, problem)]
     path = ledger_path(root, spec)
     if not path.exists():
-        return [ClauseCheck("-", None, "no ledger beside it yet")]
+        return [ClauseCheck("-", None, NO_LEDGER)]
     ledger = load_ledger(path)
     errors = record_errors(ledger)
     if not ledger.clauses:
         if errors:
             return [ClauseCheck("-", RECORD_ERROR, "; ".join(errors))]
-        return [ClauseCheck("-", None, "no accepted clauses")]
+        return [ClauseCheck("-", None, NO_CLAUSES)]
     try:
-        load_failures(failures_path(root, spec))
+        failures = load_failures(failures_path(root, spec))
     except FailuresError as error:
         return [ClauseCheck(clause.id, RECORD_ERROR, str(error)) for clause in ledger.clauses]
 
-    path = failures_path(root, spec)
-    entries = {e.clause: e for e in load_failures(path) if e.kind == PROPERTY}
+    entries = {e.clause: e for e in failures if e.kind == PROPERTY}
     checks, replayed = [], {}
     for clause in ledger.clauses:
         runner = runners.runner_for(call_of(ledger, clause))

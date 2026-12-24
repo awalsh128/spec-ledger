@@ -187,7 +187,7 @@ def _refuse_conflicts(
     }
     if whole.keys() != binding.outputs.keys():
         return
-    inputs = {name: t.parse(written["given"][name]) for name, t in binding.inputs.items()}
+    inputs = binding.parse_inputs(written["given"])
     outputs = {name: t.parse(whole[name]) for name, t in binding.outputs.items()}
     for record in ledger.invariants:
         clause = ledger.clause_by_id(record.clause)

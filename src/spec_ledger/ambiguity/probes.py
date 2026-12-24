@@ -37,7 +37,7 @@ def make_probes(
     clause = next(c for c in ledger.clauses if c.id == clause_id)
     binding = ledger.required_binding_of(clause)
     ids = {c.id for c in ledger.sharing(binding)}
-    given = [_parsed(binding, e.given) for e in ledger.accepted_examples(ids)]
+    given = [binding.parse_inputs(e.given) for e in ledger.accepted_examples(ids)]
     given += _answered_inputs(ledger, binding, ids)
     # Filtered here too, so that a field's usual value is one every probe can keep.
     boundaries = {
@@ -135,10 +135,6 @@ def _fits_places(value_type: ValueType, value: object) -> bool:
     return not errors
 
 
-def _parsed(binding: Binding, written: dict) -> dict:
-    return {name: t.parse(written[name]) for name, t in binding.inputs.items()}
-
-
 def _within(value_type: ValueType, values: list) -> list:
     low, high = value_type.bounds()
     return [v for v in values if (low is None or v >= low) and (high is None or v <= high)]
@@ -147,7 +143,7 @@ def _within(value_type: ValueType, values: list) -> list:
 def _step(value_type: ValueType) -> Value:
     if value_type.name == "int":
         return 1
-    return Decimal(1).scaleb(-(2 if value_type.places is None else value_type.places))
+    return Decimal(1).scaleb(-value_type.step_places)
 
 
 def _as_type(value_type: ValueType, number: Decimal) -> Value:

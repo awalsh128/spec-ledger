@@ -14,6 +14,7 @@ from typing import Any
 
 from dataclasses_json import DataClassJsonMixin, config
 
+from spec_ledger.ambiguity.grouping import differing_fields
 from spec_ledger.judging.compare import Mismatch, canonical
 from spec_ledger.spec.invariants import InvariantError, parse_invariant
 from spec_ledger.spec.ledger import DISMISSING_OUTCOMES, Binding, Decision, Ledger
@@ -181,7 +182,7 @@ def is_settled(
     if _dismissed(ledger, binding, ids, given, outputs):
         return True
 
-    differing = _differing(outputs)
+    differing = differing_fields(outputs)
     surviving = list(range(len(outputs)))
     for example in ledger.accepted_examples(ids):
         if _typed_inputs(binding, example.given) != given:
@@ -196,7 +197,7 @@ def is_settled(
             n for n in surviving
             if (got := outputs[n]) is None or all(got.get(k) == v for k, v in expect.items())
         ]  # fmt: skip
-    values = {name: t.parse(inputs[name]) for name, t in binding.inputs.items()}
+    values = binding.parse_inputs(inputs)
     surviving = [n for n in surviving if _keeps_invariants(ledger, binding, ids, values, outputs[n])]
     return len(surviving) == 1
 
@@ -242,12 +243,6 @@ def _dismissed(
         if all(output in recorded for output in outputs):
             return True
     return False
-
-
-def _differing(outputs: list) -> set[str]:
-    known = [output for output in outputs if output is not None]
-    names = {name for output in known for name in output}
-    return {name for name in names if any(o.get(name) != known[0].get(name) for o in known)}
 
 
 def _typed_inputs(binding: Binding, written: object) -> dict | None:

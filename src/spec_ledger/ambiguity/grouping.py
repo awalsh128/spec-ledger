@@ -2,7 +2,7 @@
 
 import datetime
 from collections import Counter
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
 from typing import Any, NamedTuple, cast
@@ -54,9 +54,7 @@ class Split:
     @property
     def differing_fields(self) -> frozenset[str]:
         """The output fields on which the answering candidates differ."""
-        known = [o for o in self.outputs if o is not None]
-        names = {name for o in known for name in o}
-        return frozenset(n for n in names if any(o.get(n) != known[0].get(n) for o in known))
+        return differing_fields(self.outputs)
 
     def readings(self) -> list[ReadingGroup]:
         """(shown, output, candidates), the most supported first."""
@@ -189,6 +187,13 @@ def simpler_values(value_type: ValueType, value: object, used: list) -> list:
         if inside and rank(choice) < rank(value) and choice not in found:
             found.append(choice)
     return found
+
+
+def differing_fields(outputs: Sequence[dict | None]) -> frozenset[str]:
+    """The fields on which the outputs differ. None stands for a missing output, which is left out."""
+    known = [output for output in outputs if output is not None]
+    names = {name for output in known for name in output}
+    return frozenset(name for name in names if any(o.get(name) != known[0].get(name) for o in known))
 
 
 def _inside_bounds(choice: object, low: object, high: object) -> bool:

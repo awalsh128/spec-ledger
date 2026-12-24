@@ -61,6 +61,11 @@ class ValueType(DataClassJsonMixin):
         return f"{core} ({', '.join(details)})" if details else core
 
     @property
+    def step_places(self) -> int:
+        """The decimal places that made-up inputs of this type vary in: the declared ones, or 2."""
+        return 2 if self.places is None else self.places
+
+    @property
     def item_type(self) -> "ValueType":
         """The element type of a list. Raises ValueError when none is declared."""
         if self.items is None:

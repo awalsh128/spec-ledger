@@ -5,6 +5,7 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from decimal import Decimal
+from fractions import Fraction
 from typing import Any, NamedTuple, cast
 
 from spec_ledger.spec.ledger import Binding
@@ -135,24 +136,29 @@ def _simplified(
     return next((split for split in tried if split.same_dispute(witness)), best)
 
 
-def simpler_values(value_type: ValueType, value: object, used: list) -> list:
-    """Values in the domain strictly simpler than this one, so that shrinking always ends."""
+def simpler_values(value_type: ValueType, value: object, used: list, halve_ints: bool = False) -> list:
+    """Values in the domain strictly simpler than this one, so that shrinking always ends. With `halve_ints` a
+    whole number only gets 0 and its half, which ends near the limit it breaks and not at a round number."""
     if value_type.name == "optional":
         if value_type.of is None:
             return []
-        return [] if value is None else [None, *simpler_values(value_type.of, value, used)]
+        return [] if value is None else [None, *simpler_values(value_type.of, value, used, halve_ints)]
     match value_type.name:
         case "int" | "decimal" | "float":
             kind = {"int": int, "decimal": Decimal, "float": float}[value_type.name]
             if not isinstance(value, int | float | Decimal):
                 return []
+            half = int(Fraction(value) / 2)  # exact, and an int may be too large for a float
+            if halve_ints and value_type.name == "int":
+                bounds = value_type.bounds()
+                return [n for n in (0, half) if abs(n) < abs(value) and _inside_bounds(n, *bounds)]
             near = [
                 0,
                 1,
                 10,
                 100,
                 1000,
-                int(value / 2),
+                half,
                 int(value),
                 value - 1 if value > 0 else value + 1,
             ]

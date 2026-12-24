@@ -2,8 +2,8 @@
 
 import random
 from dataclasses import dataclass
-from typing import NamedTuple
 
+from spec_ledger.ambiguity.grouping import simpler_values
 from spec_ledger.judging.compare import encode
 from spec_ledger.judging.generator import generate_cases, list_domain, to_written
 from spec_ledger.judging.judge import (
@@ -280,73 +280,35 @@ def _confirm(
 
 
 def _shrink(invariant: ParsedInvariant, session: _Session, case: dict) -> dict:
-    """Try simpler values one input at a time, keeping a change only if the case still fails."""
-    runs = 0
-    improved = True
-    while improved and runs < session.shrink_runs:
-        improved = False
-        for name, value_type in session.binding.inputs.items():
-            case, tried = _shrink_input(
-                invariant,
-                session,
-                case,
-                name,
-                value_type,
-                session.shrink_runs - runs,
-            )
-            runs += tried.runs
-            improved = improved or tried.improved
+    """Try simpler values one input at a time, keeping a change only if the case still fails. Whole numbers go
+    first, because another input could use up the runs and leave them far from the limit they break."""
+    tried: list[dict] = []
+    whole_numbers = [name for name, value in case.items() if type(value) is int]
+    for names in (whole_numbers, list(session.binding.inputs)):
+        before = None
+        while case is not before:
+            before = case
+            for name in names:
+                case = _shrink_input(invariant, session, case, name, tried)
     return case
 
 
-class _Tried(NamedTuple):
-    runs: int
-    improved: bool
-
-
 def _shrink_input(
-    invariant: ParsedInvariant,
-    session: _Session,
-    case: dict,
-    name: str,
-    value_type,
-    allowed: int,
-) -> tuple[dict, _Tried]:
-    """The first simpler value of one input that still fails, within the runs allowed."""
-    runs = 0
-    for simpler in _simpler(case[name]):
-        if runs >= allowed or not _allowed(value_type, simpler):
-            continue
-        runs += 1
+    invariant: ParsedInvariant, session: _Session, case: dict, name: str, tried: list[dict]
+) -> dict:
+    """The case with the first simpler value of one input that still fails, within the runs allowed. `tried`
+    holds every case run so far, so none is run twice."""
+    for simpler in simpler_values(session.binding.inputs[name], case[name], used=[], halve_ints=True):
         candidate = {**case, name: simpler}
+        if candidate in tried:
+            continue
+        if len(tried) >= session.shrink_runs:
+            break
+        tried.append(candidate)
         outcome = session.run([candidate])[0]
         if judge_case(invariant, candidate, outcome)[0] == FAIL:
-            return candidate, _Tried(runs, True)
-    return case, _Tried(runs, False)
-
-
-def _simpler(value: object) -> list:
-    match value:
-        case bool():
-            return []
-        case int():
-            half = value // 2 if value > 0 else -(-value // 2)
-            return [each for each in (0, half) if abs(each) < abs(value)]
-        case str() | list():
-            shorter = (value[:0], value[: len(value) // 2], value[:-1])
-            return [each for each in shorter if len(each) < len(value)]
-        case _:
-            return []
-
-
-def _allowed(value_type, value: object) -> bool:
-    """Still inside the binding's domain."""
-    if value_type.name == "enum":
-        return value in value_type.values
-    if value_type.name != "int":
-        return True
-    low, high = value_type.bounds()
-    return (low is None or low <= value) and (high is None or value <= high)
+            return candidate
+    return case
 
 
 def replays_clean(

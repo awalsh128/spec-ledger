@@ -126,7 +126,10 @@ describe("serverVersion", () => {
 
   it.each([
     ["a version with two numbers", "1.3"],
-    ["output that is not a version, as from a release without --version", "usage: spec-ledger [-h] {read,check}"],
+    [
+      "output that is not a version, as from a release without --version",
+      "usage: spec-ledger [-h] {read,check}",
+    ],
   ])("rejects %s", async (_case, printed) => {
     const { run } = ran(`${printed}\n`);
 

@@ -86,9 +86,8 @@ class DockerRunner:
         self._kit = self.kit  # the kit as run: its files copied into the workspace by __enter__
         # Compile outputs by key, shared by the runners of one check so that each project compiles once.
         self._compiled = compiled if compiled is not None else {}
-        # Image builds that failed, by tag, and what else stopped a kit's checks, by the kit's label: its code
-        # could not be built, or a container did not start. Shared so that a report knows what its check just
-        # tried and does not repeat it.
+        # Builds that failed: of images, by tag, and of the project's code, by the kit's label. Shared so that
+        # a report knows what its check just tried and does not repeat it.
         self._failed_builds = failed_builds if failed_builds is not None else {}
         # Of the compiled output the last run used; empty when the kit has no build step or no run has built.
         self.build_hash = ""
@@ -242,9 +241,7 @@ class DockerRunner:
         if finished.stopped:
             return RunnerOutput((), finished.stopped)
         if not started and finished.status != 0:
-            error = CannotStart(f"the container did not start: {_last_line(finished.stderr)}")
-            self._failed_builds[self.kit.label] = error
-            raise error
+            raise CannotStart(f"the container did not start: {_last_line(finished.stderr)}")
         if not started:
             return RunnerOutput(replies, "the runner did not report that it started")
         if finished.status != 0:

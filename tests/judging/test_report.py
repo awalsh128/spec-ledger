@@ -358,19 +358,24 @@ def test_main_image_build_that_fails_is_not_tried_again_for_the_report(project, 
 
 COMPILE_ERROR = "rates:1: error: broken"
 START_ERROR = "no such runtime"
+EXIT_STATUS = 134  # of a process that aborted
 # A `docker` whose images always build. Checked code gives the right answer.
 STAND_IN_DOCKER = f"""#!{sys.executable}
 import json, sys
 
+SETTINGS
 arguments = sys.argv[1:]
 if arguments[:2] == ["image", "inspect"]:
     print("image-1")
 if arguments[0] == "run":
     if any(each.startswith("spec-ledger-compile-") for each in arguments):
-        sys.exit(COMPILE_FAILURE)
-    if START_FAILURE:
-        sys.exit(START_FAILURE)
+        sys.exit(compile_failure)
+    if start_failure:
+        print(start_failure, file=sys.stderr)
+        sys.exit(125)  # what docker exits with when it cannot start a container
     print(json.dumps({{"started": True}}))
+    if exit_status:
+        sys.exit(exit_status)
     for line in sys.stdin:
         request = json.loads(line)
         module = request["call"].partition(":")[0]
@@ -381,13 +386,14 @@ if arguments[0] == "run":
 
 @pytest.fixture
 def use_docker(tmp_path, monkeypatch):
-    """Puts the stand-in first on the PATH, with what its compile step and its other containers fail with."""
+    """Puts the stand-in first on the PATH. Its compile step fails with `compile_failure`. Its other
+    containers do not start, with `start_failure`, or exit with `exit_status` once started."""
 
-    def use(compile_failure=None, start_failure=None):
+    def use(compile_failure=None, start_failure=None, exit_status=0):
         program = tmp_path / "bin" / "docker"
         program.parent.mkdir()
-        text = STAND_IN_DOCKER.replace("COMPILE_FAILURE", repr(compile_failure))
-        program.write_text(text.replace("START_FAILURE", repr(start_failure)), encoding="utf-8")
+        settings = f"{compile_failure=}\n{start_failure=}\n{exit_status=}\n"
+        program.write_text(STAND_IN_DOCKER.replace("SETTINGS\n", settings), encoding="utf-8")
         program.chmod(0o755)
         monkeypatch.setenv("PATH", str(program.parent), prepend=os.pathsep)
 
@@ -451,32 +457,38 @@ def test_main_code_of_a_needed_language_compiles_and_is_right_passes(
     assert "cannot run checks" not in printed
 
 
-@pytest.mark.parametrize("command", GATES)
-def test_main_container_of_the_only_language_python_does_not_start_fails(
-    project, use_docker, capsys, command
+@pytest.mark.parametrize(
+    ("command", "expected"),
+    [(["check"], 0), (["report", "--fresh"], 0), (["check", "--strict"], 1)],
+    ids=["check", "report-fresh", "check-strict"],
+)
+def test_main_no_container_starts_leaves_the_clauses_not_checked_and_only_strict_fails(
+    project, use_docker, capsys, command, expected
 ):
-    use_docker(start_failure=START_ERROR)
-
-    exit_code = main([*command, str(project.root)])
-
-    assert exit_code == 1
-    assert printed_errors(capsys) == [f"cannot run checks: the container did not start: {START_ERROR}"]
-
-
-@pytest.mark.parametrize("command", GATES)
-def test_main_containers_of_two_languages_do_not_start_fails_and_names_each(
-    project, use_docker, capsys, command
-):
+    # Pins a known gap: nothing was checked, and only strict mode says so in its exit code.
     add_go_clause(project)
     use_docker(start_failure=START_ERROR)
 
     exit_code = main([*command, str(project.root)])
 
+    printed = capsys.readouterr().out
+    assert exit_code == expected
+    assert len(re.findall(r"c1: .*not checked", printed)) == 2
+    assert "cannot run checks" not in printed
+
+
+@pytest.mark.parametrize("command", GATES)
+def test_main_container_that_starts_and_then_exits_non_zero_is_an_error_of_its_clause(
+    project, use_docker, capsys, command
+):
+    use_docker(exit_status=EXIT_STATUS)
+
+    exit_code = main([*command, str(project.root)])
+
+    printed = capsys.readouterr().out
     assert exit_code == 1
-    assert printed_errors(capsys) == [
-        f"cannot run checks: the container did not start: {START_ERROR} (needed for {language})"
-        for language in ("Python", "Go")
-    ]
+    assert re.search(r"^pricing.md c1: (error|failing: recorded error)", printed, re.MULTILINE)
+    assert "cannot run checks" not in printed
 
 
 def test_main_report_fresh_json_lists_code_that_does_not_compile_in_errors(project, use_docker, capsys):

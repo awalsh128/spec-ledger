@@ -967,11 +967,10 @@ exit non-zero, with an error saying why, when a clause has a confirmed binding a
 Docker daemon cannot be reached (a plain `report` asks only the daemon and never builds an image: `check` tags
 the image it builds by the base image and dependency files, and a plain `report` only looks that image up,
 saying "run check" when there is none (D-183); `check` and `report --fresh` decide by what a check needs, so
-any language they need fails them too when its image or the project's code in it cannot be built, or its
-container does not start), so a gate on the exit code does not pass with nothing checked (Q-311). A recorded
-failure also stays visible, and keeps the exit code non-zero, when the clause's Markdown has changed and its
-headline reads "source changed" (Q-37). Treating other statuses as failures is a CI gate and belongs to later
-work.
+any language they need fails them too when its image or the project's code in it cannot be built), so a gate
+on the exit code does not pass with nothing checked (Q-311). A recorded failure also stays visible, and keeps
+the exit code non-zero, when the clause's Markdown has changed and its headline reads "source changed" (Q-37).
+Treating other statuses as failures is a CI gate and belongs to later work.
 
 The review page is served on the loopback address with a one-time token and loads nothing from outside the
 machine. It has four views:
@@ -1363,6 +1362,7 @@ Nothing here is decided. Each point is to be raised when the build reaches it.
   under that id.
 - Which records a finishing run is judged against: those it started with or the current ones. It could clear a
   name marked deleted, or attach an old pass to new records.
+- `check` and `report --fresh` can exit zero when a container does not start: its clause is only not checked.
 - A flaky example failure can clear after twenty runs with new seeds without rerunning the seeds that failed.
 - The anchor hash joins all runs of whitespace, so a change to spacing inside a code span leaves it unchanged,
   and so does a change to a link definition a clause cites.

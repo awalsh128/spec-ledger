@@ -33,7 +33,7 @@ dev = ["pytest>=8"]
 binary = ["pyinstaller==6.22.3"]
 
 [build-system]
-requires = ["uv_build>=0.13,<0.14"]
+requires = ["uv_build>=0.13,<0.15"]
 build-backend = "uv_build"
 
 [tool.pytest.ini_options]

@@ -67,7 +67,7 @@
     "test:integration": "npm run -s bundle && node test-integration/run.mjs"
   },
   "dependencies": {
-    "@awalsh128/winston-vscode": "2.0.0",
+    "@awalsh128/winston-vscode": "2.1.0",
     "vscode-languageclient": "12.0.0"
   },
   "devDependencies": {
@@ -80,7 +80,7 @@
     "eslint": "^10.17.0",
     "prettier": "^3.10.3",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.76.0",
+    "typescript-eslint": "^8.77.0",
     "vitest": "^5.1.2"
   },
   "type": "module"
